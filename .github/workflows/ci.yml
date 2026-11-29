@@ -1,9 +1,8 @@
-name: CI/CD
+name: CI
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -232,8 +231,11 @@ jobs:
           path: backend/coverage/
           if-no-files-found: ignore
 
-  # 5 e 6. BUILD DA IMAGEM + ANALISE (Trivy) + PUBLICACAO NO REGISTRY (GHCR)
+  # 5 e 6. VERIFICACAO DAS IMAGENS (so em pull request): build + Trivy + build
+  #        multiplataforma, SEM publicar. A publicacao e a release ficam no
+  #        workflow CD (cd.yml), que roda depois do merge na main.
   docker:
+    if: github.event_name == 'pull_request'
     needs: [test, migrate]
     runs-on: ubuntu-latest
     strategy:
@@ -243,9 +245,8 @@ jobs:
       matrix:
         service: [frontend, backend, data]
     permissions:
-      actions: write
       contents: read
-      packages: write
+      packages: read # o login so serve para baixar o banco do Trivy do GHCR
     steps:
       - uses: actions/checkout@v4
 
@@ -256,24 +257,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Tags da imagem no GHCR (docker/metadata-action):
-      #   release v0.1.0 (git tag) -> :0.1.0, :0.1 e :latest
-      #   push na main              -> :main e :sha-<7 chars>
-      #   pull request              -> :pr-<numero> (so build + Trivy, nao publica)
-      # A tag de release TEM que seguir o formato vX.Y.Z (ex.: v0.1.0) pra
-      # virar versao; tag fora desse padrao nao gera imagem versionada.
+      # Em pull request a imagem so e construida e analisada (tag :pr-<numero>);
+      # as tags de main e de release sao geradas no cd.yml.
       - name: Definir tags da imagem
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-            type=ref,event=branch
             type=ref,event=pr
-            type=sha,format=short,enable=${{ github.ref == 'refs/heads/main' }}
 
       - name: Build da imagem
         run: |
@@ -305,8 +297,8 @@ jobs:
 
       # Imagem multiplataforma (amd64 + arm64). O build acima (amd64, carregado
       # no Docker local) e o que o Trivy analisa; aqui o buildx monta as duas
-      # arquiteturas (arm64 via QEMU) e, em push, publica um unico manifesto
-      # com as duas. Em PR so compila, para pegar quebra no arm64 antes do merge.
+      # arquiteturas (arm64 via QEMU) so para compilar e pegar quebra no arm64
+      # antes do merge. A publicacao do manifesto fica no cd.yml.
       # O buildx vem DEPOIS do Trivy de proposito: com ele ativo, "docker build"
       # nao deixaria a imagem no Docker local para o scan.
       - name: Preparar QEMU (emulacao arm64)
@@ -317,64 +309,54 @@ jobs:
       - name: Preparar Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build multiplataforma (amd64 + arm64) e publicacao no registry
+      - name: Build multiplataforma (amd64 + arm64), sem publicar
         uses: docker/build-push-action@v6
         with:
           context: ./${{ matrix.service }}
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          push: ${{ github.event_name == 'push' }}
+          push: false
           cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: ${{ github.event_name == 'push' && format('type=gha,mode=max,scope={0}', matrix.service) || '' }}
 
-  release:
-    needs: [docker]
-    if: github.event_name == 'push'
+  # Badges de cobertura (linhas e branches). So na main: transforma o relatorio
+  # do c8 em JSONs no formato do shields.io e publica numa branch "badges" sem
+  # historico (push forcado). Usa so o GITHUB_TOKEN, sem servico externo.
+  badges-cobertura:
+    needs: migrate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    concurrency:
-      group: release
-      cancel-in-progress: false
     permissions:
       contents: write
-      packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          fetch-depth: 0
+          name: cobertura-backend
+          path: cobertura
 
-      - name: Login no GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Definir versão
-        id: v
+      - name: Gerar badges
         run: |
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-          else
-            last=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1)
-            IFS=. read -r ma mi pa <<< "${last:-v0.0.0}"
-            echo "tag=${ma}.${mi}.$((pa+1))" >> "$GITHUB_OUTPUT"
-          fi
+          mkdir badges
+          node --input-type=module <<'EOF'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const total = JSON.parse(readFileSync("cobertura/coverage-summary.json", "utf8")).total;
+          const cor = (pct) =>
+            pct >= 80 ? "brightgreen" : pct >= 70 ? "green" : pct >= 60 ? "yellow" : pct >= 40 ? "orange" : "red";
+          const gravar = (arquivo, rotulo, pct) =>
+            writeFileSync(
+              `badges/${arquivo}`,
+              JSON.stringify({ schemaVersion: 1, label: rotulo, message: `${pct.toFixed(1)}%`, color: cor(pct) })
+            );
+          gravar("coverage-lines.json", "coverage-lines", total.lines.pct);
+          gravar("coverage-branches.json", "coverage-branches", total.branches.pct);
+          EOF
 
-      - name: Criar Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.v.outputs.tag }}
+      - name: Publicar na branch badges
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || \
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
-
-      - name: Versionar imagens (push na main)
-        if: github.ref_type == 'branch'
-        env:
-          TAG: ${{ steps.v.outputs.tag }}
-        run: |
-          for s in frontend backend data; do
-            img=ghcr.io/${{ github.repository }}/$s
-            docker buildx imagetools create -t $img:${TAG#v} -t $img:latest $img:sha-${GITHUB_SHA::7}
-          done        
+          cd badges
+          git init -q -b badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "chore(badges): atualiza cobertura de testes"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" badges

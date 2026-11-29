@@ -3,7 +3,7 @@
   "src": ["src"],
   "include": ["src/**/*.js"],
   "exclude": ["src/index.js", "src/db/migrate.js"],
-  "reporter": ["text-summary", "text", "lcov"],
+  "reporter": ["text-summary", "text", "lcov", "json-summary"],
   "report-dir": "coverage",
   "check-coverage": true,
   "lines": 70,
