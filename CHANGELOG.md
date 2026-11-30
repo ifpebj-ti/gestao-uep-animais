@@ -5,8 +5,6 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
-> **Sobre as versões:** as releases `v0.x.0` (minor) são marcos de entrega e estão descritas neste arquivo. As versões patch (`v0.x.1`, `v0.x.2`, …) são geradas automaticamente pelo pipeline de CD a cada merge na `main`, com imagens publicadas no GHCR com a mesma versão e notas geradas na página de [Releases](https://github.com/ifpebj-ti/gestao-uep-animais/releases). Por isso, elas não são listadas individualmente aqui.
-
 ## [Não lançado]
 
 ## [0.4.0] - 2026-11-18
