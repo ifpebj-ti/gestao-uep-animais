@@ -36,3 +36,16 @@ export const STATUS_REPRODUTIVOS = Object.freeze([
   "EM_CRESCIMENTO",
   "DESCARTE",
 ]);
+
+export const MOTIVOS_INDISPONIBILIDADE = Object.freeze([
+  "VENDIDO",
+  "OBITO",
+  "TRANSFERIDO",
+  "EM_TRATAMENTO",
+  "QUARENTENA",
+  "RESERVADO",
+  "DESCARTE",
+  "OUTRO",
+]);
+
+export const MOVIMENTACAO_TIPOS = Object.freeze(["ENTRADA", "SAIDA"]);
