@@ -1,0 +1,157 @@
+name: CD
+
+# Entrega continua: depois do merge na main (ou de uma tag vX.Y.Z) constroi,
+# analisa (Trivy) e publica as imagens no GHCR e cria a release. A validacao do
+# codigo (lint, SAST, testes, migracoes) fica no workflow CI, exigido na
+# branch protection antes do merge.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+
+jobs:
+  # BUILD DA IMAGEM + ANALISE (Trivy) + PUBLICACAO NO REGISTRY (GHCR)
+  publicar:
+    runs-on: ubuntu-latest
+    strategy:
+      # Sem fail-fast: se o Trivy barrar uma imagem, as outras continuam e o
+      # log mostra de uma vez o que precisa ser corrigido em cada servico.
+      fail-fast: false
+      matrix:
+        service: [frontend, backend, data]
+    permissions:
+      actions: write
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login no GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tags da imagem no GHCR (docker/metadata-action):
+      #   release v0.1.0 (git tag) -> :0.1.0, :0.1 e :latest
+      #   push na main              -> :main e :sha-<7 chars>
+      # A tag de release TEM que seguir o formato vX.Y.Z (ex.: v0.1.0) pra
+      # virar versao; tag fora desse padrao nao gera imagem versionada.
+      - name: Definir tags da imagem
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=ref,event=branch
+            type=sha,format=short,enable=${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build da imagem
+        run: |
+          docker build \
+            $(echo "${{ steps.meta.outputs.tags }}" | sed 's/^/-t /') \
+            ./${{ matrix.service }}
+
+      # Trivy fixado por commit (v0.36.0), nao em @master: uma tag ou branch
+      # pode ser movida para um codigo diferente sem a gente perceber.
+      # Gate 1: qualquer CRITICAL derruba a esteira (mesmo sem correcao).
+      - name: Analise de vulnerabilidades (Trivy) - CRITICAL
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}
+          severity: "CRITICAL"
+          exit-code: "1"
+          db-repository: "ghcr.io/aquasecurity/trivy-db"
+
+      # Gate 2: HIGH so derruba quando ja existe versao corrigida
+      # (ignore-unfixed); sem correcao publicada nao ha o que atualizar.
+      - name: Analise de vulnerabilidades (Trivy) - HIGH com correcao
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}
+          severity: "HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+
+      # Imagem multiplataforma (amd64 + arm64). O build acima (amd64, carregado
+      # no Docker local) e o que o Trivy analisa; aqui o buildx monta as duas
+      # arquiteturas (arm64 via QEMU) e publica um unico manifesto com as duas.
+      # O buildx vem DEPOIS do Trivy de proposito: com ele ativo, "docker build"
+      # nao deixaria a imagem no Docker local para o scan.
+      - name: Preparar QEMU (emulacao arm64)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Preparar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build multiplataforma (amd64 + arm64) e publicacao no registry
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service }}
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: true
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  release:
+    needs: [publicar]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Login no GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Definir versão
+        id: v
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            last=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1)
+            IFS=. read -r ma mi pa <<< "${last:-v0.0.0}"
+            echo "tag=${ma}.${mi}.$((pa+1))" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Criar Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+
+      - name: Versionar imagens (push na main)
+        if: github.ref_type == 'branch'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          for s in frontend backend data; do
+            img=ghcr.io/${{ github.repository }}/$s
+            docker buildx imagetools create -t $img:${TAG#v} -t $img:latest $img:sha-${GITHUB_SHA::7}
+          done
