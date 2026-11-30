@@ -6,8 +6,140 @@ on:
   pull_request:
     branches: [main]
 
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+
 jobs:
-  backend:
+  # 1. LINT — analise estatica de cada servico
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Lint backend (ESLint)
+        working-directory: ./backend
+        run: |
+          npm install
+          npx eslint src --max-warnings=0
+
+      - name: Lint data (flake8)
+        working-directory: ./data
+        run: |
+          pip install -r requirements-dev.txt --break-system-packages
+          flake8 scripts/ --max-line-length=100
+
+      - name: Lint frontend (HTMLHint + Stylelint)
+        working-directory: ./frontend
+        run: |
+          npm install
+          npm run lint:html
+          npm run lint:css
+
+  # 1b. SAST — Semgrep no codigo do backend e do servico de dados. Achado de
+  #     severidade ERROR derruba a esteira; WARNING so aparece no log.
+  #     Versao fixa (nao "latest") para a regra nao mudar sem a gente saber.
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar Semgrep
+        run: pip install semgrep==1.182.0
+
+      - name: Semgrep (bloqueia achados ERROR)
+        run: |
+          semgrep scan \
+            --config p/javascript \
+            --config p/python \
+            --config p/secrets \
+            --metrics=off \
+            --severity ERROR \
+            --error \
+            backend/src data/scripts
+
+  # 2. BUILD — validacao de que cada servico "compila"/monta sem erros
+  build:
+    needs: [lint, sast]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build backend (verificacao de sintaxe de todos os modulos)
+        working-directory: ./backend
+        run: |
+          npm install
+          find src -name "*.js" -exec node --check {} \;
+
+      - name: Build data (compilacao para bytecode)
+        working-directory: ./data
+        run: |
+          pip install -r requirements.txt --break-system-packages
+          python -m py_compile scripts/*.py
+
+      - name: Build frontend (validacao estrutural)
+        working-directory: ./frontend
+        run: |
+          test -f src/index.html
+          echo "Frontend OK - index.html presente"
+
+  # 3. TESTES — testes automatizados principais
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Sem DB_HOST os testes de integracao (test/integration) sao pulados;
+      # eles rodam com cobertura no job "migrate", que tem Postgres.
+      - name: Testes unitarios do backend
+        working-directory: ./backend
+        run: |
+          npm install
+          npm test
+
+      - name: Testes do servico de dados (cobertura minima 70%)
+        working-directory: ./data
+        run: |
+          pip install -r requirements-dev.txt --break-system-packages
+          pytest test/ -v --cov=scripts --cov-report=term-missing --cov-fail-under=70
+
+  # 4. AUTOMACAO DE MIGRACOES — roda as migrations reais contra um Postgres
+  #    de servico e valida com o smoke test ja existente (auth, RBAC, UEPs,
+  #    censo de animais). Pega migration quebrada ANTES do merge, nao so
+  #    quando o container sobe em producao.
+  migrate:
+    needs: test
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -16,79 +148,215 @@ jobs:
           POSTGRES_DB: gestao_uep
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
+        ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
+          --health-cmd pg_isready
+          --health-interval 10s
           --health-timeout 5s
-          --health-retries 10
-    defaults:
-      run:
-        working-directory: ./backend
-    env:
-      DB_HOST: localhost
-      DB_PORT: 5432
-      DB_NAME: gestao_uep
-      DB_USER: postgres
-      DB_PASSWORD: postgres
-      BACKEND_PORT: 3000
-      JWT_SECRET: ci-test-secret-nao-usar-em-producao
-      JWT_EXPIRES_IN: 8h
-      SEED_DEMO_USERS: "true"
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "npm"
           cache-dependency-path: backend/package-lock.json
-      - run: npm install
-      - run: npm run test --if-present
 
-      - name: Rodar migrations (schema + seeds de demonstração)
+      - name: Instalar dependencias
+        working-directory: ./backend
+        run: npm install
+
+      - name: Rodar migracoes contra Postgres do CI
+        working-directory: ./backend
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: gestao_uep
+          DB_USER: postgres
+          DB_PASSWORD: postgres
         run: npm run migrate
 
-      - name: Iniciar backend em segundo plano
-        run: npm start &
-
-      - name: Aguardar backend ficar pronto
-        run: |
-          for i in $(seq 1 30); do
-            if curl -sf http://localhost:3000/health > /dev/null; then
-              echo "Backend no ar."
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "Backend não respondeu em 30s." >&2
-          exit 1
-
-      - name: Smoke test (Sprints 3-5 — auth, UEPs, animais, censo, paginação)
-        run: npm run smoke
+      - name: Rodar migracoes de novo (checagem de idempotencia)
+        working-directory: ./backend
         env:
-          API_BASE: http://localhost:3000/api
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: gestao_uep
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+        run: npm run migrate
 
-  data:
+      - name: Subir a API e validar com o smoke test
+        working-directory: ./backend
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: gestao_uep
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          BACKEND_PORT: 3000
+        run: |
+          node src/index.js &
+          BACKEND_PID=$!
+          sleep 2
+          API_BASE=http://localhost:3000/api \
+            SEED_ADMIN_EMAIL=admin@ifpe.edu.br \
+            SEED_ADMIN_PASSWORD=admin123 \
+            node scripts/smoke.js
+          EXIT=$?
+          kill $BACKEND_PID
+          exit $EXIT
+
+      # Sprint 14: testes unitarios + de integracao (API real contra este
+      # Postgres) com cobertura medida pelo c8. Falha se a cobertura de
+      # linhas/funcoes de backend/src ficar abaixo de 70% (ver .c8rc.json).
+      - name: Testes de integracao e cobertura (minimo 70%)
+        working-directory: ./backend
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: gestao_uep
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          SEED_ADMIN_EMAIL: admin@ifpe.edu.br
+          SEED_ADMIN_PASSWORD: admin123
+        run: npm run test:coverage
+
+      - name: Publicar relatorio de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-backend
+          path: backend/coverage/
+          if-no-files-found: ignore
+
+  # 5 e 6. VERIFICACAO DAS IMAGENS (so em pull request): build + Trivy + build
+  #        multiplataforma, SEM publicar. A publicacao e a release ficam no
+  #        workflow CD (cd.yml), que roda depois do merge na main.
+  docker:
+    if: github.event_name == 'pull_request'
+    needs: [test, migrate]
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./data
+    strategy:
+      # Sem fail-fast: se o Trivy barrar uma imagem, as outras continuam e o
+      # log mostra de uma vez o que precisa ser corrigido em cada servico.
+      fail-fast: false
+      matrix:
+        service: [frontend, backend, data]
+    permissions:
+      contents: read
+      packages: read # o login so serve para baixar o banco do Trivy do GHCR
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install -r requirements.txt
-      - run: pip install flake8
-      - run: flake8 scripts/ --max-line-length=100
 
-  frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Login no GHCR
+        uses: docker/login-action@v3
         with:
-          node-version: "20"
-      - name: Lint HTML (htmlhint)
-        run: npx --yes htmlhint "frontend/src/**/*.html"
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Em pull request a imagem so e construida e analisada (tag :pr-<numero>);
+      # as tags de main e de release sao geradas no cd.yml.
+      - name: Definir tags da imagem
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}
+          tags: |
+            type=ref,event=pr
+
+      - name: Build da imagem
+        run: |
+          docker build \
+            $(echo "${{ steps.meta.outputs.tags }}" | sed 's/^/-t /') \
+            ./${{ matrix.service }}
+
+      # Trivy fixado por commit (v0.36.0), nao em @master: uma tag ou branch
+      # pode ser movida para um codigo diferente sem a gente perceber.
+      # Gate 1: qualquer CRITICAL derruba a esteira (mesmo sem correcao).
+      - name: Analise de vulnerabilidades (Trivy) - CRITICAL
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}
+          severity: "CRITICAL"
+          exit-code: "1"
+          db-repository: "ghcr.io/aquasecurity/trivy-db"
+
+      # Gate 2: HIGH so derruba quando ja existe versao corrigida
+      # (ignore-unfixed); sem correcao publicada nao ha o que atualizar.
+      - name: Analise de vulnerabilidades (Trivy) - HIGH com correcao
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}
+          severity: "HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+
+      # Imagem multiplataforma (amd64 + arm64). O build acima (amd64, carregado
+      # no Docker local) e o que o Trivy analisa; aqui o buildx monta as duas
+      # arquiteturas (arm64 via QEMU) so para compilar e pegar quebra no arm64
+      # antes do merge. A publicacao do manifesto fica no cd.yml.
+      # O buildx vem DEPOIS do Trivy de proposito: com ele ativo, "docker build"
+      # nao deixaria a imagem no Docker local para o scan.
+      - name: Preparar QEMU (emulacao arm64)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Preparar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build multiplataforma (amd64 + arm64), sem publicar
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service }}
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+
+  # Badges de cobertura (linhas e branches). So na main: transforma o relatorio
+  # do c8 em JSONs no formato do shields.io e publica numa branch "badges" sem
+  # historico (push forcado). Usa so o GITHUB_TOKEN, sem servico externo.
+  badges-cobertura:
+    needs: migrate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cobertura-backend
+          path: cobertura
+
+      - name: Gerar badges
+        run: |
+          mkdir badges
+          node --input-type=module <<'EOF'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const total = JSON.parse(readFileSync("cobertura/coverage-summary.json", "utf8")).total;
+          const cor = (pct) =>
+            pct >= 80 ? "brightgreen" : pct >= 70 ? "green" : pct >= 60 ? "yellow" : pct >= 40 ? "orange" : "red";
+          const gravar = (arquivo, rotulo, pct) =>
+            writeFileSync(
+              `badges/${arquivo}`,
+              JSON.stringify({ schemaVersion: 1, label: rotulo, message: `${pct.toFixed(1)}%`, color: cor(pct) })
+            );
+          gravar("coverage-lines.json", "coverage-lines", total.lines.pct);
+          gravar("coverage-branches.json", "coverage-branches", total.branches.pct);
+          EOF
+
+      - name: Publicar na branch badges
+        run: |
+          cd badges
+          git init -q -b badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "chore(badges): atualiza cobertura de testes"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" badges
