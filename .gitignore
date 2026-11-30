@@ -17,3 +17,9 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+loadtest/resultado*.json
+
+# Cobertura de testes (c8 e pytest-cov)
+coverage/
+.coverage

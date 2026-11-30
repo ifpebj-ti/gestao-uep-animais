@@ -34,6 +34,17 @@ var TIPO_CORES = {
   OUTRO:         '#555'
 };
 
+/* Sigla (2 letras) do selo de cada UEP na tela de seleção de setor.
+   Cunicultura usa "CN" (as duas primeiras letras do nome não servem). */
+var SIGLAS_POR_TIPO = {
+  BOVINOCULTURA: 'BO', SUINOCULTURA: 'SU', AVICULTURA: 'AV', CUNICULTURA: 'CN',
+  CAPRINOCULTURA: 'CA', OVINOCULTURA: 'OV', LATICINIOS: 'LA'
+};
+function siglaDaUep(u) {
+  var sigla = SIGLAS_POR_TIPO[u.tipo] || (u.nome ? u.nome.slice(0, 2).toUpperCase() : '??');
+  return sigla === 'CU' ? 'CN' : sigla;
+}
+
 /* LocalStorage helpers */
 function getToken()  { return localStorage.getItem('sisgep_token'); }
 function setToken(t) { localStorage.setItem('sisgep_token', t); }
@@ -51,14 +62,23 @@ function apiFetch(endpoint, options) {
   options.headers['Content-Type'] = options.headers['Content-Type'] || 'application/json';
   return fetch(API_BASE + endpoint, options).then(function(res) {
     if (!res.ok) {
-      return res.json().then(function(body) {
+      // res.json() só pode falhar quando o corpo não é um JSON válido (timeout,
+      // proxy no meio do caminho, etc.) — esse .catch() cobre só esse caso,
+      // devolvendo null. Antes ele vinha encadeado DEPOIS do .then() de baixo,
+      // então também capturava o "throw new Error(msg)" do caminho normal (com
+      // a mensagem de verdade do backend) e substituía tudo pela genérica —
+      // por isso toda mensagem de erro específica (ex.: "Quantidade maior que
+      // o saldo disponível") nunca chegava a aparecer pro usuário.
+      return res.json().catch(function() { return null; }).then(function(body) {
         // o backend manda o erro em { error: "..." } (ver errorHandler.js) —
         // "message" nunca existiu nessa resposta, por isso caía sempre no
         // fallback genérico "Erro 401" em vez de mostrar o motivo de verdade
         var msg = (body && body.error) ? body.error : mensagemGenericaPorStatus(res.status);
-        throw new Error(msg);
-      }).catch(function() {
-        throw new Error(mensagemGenericaPorStatus(res.status));
+        // 401 fora do login = token vencido ou inválido: volta para a tela de login
+        if (res.status === 401 && getToken() && endpoint.indexOf('/auth/') !== 0) sessaoExpirada();
+        var erro = new Error(msg);
+        erro.status = res.status;
+        throw erro;
       });
     }
     if (res.status === 204) return null;
@@ -128,7 +148,7 @@ var ROLES = {
 /* Regras de visibilidade das abas por perfil (ver SEÇÃO 10 — toggleTabsByRole):
    - .op-only         → abas "operacionais" (Painel, Gestão do Rebanho, Estoque de Ração).
                         Visíveis para todos os perfis, EXCETO Diretoria.
-   - .admin-only      → abas "Relatórios (PDF)" e "Controle de Acesso". Visíveis SOMENTE para Diretoria.
+   - .admin-only      → abas "Relatórios" e "Controle de Acesso". Visíveis SOMENTE para Diretoria.
    - .professor-only  → aba "Minha Equipe". Visível SOMENTE para Professor.
    - Notas Fiscais não tem classe: fica visível para todo mundo, sempre.
    Resultado prático: a Diretoria só enxerga Notas Fiscais + Relatórios + Controle de Acesso
@@ -189,14 +209,27 @@ var animalEditandoId = null;
 function showAuth(id) {
   document.querySelectorAll('.auth-screen').forEach(function (s) { s.classList.remove('active'); });
   document.getElementById(id).classList.add('active');
+  registrarRota(AUTH_ROTAS[id]);
 }
 
 /* Troca qual .screen (aba do app) está visível, e marca a aba clicada como ativa */
 function go(id, e) {
   document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
-  document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
+  document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); t.removeAttribute('aria-current'); });
   document.getElementById(id).classList.add('active');
-  if (e && e.currentTarget) e.currentTarget.classList.add('active');
+  registrarRota(id);
+  if (e && e.currentTarget) {
+    e.currentTarget.classList.add('active'); e.currentTarget.setAttribute('aria-current', 'page');
+    centralizarAbaAtiva(e.currentTarget);
+  }
+}
+
+/* No celular as abas rolam na horizontal: mantém a aba ativa à vista */
+function centralizarAbaAtiva(aba) {
+  var faixa = aba.parentNode;
+  if (!faixa || faixa.scrollWidth <= faixa.clientWidth) return;
+  var alvo = aba.offsetLeft - (faixa.clientWidth - aba.offsetWidth) / 2;
+  try { faixa.scrollTo({ left: alvo, behavior: 'smooth' }); } catch (e) { faixa.scrollLeft = alvo; }
 }
 
 /* Mostra um elemento (removendo .hidden) reiniciando a animação de entrada (.fade-in)
@@ -268,10 +301,10 @@ function pintarGradeDeSetores(ueps) {
   }
   var html = '';
   ueps.forEach(function(u) {
-    var sigla = u.nome ? u.nome.slice(0, 2).toUpperCase() : '??';
+    var sigla = siglaDaUep(u);
     var cor   = TIPO_CORES[u.tipo] || '#555';
     var desc  = u.descricao || u.tipo || '';
-    html += '<div class="setor-tile" onclick="selectSetor(' + u.id + ',\'' + u.nome + '\')">' +
+    html += '<div class="setor-tile" data-nome="' + escaparHtml(u.nome) + '" onclick="selectSetor(' + u.id + ', this.dataset.nome)">' +
               '<div class="setor-badge" style="background:' + cor + '">' + sigla + '</div>' +
               '<h3>' + u.nome + '</h3><p>' + desc + '</p>' +
               '<svg class="icon s-arrow" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>' +
@@ -513,6 +546,7 @@ function selectSetor(setorId, setorNome) {
   currentSetor = setorId;
   currentSetorNome = setorNome;
   currentPage = 1;
+  guardarSetorEscolhido(); // para o F5 não tirar a pessoa do setor
   enterApp();
 }
 
@@ -555,9 +589,12 @@ document.addEventListener('click', function () {
 
 /* =====================================================================
    8. RENDERIZAÇÃO DOS DADOS DO SETOR ATUAL
-   Preenche Painel, Gestão do Rebanho e Estoque com dados vindos da API
+   Preenche Painel e Gestão do Rebanho com dados vindos da API
    (GET /ueps/:id/animais e /ueps/:id/animais/censo). Chamada sempre
    que o setor muda ou a página da tabela é trocada.
+   A aba Estoque de Insumos tem sua própria função (renderEstoque, seção
+   8B) porque ela não depende de paginação/filtro de animal — repintá-la
+   a cada mudança de página da tabela de animais seria refetch à toa.
    ===================================================================== */
 function renderSetor() {
   var uepId = currentSetor;
@@ -658,7 +695,13 @@ function renderSetor() {
           '<td>' + (animal.categoria || '—') + '</td>' +
           '<td>' + (animal.sexo || '—') + '</td>' +
           '<td><span class="tag ' + tag[0] + '">' + tag[1] + '</span></td>' +
-          '<td><span class="link-ver" onclick="verAnimal(\'' + animal.id + '\')">ver</span></td>' +
+          '<td>' + (podeEscrever()
+            ? acoesDaLinha([
+                { rotulo: 'editar',  chamada: 'verAnimal(\'' + animal.id + '\')' },
+                { rotulo: 'excluir', chamada: 'excluirAnimal(\'' + animal.id + '\', this.dataset.nome)', perigo: true,
+                  dados: ' data-nome="' + escaparHtml(animal.brinco || animal.id) + '"' }
+              ])
+            : acoesDaLinha([{ rotulo: 'ver', chamada: 'verAnimal(\'' + animal.id + '\')' }])) + '</td>' +
         '</tr>';
     });
     document.getElementById('tabelaAnimais').innerHTML = linhasTabela || '<tr><td colspan="6">Nenhum animal cadastrado.</td></tr>';
@@ -670,18 +713,1447 @@ function renderSetor() {
       : 'Mostrando ' + de + '–' + ate + ' de ' + (pagina.total || total) + ' animais';
     renderPaginacao(pagina.page || 1, pagina.totalPages || 1);
 
-    // Estoque (placeholder — modulo de estoque sera integrado futuramente)
-    document.getElementById('estoqueInsumo').textContent = 'Estoque — ' + uepNome;
-    document.getElementById('estoqueNivel').textContent = '—';
-    document.getElementById('estoqueLabel').textContent = 'Nível atual';
-    document.getElementById('estoqueConsumo').textContent = '—';
-    document.getElementById('tabelaEstoque').innerHTML = '<tr><td colspan="5">Módulo de estoque em breve.</td></tr>';
-
   }).catch(function(err) {
     document.getElementById('tabelaAnimais').innerHTML =
       '<tr><td colspan="6" style="color:#c00">Erro ao carregar dados: ' + err.message + '</td></tr>';
   });
 }
+
+
+/* =====================================================================
+   8B. ESTOQUE DE INSUMOS E RAÇÃO (Sprint 10)
+   Contrato esperado do backend (ver também o comentário acima da tela
+   #estoque no index.html):
+
+     GET    /ueps/:uepId/insumos
+       -> [{ id, uep_id, nome, unidade, saldo_atual, estoque_minimo,
+              consumo_medio_diario, created_at, updated_at }]
+
+     POST   /ueps/:uepId/insumos
+       body: { nome, unidade, saldoInicial, estoqueMinimo, consumoMedioDiario }
+       -> 201 com o insumo criado (mesmo shape do GET). 400 se já existir
+          insumo com esse nome nessa UEP. Se saldoInicial > 0, o backend
+          também deve criar a movimentação ENTRADA correspondente (ver
+          POST .../movimentacoes), pra não ter saldo sem histórico.
+
+     GET    /ueps/:uepId/estoque/movimentacoes?tipo=ENTRADA|SAIDA&insumoId=#
+       -> [{ id, insumo_id, insumo_nome, tipo, quantidade, unidade, data,
+              responsavel, observacao, created_at }], mais recente primeiro.
+          "responsavel" é o nome de quem registrou (join com users pelo
+          created_by), nunca um texto livre vindo do cliente.
+
+     POST   /ueps/:uepId/estoque/movimentacoes
+       body: { insumoId, tipo (ENTRADA|SAIDA), quantidade (>0), data,
+               observacao }
+       -> 201 com a movimentação criada. O backend (numa transação) soma
+          ou subtrai "quantidade" de insumos.saldo_atual, e rejeita com 400
+          uma SAIDA maior que o saldo disponível. "responsavel" vem de
+          req.user (igual created_by em animais), nunca do body.
+
+   Todas as rotas exigem autenticação (authenticate) e a leitura é liberada
+   a qualquer perfil com acesso à UEP; a escrita (POST) segue a mesma regra
+   de permissão já usada em animais (allowWriteOrReadOnly — Aluno só lê).
+   ===================================================================== */
+
+/* Cache da última lista de insumos carregada pro setor atual — usada pra
+   popular o <select> do modal de movimentação sem precisar buscar nada de
+   novo ao abrir o modal (e pra achar o insumo clicado em "movimentar"). */
+var INSUMOS_CACHE = [];
+
+/* Um insumo está em alerta quando o saldo já está no mínimo cadastrado ou abaixo */
+function insumoEmAlerta(insumo) {
+  return Number(insumo.saldo_atual) <= Number(insumo.estoque_minimo);
+}
+
+/* Indicador "Comprar?" (Sprint 12): precisa comprar quando o saldo já está no
+   mínimo ou abaixo, ou quando dura menos de 7 dias no ritmo de consumo atual.
+   Calculado aqui mesmo, a partir dos dados que o estoque já carrega. */
+var DIAS_ALERTA_COMPRA = 7;
+function insumoPrecisaComprar(insumo) {
+  if (insumoEmAlerta(insumo)) return true;
+  var consumo = Number(insumo.consumo_medio_diario);
+  return consumo > 0 && Number(insumo.saldo_atual) / consumo < DIAS_ALERTA_COMPRA;
+}
+
+/* Escapa texto vindo da API antes de colocar em innerHTML */
+function escaparHtml(texto) {
+  return String(texto == null ? '' : texto)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/* Previsão de duração do saldo atual, em dias inteiros, dado o consumo médio diário */
+function previsaoDias(insumo) {
+  var consumo = Number(insumo.consumo_medio_diario);
+  if (!consumo || consumo <= 0) return '—';
+  return Math.floor(Number(insumo.saldo_atual) / consumo) + ' dias';
+}
+
+/* dd/mm/aaaa a partir de uma data em formato ISO (yyyy-mm-dd ou timestamp) */
+function formatarDataBR(data) {
+  if (!data) return '—';
+  var soData = String(data).slice(0, 10); // corta o resto do timestamp, se vier
+  var partes = soData.split('-');
+  if (partes.length !== 3) return soData;
+  return partes[2] + '/' + partes[1] + '/' + partes[0];
+}
+
+/* yyyy-mm-dd de hoje, usado como valor padrão do campo de data do modal */
+function hojeISO() {
+  var d = new Date();
+  var mes = String(d.getMonth() + 1).padStart(2, '0');
+  var dia = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + mes + '-' + dia;
+}
+
+/* Repinta KPIs, banner de alerta e a tabela "Saldo por insumo" da UEP
+   atual — chamada por enterApp() (uma vez por troca de setor) e sempre
+   que uma movimentação ou um novo insumo é confirmado. Também dispara
+   renderMovimentacoes() ao final, pra manter as duas tabelas em sincronia. */
+/* Card "Alertas" e KPI "Alertas de estoque" do Painel. Antes eram texto fixo
+   no HTML ("1" e "Estoque abaixo do nível crítico"), por isso o Painel
+   acusava ração crítica mesmo com o estoque normal. Agora usam a mesma regra
+   do backend (estoque.alertas.js): CRITICO = saldo no mínimo ou abaixo;
+   ATENCAO = acaba em menos de 7 dias no consumo atual.
+   GET /ueps/:uepId/estoque/alertas -> { criticos, atencao, alertas: [{ nome, nivel, mensagem }] } */
+var PAINEL_MAX_ALERTAS = 4;
+function renderAlertasPainel() {
+  var uepId = currentSetor;
+  var kpi = document.getElementById('kpiAlertasEstoque');
+  var icone = document.getElementById('kpiAlertasEstoqueIcon');
+  var caixa = document.getElementById('painelAlertas');
+  if (!kpi || !caixa || !uepId) return;
+
+  function item(classeDot, html) {
+    return '<div class="feed-item"><div class="feed-dot' + (classeDot ? ' ' + classeDot : '') + '"></div><div>' + html + '</div></div>';
+  }
+
+  apiFetch('/ueps/' + uepId + '/estoque/alertas').then(function(resp) {
+    if (uepId !== currentSetor) return; // trocou de UEP enquanto carregava
+    var alertas = (resp && resp.alertas) || [];
+    kpi.textContent = alertas.length;
+    icone.classList.toggle('warn', alertas.length > 0);
+
+    if (!alertas.length) {
+      caixa.innerHTML = item('', '<div><b>Estoque em dia</b></div><div class="feed-time">nenhum insumo no nível mínimo ou perto de acabar</div>');
+      return;
+    }
+    var html = alertas.slice(0, PAINEL_MAX_ALERTAS).map(function(a) {
+      var critico = a.nivel === 'CRITICO';
+      return item(critico ? 'danger' : 'warn',
+        '<div><b>' + escaparHtml(a.nome) + '</b> — ' + (critico ? 'nível crítico' : 'atenção') + '</div>' +
+        '<div class="feed-time">' + escaparHtml(a.mensagem || '') + '</div>');
+    }).join('');
+    if (alertas.length > PAINEL_MAX_ALERTAS) {
+      html += item('', '<div class="feed-time">e mais ' + (alertas.length - PAINEL_MAX_ALERTAS) + ' — veja a aba Estoque</div>');
+    }
+    caixa.innerHTML = html;
+  }).catch(function(err) {
+    if (uepId !== currentSetor) return;
+    kpi.textContent = '—';
+    icone.classList.remove('warn');
+    caixa.innerHTML = item('', '<div>Não foi possível carregar os alertas de estoque.</div><div class="feed-time">' + escaparHtml(err.message) + '</div>');
+  });
+}
+
+function renderEstoque() {
+  var uepId = currentSetor;
+  renderAlertasPainel();
+  var tbody = document.getElementById('tabelaInsumos');
+  tbody.innerHTML = '<tr><td colspan="8">Carregando…</td></tr>';
+
+  apiFetch('/ueps/' + uepId + '/insumos').then(function(insumos) {
+    INSUMOS_CACHE = insumos || [];
+    var emAlerta = INSUMOS_CACHE.filter(insumoEmAlerta);
+
+    document.getElementById('kpiInsumosTotal').textContent = INSUMOS_CACHE.length;
+    document.getElementById('kpiInsumosAlerta').textContent = emAlerta.length;
+    document.getElementById('kpiStatusGeral').textContent = emAlerta.length > 0 ? 'Alerta' : 'Normal';
+    document.getElementById('kpiStatusIcon').classList.toggle('warn', emAlerta.length > 0);
+
+    var banner = document.getElementById('estoqueAlertBanner');
+    if (emAlerta.length > 0) {
+      var nomes = emAlerta.map(function(i) { return i.nome; }).join(', ');
+      document.getElementById('estoqueAlertTexto').textContent =
+        ' ' + nomes + (emAlerta.length > 1 ? ' estão' : ' está') + ' no nível mínimo ou abaixo. Recomenda-se registrar entrada.';
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+
+    var linhas = INSUMOS_CACHE.map(function(insumo) {
+      var alerta = insumoEmAlerta(insumo);
+      return '<tr>' +
+          '<td class="brinco">' + escaparHtml(insumo.nome) + '</td>' +
+          '<td>' + insumo.saldo_atual + ' ' + insumo.unidade + '</td>' +
+          '<td>' + insumo.estoque_minimo + ' ' + insumo.unidade + '</td>' +
+          '<td>' + insumo.consumo_medio_diario + ' ' + insumo.unidade + '/dia</td>' +
+          '<td>' + previsaoDias(insumo) + '</td>' +
+          '<td><span class="tag ' + (alerta ? 'critico' : 'ok') + '">' + (alerta ? 'Crítico' : 'Normal') + '</span></td>' +
+          '<td>' + (insumoPrecisaComprar(insumo)
+            ? '<span class="tag critico">Comprar</span>'
+            : '<span class="tag ok">Não precisa</span>') + '</td>' +
+          '<td>' + acoesDaLinha([{ rotulo: 'movimentar', chamada: 'abrirModalMovimentacao(' + insumo.id + ')' }].concat(podeEscrever() ? [
+              { rotulo: 'editar',  chamada: 'abrirModalInsumo(' + insumo.id + ')' },
+              { rotulo: 'excluir', chamada: 'excluirInsumo(' + insumo.id + ')', perigo: true }
+            ] : [])) + '</td>' +
+        '</tr>';
+    }).join('');
+    tbody.innerHTML = linhas || '<tr><td colspan="8">Nenhum insumo cadastrado nesta UEP ainda.</td></tr>';
+
+    var filtroAtual = document.getElementById('filtroInsumoMov').value;
+    var opcoesInsumo = '<option value="">Insumo</option>';
+    INSUMOS_CACHE.forEach(function(insumo) {
+      opcoesInsumo += '<option value="' + insumo.id + '"' + (String(insumo.id) === filtroAtual ? ' selected' : '') + '>' + escaparHtml(insumo.nome) + '</option>';
+    });
+    document.getElementById('filtroInsumoMov').innerHTML = opcoesInsumo;
+
+    renderMovimentacoes();
+  }).catch(function(err) {
+    tbody.innerHTML = '<tr><td colspan="8" style="color:#c00">Erro ao carregar insumos: ' + escaparHtml(err.message) + '</td></tr>';
+  });
+}
+
+/* Repinta só a tabela de histórico, com os filtros de tipo/insumo
+   aplicados via query string — GET /ueps/:uepId/estoque/movimentacoes */
+function renderMovimentacoes() {
+  var uepId = currentSetor;
+  var tbody = document.getElementById('tabelaEstoque');
+  var filtroTipo = document.getElementById('filtroTipoMov').value;
+  var filtroInsumo = document.getElementById('filtroInsumoMov').value;
+
+  var qs = '';
+  if (filtroTipo)   qs += (qs ? '&' : '?') + 'tipo=' + filtroTipo;
+  if (filtroInsumo) qs += (qs ? '&' : '?') + 'insumoId=' + filtroInsumo;
+
+  tbody.innerHTML = '<tr><td colspan="6">Carregando…</td></tr>';
+
+  apiFetch('/ueps/' + uepId + '/estoque/movimentacoes' + qs).then(function(movimentacoes) {
+    document.getElementById('kpiMovimentacoes').textContent = (movimentacoes || []).length;
+
+    var linhas = (movimentacoes || []).map(function(m) {
+      var tipoClasse = m.tipo === 'ENTRADA' ? 'entrada' : 'saida';
+      var tipoLabel  = m.tipo === 'ENTRADA' ? 'Entrada' : 'Saída';
+      return '<tr>' +
+          '<td>' + formatarDataBR(m.data) + '</td>' +
+          '<td><span class="tag ' + tipoClasse + '">' + tipoLabel + '</span></td>' +
+          '<td>' + (m.insumo_nome || '—') + '</td>' +
+          '<td>' + m.quantidade + ' ' + (m.unidade || '') + '</td>' +
+          '<td>' + (m.responsavel || '—') + '</td>' +
+          '<td>' + (m.observacao || '—') + '</td>' +
+        '</tr>';
+    }).join('');
+    tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhuma movimentação encontrada.</td></tr>';
+  }).catch(function(err) {
+    tbody.innerHTML = '<tr><td colspan="6" style="color:#c00">Erro ao carregar histórico: ' + err.message + '</td></tr>';
+  });
+}
+
+/* ---------- Modal: Registrar Entrada/Saída ---------- */
+
+/* Guarda o que estava com foco antes de abrir um dos dois modais desta
+   seção, pra devolver o foco pra lá quando fechar (mesmo padrão do
+   elementoAntesDoModal usado pelo modalAnimal, seção 12). */
+var elementoAntesDoModalEstoque = null;
+
+/* Abre o modal de movimentação. Se insumoId for informado (clique em
+   "movimentar" na tabela de saldo), esse insumo já vem pré-selecionado. */
+function abrirModalMovimentacao(insumoId) {
+  if (!INSUMOS_CACHE.length) {
+    alert('Cadastre um insumo antes de registrar uma movimentação.');
+    return;
+  }
+
+  elementoAntesDoModalEstoque = document.activeElement;
+  hideFormError('movError');
+  document.getElementById('formMovimentacao').reset();
+
+  var opcoes = INSUMOS_CACHE.map(function(insumo) {
+    return '<option value="' + insumo.id + '">' + insumo.nome + '</option>';
+  }).join('');
+  document.getElementById('movInsumo').innerHTML = opcoes;
+  if (insumoId != null) document.getElementById('movInsumo').value = insumoId;
+
+  document.getElementById('movData').value = hojeISO();
+  atualizarUnidadeMovimentacao();
+
+  document.getElementById('modalMovimentacao').style.display = 'flex';
+  document.getElementById('movTipo').focus();
+}
+
+/* Atualiza o rótulo "QUANTIDADE (kg)" / "(L)" / etc. conforme o insumo
+   selecionado — chamado pelo onchange do próprio <select> de insumo. */
+function atualizarUnidadeMovimentacao() {
+  var insumo = INSUMOS_CACHE.find(function(i) { return String(i.id) === document.getElementById('movInsumo').value; });
+  document.getElementById('movUnidadeLabel').textContent = insumo ? '(' + insumo.unidade + ')' : '';
+}
+
+function fecharModalMovimentacao() {
+  document.getElementById('modalMovimentacao').style.display = 'none';
+  if (elementoAntesDoModalEstoque && typeof elementoAntesDoModalEstoque.focus === 'function') {
+    elementoAntesDoModalEstoque.focus();
+  }
+  elementoAntesDoModalEstoque = null;
+}
+
+/* onsubmit do #formMovimentacao — POST /ueps/:uepId/estoque/movimentacoes.
+   "responsavel" não é enviado: quem registrou vem do token no backend,
+   igual createdBy em animais (ver comentário da seção 8B). */
+function confirmarMovimentacao() {
+  var btn = document.getElementById('btnSalvarMovimentacao');
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+
+  var payload = {
+    insumoId: Number(document.getElementById('movInsumo').value),
+    tipo: document.getElementById('movTipo').value,
+    quantidade: parseFloat(document.getElementById('movQuantidade').value),
+    data: document.getElementById('movData').value,
+    observacao: document.getElementById('movObs').value.trim() || null
+  };
+
+  apiFetch('/ueps/' + currentSetor + '/estoque/movimentacoes', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }).then(function() {
+    fecharModalMovimentacao();
+    renderEstoque();
+    mostrarToast('Movimentação registrada com sucesso.');
+  }).catch(function(err) {
+    showFormError('movError', err.message);
+  }).finally(function() {
+    btn.disabled = false;
+    btn.textContent = 'Confirmar movimentação';
+  });
+}
+
+/* ---------- Modal: Cadastrar novo insumo ---------- */
+
+/* Sem argumento = cadastrar; com o id de um insumo da tabela = editar (o saldo não se edita:
+   ele só muda por movimentação) */
+var insumoEditandoId = null;
+
+function abrirModalInsumo(id) {
+  elementoAntesDoModalEstoque = document.activeElement;
+  hideFormError('insumoError');
+  document.getElementById('formInsumo').reset();
+
+  var insumo = id != null ? INSUMOS_CACHE.filter(function(i) { return Number(i.id) === Number(id); })[0] : null;
+  var editando = !!insumo;
+  insumoEditandoId = editando ? insumo.id : null;
+
+  document.getElementById('modalInsumoTitulo').textContent = editando ? 'Editar insumo' : 'Cadastrar insumo';
+  document.getElementById('btnSalvarInsumo').textContent = editando ? 'Salvar alterações' : 'Cadastrar insumo';
+  document.getElementById('insSaldoWrap').classList.toggle('hidden', editando);
+  document.getElementById('insSaldoInicial').required = !editando;
+
+  if (editando) {
+    var unidade = document.getElementById('insUnidade');
+    document.getElementById('insNome').value = insumo.nome || '';
+    unidade.value = insumo.unidade;
+    if (unidade.value !== insumo.unidade) { // unidade fora da lista padrão: mantém a que já existe
+      var op = document.createElement('option');
+      op.value = insumo.unidade;
+      op.textContent = insumo.unidade;
+      unidade.appendChild(op);
+      unidade.value = insumo.unidade;
+    }
+    document.getElementById('insMinimo').value = insumo.estoque_minimo;
+    document.getElementById('insConsumo').value = insumo.consumo_medio_diario;
+  }
+  document.getElementById('modalInsumo').style.display = 'flex';
+  document.getElementById('insNome').focus();
+}
+
+function fecharModalInsumo() {
+  document.getElementById('modalInsumo').style.display = 'none';
+  if (elementoAntesDoModalEstoque && typeof elementoAntesDoModalEstoque.focus === 'function') {
+    elementoAntesDoModalEstoque.focus();
+  }
+  elementoAntesDoModalEstoque = null;
+}
+
+/* onsubmit do #formInsumo — POST /ueps/:uepId/insumos (novo) ou
+   PATCH /ueps/:uepId/insumos/:id (editar: só nome, unidade, mínimo e consumo) */
+function confirmarInsumo() {
+  var btn = document.getElementById('btnSalvarInsumo');
+  var editando = insumoEditandoId != null;
+  var rotulo = editando ? 'Salvar alterações' : 'Cadastrar insumo';
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+
+  var payload = {
+    nome: document.getElementById('insNome').value.trim(),
+    unidade: document.getElementById('insUnidade').value,
+    estoqueMinimo: parseFloat(document.getElementById('insMinimo').value) || 0,
+    consumoMedioDiario: parseFloat(document.getElementById('insConsumo').value) || 0
+  };
+  if (!editando) payload.saldoInicial = parseFloat(document.getElementById('insSaldoInicial').value) || 0;
+
+  apiFetch('/ueps/' + currentSetor + '/insumos' + (editando ? '/' + insumoEditandoId : ''), {
+    method: editando ? 'PATCH' : 'POST',
+    body: JSON.stringify(payload)
+  }).then(function() {
+    fecharModalInsumo();
+    renderEstoque();
+    mostrarToast(editando ? 'Insumo atualizado com sucesso.' : 'Insumo cadastrado com sucesso.');
+  }).catch(function(err) {
+    showFormError('insumoError', err.message);
+  }).finally(function() {
+    btn.disabled = false;
+    btn.textContent = rotulo;
+  });
+}
+
+/* "excluir" na tabela — DELETE /ueps/:uepId/insumos/:id (pede confirmação antes) */
+function excluirInsumo(id) {
+  var insumo = INSUMOS_CACHE.filter(function(i) { return Number(i.id) === Number(id); })[0];
+  if (!insumo) return;
+  confirmarAcao({
+    titulo: 'Excluir insumo',
+    mensagem: 'Tem certeza que deseja excluir "' + insumo.nome + '"? Essa ação não pode ser desfeita.',
+    confirmar: 'Excluir'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/ueps/' + currentSetor + '/insumos/' + Number(id), { method: 'DELETE' }).then(function() {
+      renderEstoque();
+      mostrarToast('Insumo excluído.');
+    }).catch(function(err) {
+      if (err.status === 404 && err.message === 'Rota não encontrada') {
+        alert('O servidor ainda não permite excluir insumos. Peça ao time do backend para liberar DELETE /ueps/:uepId/insumos/:id.');
+      } else {
+        alert('Erro ao excluir: ' + err.message);
+      }
+    });
+  });
+}
+
+/* Fecha ao clicar fora (no overlay escuro) e com Esc — mesmo padrão do
+   modalAnimal (seção 12), só que cobrindo os dois modais desta seção. */
+document.addEventListener('click', function(e) {
+  if (e.target === document.getElementById('modalMovimentacao')) fecharModalMovimentacao();
+  if (e.target === document.getElementById('modalInsumo')) fecharModalInsumo();
+});
+
+document.addEventListener('keydown', function(e) {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('modalMovimentacao').style.display === 'flex') fecharModalMovimentacao();
+  if (document.getElementById('modalInsumo').style.display === 'flex') fecharModalInsumo();
+});
+
+
+/* =====================================================================
+   8D. RELATÓRIOS DO GESTOR (Sprint 13) — aba exclusiva da Diretoria
+   Painel com um cartão por relatório e um botão de exportação em PDF. O
+   frontend só pede o arquivo e entrega o download; quem monta o PDF é o
+   backend. Contrato esperado:
+
+     POST /relatorios/:tipo/gerar          (JWT; somente perfil ADMIN)
+       :tipo  = 'censo-geral' | 'status-reprodutivo' | 'movimentacao-estoque'
+       corpo  = {
+                  formato:    'pdf',                   // sempre enviado (hoje só existe PDF)
+                  uepId:      number,                  // opcional: sem ele = todas as UEPs
+                  dataInicio: 'yyyy-mm-dd',            // só em relatórios que usam período
+                  dataFim:    'yyyy-mm-dd'             //   (movimentacao-estoque)
+                }
+       200    = o ARQUIVO PDF (corpo binário), com
+                  Content-Type: application/pdf
+                  Content-Disposition: attachment; filename="relatorio-censo-geral-2026-10-20.pdf"
+                (como o front roda em outra origem, o backend precisa expor esse header:
+                 Access-Control-Expose-Headers: Content-Disposition. Sem ele o front
+                 ainda funciona e usa um nome de arquivo padrão.)
+       erros  = JSON { error: "mensagem" } com 400 (tipo/formato/datas inválidos),
+                401/403 (sem permissão) ou 404 (UEP não encontrada).
+
+   Para criar um relatório novo, basta incluir um item em RELATORIOS_TIPOS.
+   (Para voltar a oferecer Excel: acrescente 'xlsx' em RELATORIO_FORMATOS.)
+   ===================================================================== */
+
+/* tipo (vai na URL) · usaPeriodo: se o backend deve receber dataInicio/dataFim */
+var RELATORIOS_TIPOS = [
+  { tipo: 'censo-geral',          titulo: 'Censo geral',             usaPeriodo: false, icone: 'doc',
+    descricao: 'Distribuição por categoria, raça e disponibilidade.' },
+  { tipo: 'status-reprodutivo',   titulo: 'Status reprodutivo',      usaPeriodo: false, icone: 'doc',
+    descricao: 'Fase reprodutiva de cada animal, agrupado por categoria.' },
+  { tipo: 'movimentacao-estoque', titulo: 'Movimentação de estoque', usaPeriodo: true,  icone: 'estoque',
+    descricao: 'Entradas e saídas de ração e insumos no período.' }
+];
+
+var RELATORIO_FORMATOS = {
+  pdf: { rotulo: 'PDF', ext: 'pdf' }
+};
+
+/* ícone de "baixar" que vai dentro dos botões PDF / Excel */
+var RELATORIO_ICONE_DOWNLOAD = '<svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>';
+
+var RELATORIO_ICONES = {
+  doc:     '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  estoque: '<path d="M21 8V21H3V8"/><path d="M1 3h22v5H1z"/>'
+};
+
+/* Desenha os cartões e preenche o filtro de setor. Chamada em enterApp() (Diretoria). */
+function renderRelatorios() {
+  document.getElementById('relatoriosGrid').innerHTML = RELATORIOS_TIPOS.map(function(r) {
+    var botoes = Object.keys(RELATORIO_FORMATOS).map(function(formato, i) {
+      return '<button type="button" class="btn' + (i === 0 ? '' : ' outline') + '" ' +
+             'onclick="baixarRelatorio(\'' + r.tipo + '\', \'' + formato + '\', this)">' +
+             RELATORIO_ICONE_DOWNLOAD + 'Baixar ' + RELATORIO_FORMATOS[formato].rotulo + '</button>';
+    }).join('');
+    return '<div class="report-card">' +
+        '<div class="r-icon"><svg class="icon" viewBox="0 0 24 24">' + RELATORIO_ICONES[r.icone] + '</svg></div>' +
+        '<h3>' + r.titulo + '</h3>' +
+        '<p>' + r.descricao + '</p>' +
+        '<p class="r-nota">' + (r.usaPeriodo ? 'Respeita o período selecionado.' : 'Retrato atual (não depende do período).') + '</p>' +
+        '<div class="report-actions">' + botoes + '</div>' +
+      '</div>';
+  }).join('');
+
+  // botões "+ relatório" da seção Unir PDFs (mesma lista de relatórios dos cartões)
+  document.getElementById('uniaoRelatorios').innerHTML = RELATORIOS_TIPOS.map(function(r) {
+    return '<button type="button" class="btn outline" style="padding:8px 16px;font-size:13px;" onclick="adicionarRelatorioNaUniao(\'' + r.tipo + '\')">+ ' + r.titulo + '</button>';
+  }).join('');
+
+  apiFetch('/ueps').then(function(ueps) {
+    var select = document.getElementById('relSetor');
+    var atual = select.value;
+    select.innerHTML = '<option value="">Todos os setores</option>' + (ueps || []).map(function(u) {
+      return '<option value="' + u.id + '"' + (String(u.id) === atual ? ' selected' : '') + '>' + escaparHtml(u.nome) + '</option>';
+    }).join('');
+  }).catch(function() { /* sem a lista, o filtro fica só em "Todos os setores" */ });
+}
+
+/* yyyy-mm-dd no horário local (toISOString usaria UTC e podia "virar o dia") */
+function dataLocalISO(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+/* Mostra os dois campos de data só no período "Personalizado" (já preenchidos com os últimos 30 dias) */
+function atualizarPeriodoPersonalizado() {
+  var personalizado = document.getElementById('relPeriodo').value === 'personalizado';
+  document.getElementById('relPeriodoPersonalizado').style.display = personalizado ? 'inline-flex' : 'none';
+  if (personalizado && !document.getElementById('relDataFim').value) {
+    var hoje = new Date();
+    var inicio = new Date(); inicio.setDate(inicio.getDate() - 30);
+    document.getElementById('relDataInicio').value = dataLocalISO(inicio);
+    document.getElementById('relDataFim').value = dataLocalISO(hoje);
+  }
+}
+
+/* { dataInicio, dataFim } do filtro de período, ou { erro } se estiver inválido */
+function periodoSelecionado() {
+  var valor = document.getElementById('relPeriodo').value;
+  if (valor === 'personalizado') {
+    var ini = document.getElementById('relDataInicio').value;
+    var fim = document.getElementById('relDataFim').value;
+    if (!ini || !fim) return { erro: 'Informe a data inicial e a data final do período.' };
+    if (ini > fim) return { erro: 'A data inicial não pode ser depois da data final.' };
+    return { dataInicio: ini, dataFim: fim };
+  }
+  var hoje = new Date();
+  var inicio = new Date(); inicio.setDate(inicio.getDate() - Number(valor));
+  return { dataInicio: dataLocalISO(inicio), dataFim: dataLocalISO(hoje) };
+}
+
+function mostrarErroRelatorio(mensagem) {
+  document.getElementById('relatoriosErroTexto').textContent = ' ' + mensagem;
+  document.getElementById('relatoriosErro').classList.remove('hidden');
+}
+function esconderErroRelatorio() {
+  document.getElementById('relatoriosErro').classList.add('hidden');
+}
+
+/* Extrai o nome do arquivo do header Content-Disposition (ou null) */
+function nomeArquivoDoHeader(header) {
+  if (!header) return null;
+  var m = /filename\*=UTF-8''([^;]+)/i.exec(header) || /filename="?([^";]+)"?/i.exec(header);
+  if (!m) return null;
+  var nome = m[1];
+  try { nome = decodeURIComponent(nome); } catch (e) { /* mantém como veio */ }
+  return nome.replace(/[\\\/:*?"<>|]/g, '_'); // nunca deixa o servidor escolher uma pasta
+}
+
+/* Dispara o download de um Blob no navegador */
+function salvarArquivo(blob, nome) {
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+}
+
+/* Botões PDF / Excel de cada cartão — pede o arquivo ao backend e baixa */
+function baixarRelatorio(tipo, formato, botao) {
+  var def = RELATORIOS_TIPOS.filter(function(r) { return r.tipo === tipo; })[0];
+  var fmt = RELATORIO_FORMATOS[formato];
+  if (!def || !fmt) return;
+
+  esconderErroRelatorio();
+  var corpo = { formato: formato };
+  var uepId = document.getElementById('relSetor').value;
+  if (uepId) corpo.uepId = Number(uepId);
+  if (def.usaPeriodo) {
+    var periodo = periodoSelecionado();
+    if (periodo.erro) { mostrarErroRelatorio(periodo.erro); return; }
+    corpo.dataInicio = periodo.dataInicio;
+    corpo.dataFim = periodo.dataFim;
+  }
+
+  var rotulo = botao.innerHTML; // innerHTML: preserva o ícone do botão
+  botao.disabled = true;
+  botao.textContent = 'Gerando…';
+
+  var headers = { 'Content-Type': 'application/json' };
+  if (getToken()) headers['Authorization'] = 'Bearer ' + getToken();
+
+  // fetch direto (e não apiFetch): a resposta aqui é um arquivo, não JSON
+  fetch(API_BASE + '/relatorios/' + tipo + '/gerar', { method: 'POST', headers: headers, body: JSON.stringify(corpo) })
+    .then(function(res) {
+      if (!res.ok) {
+        return res.json().catch(function() { return null; }).then(function(body) {
+          throw new Error((body && body.error) ? body.error : mensagemGenericaPorStatus(res.status));
+        });
+      }
+      return res.blob().then(function(blob) {
+        if (!blob.size) throw new Error('O servidor devolveu um arquivo vazio.');
+        var nome = nomeArquivoDoHeader(res.headers.get('Content-Disposition')) ||
+                   ('relatorio-' + tipo + '-' + dataLocalISO(new Date()) + '.' + fmt.ext);
+        salvarArquivo(blob, nome);
+        mostrarToast('Relatório gerado: ' + nome);
+      });
+    })
+    .catch(function(err) {
+      // TypeError = o fetch nem chegou no servidor (API fora do ar, sem rede, CORS)
+      mostrarErroRelatorio(err instanceof TypeError ? 'Não foi possível falar com o servidor. Tente de novo em instantes.' : err.message);
+    })
+    .then(function() {
+      botao.disabled = false;
+      botao.innerHTML = rotulo;
+    });
+}
+
+
+/* =====================================================================
+   8E. DOCUMENTOS DOS PROFESSORES + UNIÃO DE PDFs (Sprint 13)
+   - Professor e Diretoria (aba Notas Fiscais): enviam PDFs (notas fiscais e
+     outros) e veem / removem os próprios envios. Os PDFs que a Diretoria
+     adiciona ficam no mesmo repositório dos enviados pelos professores.
+   - Diretoria: vê tudo o que foi enviado (aba Notas Fiscais) e, na aba
+     Relatórios, escolhe quais PDFs juntar, define a ordem e baixa o PDF
+     unido. Entram na junção: documentos já enviados, PDFs que a Diretoria
+     adiciona do computador (sobem como documentos) e relatórios gerados na
+     hora. A junção é feita pelo BACKEND: o front só manda a lista de itens
+     na ordem escolhida e baixa o PDF unido.
+
+   Contrato esperado do backend (todas as rotas com JWT):
+
+     POST   /documentos            multipart/form-data  (PROFESSOR e ADMIN)
+              arquivo   = o PDF (campo de arquivo; só application/pdf, até 10 MB)
+              tipo      = 'NOTA_FISCAL' | 'OUTRO'
+              descricao = texto opcional (até 120 caracteres)
+              uepId     = opcional: UEP em que o professor estava ao enviar
+            201 -> o documento criado (formato abaixo)
+
+     GET    /documentos            ADMIN: todos | PROFESSOR: só os próprios
+            200 -> [ documento, ... ]   (mais recentes primeiro; também aceito { data: [...] })
+              documento = { id, nome_original, tipo, descricao, tamanho_bytes,
+                            uep_id, uep_nome, enviado_por, enviado_por_nome, created_at }
+
+     GET    /documentos/:id/arquivo   ADMIN: qualquer um | PROFESSOR: só o próprio
+            200 -> o PDF (binário, Content-Type: application/pdf)
+
+     DELETE /documentos/:id        PROFESSOR: só o próprio | ADMIN: qualquer um
+            204 sem corpo
+
+     POST   /documentos/unir       somente ADMIN — junta vários PDFs em um
+            corpo = { itens: [                       // a ORDEM do array é a ordem das páginas; mínimo 2
+                      { origem: 'documento', id: 3 },                    // PDF já guardado no sistema
+                      { origem: 'relatorio', relatorio: 'censo-geral',   // relatório gerado na hora, com os
+                        uepId: 1, dataInicio: 'yyyy-mm-dd', dataFim: 'yyyy-mm-dd' }  // mesmos parâmetros de POST /relatorios/:tipo/gerar
+                    ] }                              // (uepId/dataInicio/dataFim são opcionais, como lá)
+            200 -> o PDF unido (binário, Content-Type: application/pdf,
+                   Content-Disposition: attachment; filename="uniao-documentos-2026-10-20.pdf";
+                   precisa de Access-Control-Expose-Headers: Content-Disposition)
+            400 -> menos de 2 itens / item inválido / algum arquivo não é um PDF legível
+            404 -> algum documento (id) não existe
+
+     Erros: JSON { error: "mensagem" } — 400 (arquivo ausente / não é PDF / grande demais),
+            401/403 (sem permissão), 404 (documento não encontrado).
+   ===================================================================== */
+
+var DOCUMENTOS_CACHE = [];
+var DOCUMENTO_MAX_MB = 10;
+var DOCUMENTO_TIPOS = { NOTA_FISCAL: 'Nota fiscal', OUTRO: 'Outro PDF' };
+var documentosRequisicaoAtual = 0;
+
+/* PDFs escolhidos para a junção, NA ORDEM em que vão aparecer no arquivo final.
+   item = { origem: 'documento', id, nome }
+        | { origem: 'relatorio', relatorio, nome, detalhe, uepId?, dataInicio?, dataFim? } */
+var UNIR_SELECAO = [];
+
+/* ---------- helpers ---------- */
+
+function cabecalhoAuth() {
+  var h = {};
+  if (getToken()) h['Authorization'] = 'Bearer ' + getToken();
+  return h;
+}
+
+/* Para respostas de erro de rotas que não passam pelo apiFetch (upload e download de arquivo) */
+function rejeitarComErroDaResposta(res) {
+  return res.json().catch(function() { return null; }).then(function(body) {
+    throw new Error((body && body.error) ? body.error : mensagemGenericaPorStatus(res.status));
+  });
+}
+
+/* TypeError = o fetch nem chegou no servidor (API fora do ar, sem rede, CORS) */
+function mensagemDeErro(err) {
+  return err instanceof TypeError ? 'Não foi possível falar com o servidor. Tente de novo em instantes.' : err.message;
+}
+
+function ehArquivoPdf(arquivo) {
+  return arquivo.type === 'application/pdf' || /\.pdf$/i.test(arquivo.name);
+}
+
+function formatarTamanho(bytes) {
+  var n = Number(bytes);
+  if (!n) return '';
+  if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + ' KB';
+  return (n / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB';
+}
+
+/* Cada pessoa só remove o que ela mesma enviou (o backend também confere isso) */
+function souDonoDoDocumento(d) {
+  return !!(currentUser && d.enviado_por != null && Number(d.enviado_por) === Number(currentUser.id));
+}
+
+function tituloDocumento(d) {
+  return d.descricao || d.nome_original || ('Documento ' + d.id);
+}
+
+function mostrarErroDocumentos(titulo, mensagem) {
+  document.getElementById('documentosErroTitulo').textContent = titulo;
+  document.getElementById('documentosErroTexto').textContent = ' ' + mensagem;
+  document.getElementById('documentosErro').classList.remove('hidden');
+}
+function esconderErroDocumentos() { document.getElementById('documentosErro').classList.add('hidden'); }
+
+function mostrarErroUniao(mensagem) {
+  document.getElementById('uniaoErroTexto').textContent = ' ' + mensagem;
+  document.getElementById('uniaoErro').classList.remove('hidden');
+}
+function esconderErroUniao() { document.getElementById('uniaoErro').classList.add('hidden'); }
+
+/* ---------- lista de documentos (aba Notas Fiscais) ---------- */
+
+/* Busca os documentos e repinta tudo que depende deles. Chamada ao entrar no app,
+   ao abrir as abas Notas Fiscais / Relatórios e depois de enviar ou remover. */
+function renderDocumentos() {
+  var ehDiretoria = currentRole === 'diretoria';
+  var ehProfessor = currentRole === 'professor';
+  var lista = document.getElementById('listaDocumentos');
+
+  document.getElementById('notasSubtitulo').textContent = ehDiretoria
+    ? 'Notas fiscais e PDFs enviados pelos professores e por você'
+    : (ehProfessor ? 'Envie notas fiscais e outros PDFs para a Diretoria' : 'Documentos enviados à Diretoria');
+  document.getElementById('documentosTitulo').textContent = ehDiretoria ? 'Todos os documentos' : 'Meus envios';
+  document.getElementById('envioTitulo').textContent = ehDiretoria ? 'Adicionar nota fiscal ou PDF' : 'Enviar para a Diretoria';
+  document.getElementById('blocoEnvioDoc').classList.toggle('hidden', !ehDiretoria && !ehProfessor);
+
+  if (!ehDiretoria && !ehProfessor) {
+    lista.innerHTML = '<div class="nf-row"><span style="color:var(--gray-text);">Somente professores enviam documentos à Diretoria.</span></div>';
+    return;
+  }
+
+  var requisicao = ++documentosRequisicaoAtual;
+  apiFetch('/documentos').then(function(resp) {
+    if (requisicao !== documentosRequisicaoAtual) return; // resposta atrasada, já tem uma mais nova
+    DOCUMENTOS_CACHE = Array.isArray(resp) ? resp : ((resp && resp.data) || []);
+    // se um professor removeu um documento que estava marcado, tira da seleção
+    UNIR_SELECAO = UNIR_SELECAO.filter(function(item) {
+      return item.origem === 'relatorio' || DOCUMENTOS_CACHE.some(function(d) { return Number(d.id) === item.id; });
+    });
+    renderListaDocumentos();
+    if (ehDiretoria) { renderTabelaUniao(); renderOrdemUniao(); }
+  }).catch(function(err) {
+    if (requisicao !== documentosRequisicaoAtual) return;
+    var linha = '<div class="nf-row"><span style="color:#c00">Erro ao carregar documentos: ' + escaparHtml(err.message) + '</span></div>';
+    lista.innerHTML = linha;
+    if (ehDiretoria) document.getElementById('tabelaUniao').innerHTML =
+      '<tr><td colspan="6" style="color:#c00">Erro ao carregar documentos: ' + escaparHtml(err.message) + '</td></tr>';
+  });
+}
+
+function renderListaDocumentos() {
+  var ehDiretoria = currentRole === 'diretoria';
+  var lista = document.getElementById('listaDocumentos');
+  if (!DOCUMENTOS_CACHE.length) {
+    lista.innerHTML = '<div class="nf-row"><span style="color:var(--gray-text);">' +
+      (ehDiretoria ? 'Nenhum documento por aqui ainda.' : 'Você ainda não enviou nenhum documento.') + '</span></div>';
+    return;
+  }
+  lista.innerHTML = DOCUMENTOS_CACHE.map(function(d) {
+    var id = Number(d.id);
+    var partes = [DOCUMENTO_TIPOS[d.tipo] || 'PDF'];
+    if (ehDiretoria && d.enviado_por_nome) partes.push(souDonoDoDocumento(d) ? 'enviado por você' : 'enviado por ' + d.enviado_por_nome);
+    if (d.uep_nome) partes.push(d.uep_nome);
+    partes.push(formatarDataBR(d.created_at));
+    if (d.tamanho_bytes) partes.push(formatarTamanho(d.tamanho_bytes));
+    return '<div class="nf-row">' +
+        '<span><b>' + escaparHtml(tituloDocumento(d)) + '</b><br><span class="meta">' + escaparHtml(partes.join(' · ')) + '</span></span>' +
+        '<span style="display:flex;gap:16px;align-items:center;flex:none;">' +
+          '<span class="link-ver" onclick="abrirDocumento(' + id + ')">Abrir</span>' +
+          (souDonoDoDocumento(d) ? '<span class="link-ver" style="color:var(--if-red);" onclick="removerDocumento(' + id + ')">Remover</span>' : '') +
+        '</span>' +
+      '</div>';
+  }).join('');
+}
+
+/* ---------- envio (Professor) ---------- */
+
+/* onsubmit do formulário "Enviar à Diretoria" — POST /documentos (multipart) */
+function enviarDocumento(e) {
+  e.preventDefault();
+  esconderErroDocumentos();
+  var arquivo = document.getElementById('docArquivo').files[0];
+  if (!arquivo) { mostrarErroDocumentos('Escolha um arquivo', 'Selecione o PDF que você quer enviar.'); return; }
+  if (!ehArquivoPdf(arquivo)) { mostrarErroDocumentos('Arquivo inválido', 'Só é possível enviar arquivos PDF.'); return; }
+  if (arquivo.size > DOCUMENTO_MAX_MB * 1048576) {
+    mostrarErroDocumentos('Arquivo grande demais', 'O limite é de ' + DOCUMENTO_MAX_MB + ' MB por arquivo.');
+    return;
+  }
+
+  var dados = new FormData();
+  dados.append('arquivo', arquivo);
+  dados.append('tipo', document.getElementById('docTipo').value);
+  var descricao = document.getElementById('docDescricao').value.trim();
+  if (descricao) dados.append('descricao', descricao);
+  if (currentSetor) dados.append('uepId', currentSetor);
+
+  var botao = document.getElementById('btnEnviarDoc');
+  var rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Enviando…';
+
+  // fetch direto (e não apiFetch): o corpo é multipart, e o navegador precisa
+  // definir o Content-Type sozinho (com o "boundary") — não podemos forçar JSON
+  fetch(API_BASE + '/documentos', { method: 'POST', headers: cabecalhoAuth(), body: dados })
+    .then(function(res) {
+      if (!res.ok) return rejeitarComErroDaResposta(res);
+      document.getElementById('docArquivo').value = '';
+      document.getElementById('docDescricao').value = '';
+      mostrarToast(currentRole === 'diretoria' ? 'Documento adicionado' : 'Documento enviado à Diretoria');
+      renderDocumentos();
+    })
+    .catch(function(err) { mostrarErroDocumentos('Não foi possível enviar', mensagemDeErro(err)); })
+    .then(function() { botao.disabled = false; botao.textContent = rotulo; });
+}
+
+/* "Remover" na lista do Professor — DELETE /documentos/:id */
+function removerDocumento(id) {
+  var doc = DOCUMENTOS_CACHE.filter(function(d) { return Number(d.id) === id; })[0];
+  if (!doc) return;
+  confirmarAcao({
+    titulo: 'Remover documento',
+    mensagem: 'Remover "' + tituloDocumento(doc) + '"? A Diretoria não verá mais este documento.',
+    confirmar: 'Remover'
+  }).then(function(ok) {
+    if (!ok) return;
+    esconderErroDocumentos();
+    apiFetch('/documentos/' + id, { method: 'DELETE' }).then(function() {
+      mostrarToast('Documento removido');
+      renderDocumentos();
+    }).catch(function(err) { mostrarErroDocumentos('Não foi possível remover', mensagemDeErro(err)); });
+  });
+}
+
+/* "Abrir": baixa o PDF com o token (um link direto não levaria o JWT) e abre numa aba nova */
+function abrirDocumento(id) {
+  var doc = DOCUMENTOS_CACHE.filter(function(d) { return Number(d.id) === id; })[0];
+  var aba = window.open('', '_blank'); // abre já, no clique, para o bloqueador de pop-up não barrar
+  fetch(API_BASE + '/documentos/' + id + '/arquivo', { headers: cabecalhoAuth() })
+    .then(function(res) { return res.ok ? res.blob() : rejeitarComErroDaResposta(res); })
+    .then(function(blob) {
+      var pdf = new Blob([blob], { type: 'application/pdf' });
+      var url = URL.createObjectURL(pdf);
+      if (aba) aba.location = url; else salvarArquivo(pdf, (doc && doc.nome_original) || ('documento-' + id + '.pdf'));
+      setTimeout(function() { URL.revokeObjectURL(url); }, 60000);
+    })
+    .catch(function(err) {
+      if (aba) aba.close();
+      var msg = mensagemDeErro(err);
+      if (currentRole === 'diretoria' && document.getElementById('relatorios').classList.contains('active')) mostrarErroUniao(msg);
+      else mostrarErroDocumentos('Não foi possível abrir o documento', msg);
+    });
+}
+
+/* ---------- união de PDFs (Diretoria, aba Relatórios) ---------- */
+
+function renderTabelaUniao() {
+  var tipo = document.getElementById('uniaoFiltroTipo').value;
+  var docs = DOCUMENTOS_CACHE.filter(function(d) { return !tipo || d.tipo === tipo; });
+  var tbody = document.getElementById('tabelaUniao');
+  if (!docs.length) {
+    tbody.innerHTML = '<tr><td colspan="6">' + (DOCUMENTOS_CACHE.length ? 'Nenhum documento deste tipo.' : 'Nenhum documento por aqui ainda.') + '</td></tr>';
+    return;
+  }
+  tbody.innerHTML = docs.map(function(d) {
+    var id = Number(d.id);
+    var marcado = UNIR_SELECAO.some(function(i) { return i.origem === 'documento' && i.id === id; });
+    var detalhe = [DOCUMENTO_TIPOS[d.tipo] || 'PDF'];
+    if (d.tamanho_bytes) detalhe.push(formatarTamanho(d.tamanho_bytes));
+    return '<tr>' +
+        '<td><input type="checkbox" ' + (marcado ? 'checked ' : '') + 'onchange="alternarSelecaoUniao(' + id + ', this.checked)" aria-label="Selecionar para unir" style="width:18px;height:18px;accent-color:var(--primary);cursor:pointer;"></td>' +
+        '<td class="brinco">' + escaparHtml(tituloDocumento(d)) + '<br><span style="font-weight:400;font-size:12px;color:var(--gray-text);">' + escaparHtml(detalhe.join(' · ')) + '</span></td>' +
+        '<td>' + escaparHtml(souDonoDoDocumento(d) ? 'Você' : (d.enviado_por_nome || '—')) + '</td>' +
+        '<td>' + escaparHtml(d.uep_nome || '—') + '</td>' +
+        '<td>' + formatarDataBR(d.created_at) + '</td>' +
+        '<td><span class="link-ver" onclick="abrirDocumento(' + id + ')">Abrir</span></td>' +
+      '</tr>';
+  }).join('');
+}
+
+/* Marcar / desmarcar um documento recebido: entra no fim da fila (ou sai dela) */
+function alternarSelecaoUniao(id, marcado) {
+  esconderErroUniao();
+  UNIR_SELECAO = UNIR_SELECAO.filter(function(i) { return !(i.origem === 'documento' && i.id === id); });
+  if (marcado) {
+    var doc = DOCUMENTOS_CACHE.filter(function(d) { return Number(d.id) === id; })[0];
+    if (doc) UNIR_SELECAO.push({ origem: 'documento', id: id, nome: tituloDocumento(doc) });
+  }
+  renderOrdemUniao();
+}
+
+/* Botões "+ Censo geral", "+ Status reprodutivo"...: entram na fila como um relatório que o
+   backend gera na hora (com o setor e o período escolhidos nos filtros do topo da tela) */
+function adicionarRelatorioNaUniao(tipo) {
+  esconderErroUniao();
+  var def = RELATORIOS_TIPOS.filter(function(r) { return r.tipo === tipo; })[0];
+  if (!def) return;
+  var select = document.getElementById('relSetor');
+  var item = { origem: 'relatorio', relatorio: tipo, nome: 'Relatório: ' + def.titulo };
+  var detalhe = [select.value ? select.options[select.selectedIndex].text : 'todos os setores'];
+  if (select.value) item.uepId = Number(select.value);
+  if (def.usaPeriodo) {
+    var periodo = periodoSelecionado();
+    if (periodo.erro) { mostrarErroUniao(periodo.erro); return; }
+    item.dataInicio = periodo.dataInicio;
+    item.dataFim = periodo.dataFim;
+    detalhe.push(formatarDataBR(periodo.dataInicio) + ' a ' + formatarDataBR(periodo.dataFim));
+  }
+  item.detalhe = detalhe.join(' · ');
+  UNIR_SELECAO.push(item);
+  renderOrdemUniao();
+}
+
+/* "+ Adicionar PDF do computador": cada PDF sobe para o sistema (POST /documentos, como "Outro PDF")
+   e já entra na fila da junção — assim o backend consegue juntá-lo e ele fica guardado para depois */
+function adicionarPdfsLocais(input) {
+  esconderErroUniao();
+  var arquivos = Array.prototype.slice.call(input.files);
+  input.value = ''; // permite escolher o mesmo arquivo de novo depois
+  if (!arquivos.length) return;
+
+  var problemas = [];
+  var validos = arquivos.filter(function(a) {
+    if (!ehArquivoPdf(a)) { problemas.push(a.name + ' (não é PDF)'); return false; }
+    if (a.size > DOCUMENTO_MAX_MB * 1048576) { problemas.push(a.name + ' (maior que ' + DOCUMENTO_MAX_MB + ' MB)'); return false; }
+    return true;
+  });
+
+  var botao = document.getElementById('btnAddPdfLocal');
+  var rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Enviando…';
+
+  // um por vez, em fila
+  validos.reduce(function(fila, arquivo) {
+    return fila.then(function() {
+      var dados = new FormData();
+      dados.append('arquivo', arquivo);
+      dados.append('tipo', 'OUTRO');
+      if (currentSetor) dados.append('uepId', currentSetor);
+      return fetch(API_BASE + '/documentos', { method: 'POST', headers: cabecalhoAuth(), body: dados })
+        .then(function(res) { return res.ok ? res.json() : rejeitarComErroDaResposta(res); })
+        .then(function(doc) { UNIR_SELECAO.push({ origem: 'documento', id: Number(doc.id), nome: arquivo.name }); })
+        .catch(function(err) { problemas.push(arquivo.name + ' (' + mensagemDeErro(err) + ')'); });
+    });
+  }, Promise.resolve()).then(function() {
+    if (problemas.length) mostrarErroUniao('Não consegui adicionar: ' + problemas.join('; '));
+    renderOrdemUniao();
+    renderDocumentos(); // atualiza a lista (e marca os novos documentos na tabela)
+  }).then(function() {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  });
+}
+
+function renderOrdemUniao() {
+  var lista = document.getElementById('uniaoOrdem');
+  var botao = document.getElementById('btnUnirPdfs');
+  if (!UNIR_SELECAO.length) {
+    lista.innerHTML = '<div class="nf-row"><span style="color:var(--gray-text);">Nenhum documento selecionado.</span></div>';
+  } else {
+    lista.innerHTML = UNIR_SELECAO.map(function(item, i) {
+      var ultimo = i === UNIR_SELECAO.length - 1;
+      var setaOff = 'style="opacity:.3;pointer-events:none;"';
+      return '<div class="nf-row">' +
+          '<span><b>' + (i + 1) + '.</b> ' + escaparHtml(item.nome) + (item.detalhe ? ' <span class="meta">(' + escaparHtml(item.detalhe) + ')</span>' : '') + '</span>' +
+          '<span style="display:flex;gap:16px;align-items:center;flex:none;">' +
+            '<span class="link-ver" ' + (i === 0 ? setaOff : '') + ' onclick="moverNaUniao(' + i + ', -1)" title="Subir">↑</span>' +
+            '<span class="link-ver" ' + (ultimo ? setaOff : '') + ' onclick="moverNaUniao(' + i + ', 1)" title="Descer">↓</span>' +
+            '<span class="link-ver" style="color:var(--if-red);" onclick="removerDaUniao(' + i + ')" title="Tirar da junção">✕</span>' +
+          '</span>' +
+        '</div>';
+    }).join('');
+  }
+  botao.disabled = UNIR_SELECAO.length < 2;
+  botao.textContent = UNIR_SELECAO.length >= 2 ? 'Unir e baixar PDF (' + UNIR_SELECAO.length + ' arquivos)' : 'Unir e baixar PDF';
+}
+
+function moverNaUniao(i, delta) {
+  var j = i + delta;
+  if (j < 0 || j >= UNIR_SELECAO.length) return;
+  var tmp = UNIR_SELECAO[i]; UNIR_SELECAO[i] = UNIR_SELECAO[j]; UNIR_SELECAO[j] = tmp;
+  renderOrdemUniao();
+}
+
+function removerDaUniao(i) {
+  UNIR_SELECAO.splice(i, 1);
+  renderOrdemUniao();
+  renderTabelaUniao(); // desmarca o checkbox correspondente
+}
+
+/* Botão "Unir e baixar PDF": manda os ids na ordem escolhida e baixa o PDF unido pelo backend */
+function unirPdfsSelecionados() {
+  esconderErroUniao();
+  if (UNIR_SELECAO.length < 2) { mostrarErroUniao('Selecione pelo menos 2 PDFs para unir.'); return; }
+
+  var botao = document.getElementById('btnUnirPdfs');
+  botao.disabled = true;
+  botao.textContent = 'Unindo…';
+
+  var headers = cabecalhoAuth();
+  headers['Content-Type'] = 'application/json';
+  var itens = UNIR_SELECAO.map(function(item) {
+    if (item.origem === 'documento') return { origem: 'documento', id: item.id };
+    var r = { origem: 'relatorio', relatorio: item.relatorio };
+    if (item.uepId) r.uepId = item.uepId;
+    if (item.dataInicio) { r.dataInicio = item.dataInicio; r.dataFim = item.dataFim; }
+    return r;
+  });
+
+  // fetch direto (e não apiFetch): a resposta é um arquivo, não JSON
+  fetch(API_BASE + '/documentos/unir', { method: 'POST', headers: headers, body: JSON.stringify({ itens: itens }) })
+    .then(function(res) {
+      if (!res.ok) return rejeitarComErroDaResposta(res);
+      return res.blob().then(function(blob) {
+        if (!blob.size) throw new Error('O servidor devolveu um arquivo vazio.');
+        var nome = nomeArquivoDoHeader(res.headers.get('Content-Disposition')) ||
+                   ('uniao-documentos-' + dataLocalISO(new Date()) + '.pdf');
+        salvarArquivo(blob, nome);
+        mostrarToast('PDF unido gerado: ' + nome);
+      });
+    })
+    .catch(function(err) { mostrarErroUniao(mensagemDeErro(err)); })
+    .then(function() { renderOrdemUniao(); }); // restaura o texto e o estado do botão
+}
+
+
+/* =====================================================================
+   8F. CALENDÁRIO DE ATIVIDADES (Sprint 14) — aba para todos os perfis operacionais
+   Estilo "agenda" do Google Agenda: a tela lista SÓ os dias que têm atividade
+   (dias vazios não aparecem), agrupados por mês, com um botão "+" para criar.
+   Tocar numa atividade abre a janela de detalhes (editar / remover; só leitura
+   para quem não pode editar). Professores, alunos, técnicos e estagiários registram
+   atividades ligadas aos animais da UEP atual: gestação, vermífugo, vacina,
+   aula de manejo (com o animal escolhido) e outras. Datas passadas servem de
+   registro ("engravidou em..."), datas futuras viram agendamento.
+
+   Contrato esperado do backend (JWT; sempre dentro de uma UEP):
+
+     GET    /ueps/:uepId/atividades?ano=2026
+              200 -> [ atividade, ... ]   (também aceito { data: [...] })
+                atividade = { id, tipo, data: 'yyyy-mm-dd', hora: 'HH:MM' | null,
+                              animal_id | null, animal_brinco | null, observacao | null,
+                              criado_por, criado_por_nome, created_at }
+                tipo = 'GESTACAO' | 'VERMIFUGO' | 'VACINA' | 'AULA_MANEJO' | 'OUTRO'
+     POST   /ueps/:uepId/atividades
+              corpo = { tipo, data, hora?, animalId?, observacao? }      (camelCase)
+              201 -> a atividade criada
+     PATCH  /ueps/:uepId/atividades/:id      mesmo corpo do POST -> 200 com a atividade
+     DELETE /ueps/:uepId/atividades/:id      204 sem corpo
+
+   O front mostra "Editar/Remover" para o PROFESSOR e para quem criou a atividade
+   (o backend deve conferir isso também). Erros: JSON { error: "mensagem" }.
+   ===================================================================== */
+
+/* "solido" é a cor do bloco na agenda (texto branco por cima, contraste >= 4,5:1) */
+var CAL_TIPOS = {
+  GESTACAO:    { rotulo: 'Gestação',       solido: '#b8336a', exigeAnimal: true,
+                 dica: 'Registre o dia em que o animal ficou (ou foi confirmado) gestante.' },
+  VERMIFUGO:   { rotulo: 'Vermífugo',      solido: '#8f5e0a', exigeAnimal: true,
+                 dica: 'Registre o dia em que o vermífugo foi (ou será) aplicado no animal.' },
+  VACINA:      { rotulo: 'Vacina',         solido: '#2b6cb0', exigeAnimal: true,
+                 dica: 'Registre o dia em que a vacina foi (ou será) aplicada no animal.' },
+  AULA_MANEJO: { rotulo: 'Aula de manejo', solido: '#1f7a30', exigeAnimal: false,
+                 dica: 'Marque o dia da aula e escolha o animal que será usado no manejo.' },
+  OUTRO:       { rotulo: 'Outro',          solido: '#5a6472', exigeAnimal: false,
+                 dica: '' }
+};
+
+var CAL_ANO = new Date().getFullYear();
+var CAL_MES = new Date().getMonth();   // mês mostrado, 0 = janeiro (os dados vêm do ano inteiro, a tela mostra um mês)
+var CAL_ATIVIDADES = [];        // atividades do ano mostrado
+var CAL_ANIMAIS = [];           // animais da UEP (para o seletor e o filtro)
+var CAL_ANIMAIS_UEP = null;     // de qual UEP é a lista acima
+var CAL_FOCAR_DATA = null;      // depois de salvar: dia cuja atividade deve receber o foco
+var calRequisicaoAtual = 0;
+var calEditandoId = null;
+var elementoAntesDoModalCal = null;
+
+/* ---------- datas (tudo em "yyyy-mm-dd", no horário local) ---------- */
+
+function calDataDeISO(iso) {
+  var p = iso.split('-');
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+}
+function calCapitalizar(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+function calDataLonga(iso) { // "terça-feira, 3 de novembro de 2026"
+  return calDataDeISO(iso).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+function calDiaDaAtividade(a) { return String(a.data).slice(0, 10); } // aceita "2026-11-03" e "2026-11-03T00:00:00Z"
+
+function mostrarErroCal(mensagem) {
+  document.getElementById('calErroTexto').textContent = ' ' + mensagem;
+  document.getElementById('calErro').classList.remove('hidden');
+}
+function esconderErroCal() { document.getElementById('calErro').classList.add('hidden'); }
+
+function calPodeEditar(a) {
+  return currentRole === 'professor' || (!!currentUser && a.criado_por != null && Number(a.criado_por) === Number(currentUser.id));
+}
+
+/* ---------- carregar ---------- */
+
+/* Busca as atividades do ano (e os animais da UEP, uma vez por UEP) e desenha a agenda.
+   rolarParaHoje: ao abrir a aba / trocar de ano, leva a tela até a linha "Hoje". */
+function renderCalendario(rolarParaHoje) {
+  if (!currentSetor) return;
+  var uepId = currentSetor;
+  var requisicao = ++calRequisicaoAtual;
+  esconderErroCal();
+  atualizarTituloMes();
+  document.getElementById('calStatus').textContent = 'Carregando atividades…';
+
+  var pedidos = [apiFetch('/ueps/' + uepId + '/atividades?ano=' + CAL_ANO)];
+  if (CAL_ANIMAIS_UEP !== uepId) {
+    // se a lista de animais falhar, a agenda ainda funciona (só o seletor de animal fica vazio)
+    pedidos.push(apiFetch('/ueps/' + uepId + '/animais').catch(function() { return null; }));
+  }
+
+  Promise.all(pedidos).then(function(r) {
+    if (requisicao !== calRequisicaoAtual) return; // resposta atrasada
+    CAL_ATIVIDADES = Array.isArray(r[0]) ? r[0] : ((r[0] && r[0].data) || []);
+    if (r.length > 1 && r[1]) {
+      CAL_ANIMAIS = Array.isArray(r[1]) ? r[1] : (r[1].data || []);
+      CAL_ANIMAIS_UEP = uepId;
+      popularFiltroAnimalCal();
+    }
+  }).catch(function(err) {
+    if (requisicao !== calRequisicaoAtual) return;
+    CAL_ATIVIDADES = [];
+    mostrarErroCal('Não foi possível carregar as atividades: ' + (err instanceof TypeError ? 'servidor indisponível.' : err.message));
+  }).then(function() {
+    if (requisicao !== calRequisicaoAtual) return;
+    pintarCalendario();
+    if (CAL_FOCAR_DATA) { // acabou de salvar: foca a atividade do dia salvo
+      var bloco = document.querySelector('#calAgenda .ag-evento[data-data="' + CAL_FOCAR_DATA + '"]');
+      CAL_FOCAR_DATA = null;
+      if (bloco) { bloco.focus(); bloco.scrollIntoView({ block: 'nearest' }); }
+    } else if (rolarParaHoje === true) {
+      var marca = document.querySelector('#calAgenda .ag-hoje');
+      if (marca) marca.scrollIntoView({ block: 'center' });
+    }
+  });
+}
+
+function nomeDoAnimalCal(a) {
+  return (a.brinco || ('Animal ' + a.id)) + (a.categoria ? ' — ' + a.categoria : '');
+}
+
+function popularFiltroAnimalCal() {
+  var select = document.getElementById('calFiltroAnimal');
+  var atual = select.value;
+  select.innerHTML = '<option value="">Todos os animais</option>' + CAL_ANIMAIS.map(function(a) {
+    return '<option value="' + Number(a.id) + '"' + (String(a.id) === atual ? ' selected' : '') + '>' + escaparHtml(nomeDoAnimalCal(a)) + '</option>';
+  }).join('');
+}
+
+/* Atividades que passam pelos filtros de tipo e animal */
+function calAtividadesFiltradas() {
+  var tipo = document.getElementById('calFiltroTipo').value;
+  var animal = document.getElementById('calFiltroAnimal').value;
+  return CAL_ATIVIDADES.filter(function(a) {
+    return (!tipo || a.tipo === tipo) && (!animal || String(a.animal_id) === animal);
+  });
+}
+
+function calAplicarFiltros() { pintarCalendario(); }
+
+/* ---------- desenhar a agenda (só dias com atividade) ---------- */
+
+function pintarCalendario() {
+  var mesChave = CAL_ANO + '-' + ('0' + (CAL_MES + 1)).slice(-2);
+  var lista = calAtividadesFiltradas().filter(function(a) { return calDiaDaAtividade(a).slice(0, 7) === mesChave; });
+  var alvo = document.getElementById('calAgenda');
+  var status = document.getElementById('calStatus');
+  var filtrando = !!(document.getElementById('calFiltroTipo').value || document.getElementById('calFiltroAnimal').value);
+
+  if (!lista.length) {
+    status.textContent = '';
+    alvo.innerHTML = '<div class="ag-vazio"><strong>' +
+      (filtrando ? 'Nenhuma atividade com esses filtros' : 'Nenhuma atividade em ' + calNomeDoMes()) + '</strong>' +
+      (filtrando ? 'Mude os filtros para ver as outras atividades.' : 'Toque no botão + para registrar uma gestação, vermífugo, vacina ou aula de manejo.') + '</div>';
+    return;
+  }
+  status.textContent = lista.length + (lista.length === 1 ? ' atividade' : ' atividades') + ' em ' + calNomeDoMes() + '.';
+
+  // agrupa por dia e ordena (dia, depois horário; "o dia todo" vem primeiro)
+  var porDia = {};
+  lista.forEach(function(a) { (porDia[calDiaDaAtividade(a)] = porDia[calDiaDaAtividade(a)] || []).push(a); });
+  var dias = Object.keys(porDia).sort();
+
+  var hoje = dataLocalISO(new Date());
+  var marcaHojeFeita = (hoje.slice(0, 7) !== mesChave); // fora do mês atual não há linha "Hoje"
+  var mesAtual = '';
+  var html = '';
+
+  function marcaHoje() {
+    marcaHojeFeita = true;
+    return '<div class="ag-hoje" role="separator" aria-label="Hoje"><i></i><span>Hoje · ' +
+      calDataDeISO(hoje).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }) + '</span><b></b></div>';
+  }
+
+  dias.forEach(function(iso) {
+    if (!marcaHojeFeita && iso >= hoje) html += marcaHoje();
+    var mes = iso.slice(0, 7);
+    if (mes !== mesAtual) {
+      mesAtual = mes;
+      html += '<h3 class="ag-mes">' + calCapitalizar(calDataDeISO(iso).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })) + '</h3>';
+    }
+    var d = calDataDeISO(iso);
+    var semana = d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+    var atividades = porDia[iso].slice().sort(function(a, b) { return String(a.hora || '').localeCompare(String(b.hora || '')); });
+    html += '<div class="ag-dia' + (iso === hoje ? ' hoje' : '') + '">' +
+      '<div class="ag-data" aria-hidden="true"><span class="ag-sem">' + escaparHtml(semana) + '</span><span class="ag-num">' + d.getDate() + '</span></div>' +
+      '<div class="ag-eventos">' + atividades.map(function(a) { return blocoDaAtividadeCal(a, iso); }).join('') + '</div></div>';
+  });
+  if (!marcaHojeFeita) html += marcaHoje(); // hoje é depois de todas as atividades do mês
+  alvo.innerHTML = html;
+}
+
+/* Um bloco colorido da agenda: "Vacina — B-011" + horário / observação */
+function blocoDaAtividadeCal(a, iso) {
+  var tipo = CAL_TIPOS[a.tipo] || CAL_TIPOS.OUTRO;
+  var brinco = a.animal_brinco || (a.animal_id ? '#' + a.animal_id : '');
+  var titulo = tipo.rotulo + (brinco ? ' — ' + brinco : '');
+  var sub = [a.hora ? String(a.hora).slice(0, 5) : 'O dia todo'];
+  if (a.observacao) sub.push(a.observacao);
+  return '<button type="button" class="ag-evento" data-data="' + iso + '" style="background:' + tipo.solido + ';" onclick="abrirModalAtividade(' + Number(a.id) + ')">' +
+    '<span class="sr-only">' + escaparHtml(calDataLonga(iso)) + ': </span>' +
+    '<span class="tit">' + escaparHtml(titulo) + '</span>' +
+    '<span class="sub">' + escaparHtml(sub.join(' · ')) + '</span></button>';
+}
+
+/* ---------- navegação ---------- */
+
+function calNomeDoMes() { // "novembro de 2026"
+  return new Date(CAL_ANO, CAL_MES, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+}
+function atualizarTituloMes() {
+  document.getElementById('calMesTitulo').textContent = calCapitalizar(calNomeDoMes());
+}
+
+/* ‹ e › andam um mês; passando de dezembro/janeiro o ano muda e as atividades do novo ano são buscadas */
+function calMudarMes(delta) {
+  var anoAntes = CAL_ANO;
+  CAL_MES += delta;
+  if (CAL_MES < 0)  { CAL_MES = 11; CAL_ANO--; }
+  if (CAL_MES > 11) { CAL_MES = 0;  CAL_ANO++; }
+  if (CAL_ANO !== anoAntes) {
+    renderCalendario(false);
+  } else {
+    atualizarTituloMes();
+    pintarCalendario();
+  }
+}
+
+function calIrParaHoje() {
+  var hoje = new Date();
+  CAL_ANO = hoje.getFullYear();
+  CAL_MES = hoje.getMonth();
+  renderCalendario(true);
+}
+
+/* ---------- janela: criar / editar / ver ---------- */
+
+/* Campos que dependem do tipo: horário só na aula de manejo (e só se "o dia todo" estiver desligado);
+   animal obrigatório em gestação, vermífugo e vacina. */
+function atualizarCamposAtividade() {
+  var valor = document.getElementById('atvTipo').value;
+  var tipo = CAL_TIPOS[valor];
+  var exige = !!(tipo && tipo.exigeAnimal);
+  var ehAula = valor === 'AULA_MANEJO';
+  var diaTodo = document.getElementById('atvDiaTodo').checked;
+
+  document.getElementById('atvDiaTodoWrap').classList.toggle('hidden', !ehAula);
+  document.getElementById('atvHoraWrap').classList.toggle('hidden', !(ehAula && !diaTodo));
+  document.getElementById('atvHora').required = ehAula && !diaTodo;
+  document.getElementById('atvDica').textContent = tipo ? tipo.dica : '';
+  document.getElementById('atvTipo').style.borderBottomColor = tipo ? tipo.solido : '#c8ead0';
+
+  var select = document.getElementById('atvAnimal');
+  select.required = exige;
+  select.options[0].textContent = exige ? 'Selecione o animal' : 'Nenhum animal específico';
+  document.getElementById('atvAnimalRotulo').textContent = exige ? 'Animal (obrigatório)' : 'Animal (opcional)';
+}
+
+/* "+" (sem id) ou toque numa atividade (com id). dataPadrao: data já preenchida na nova atividade. */
+function abrirModalAtividade(id, dataPadrao) {
+  elementoAntesDoModalCal = document.activeElement;
+  calEditandoId = id ? Number(id) : null;
+  var atividade = calEditandoId ? CAL_ATIVIDADES.filter(function(a) { return Number(a.id) === calEditandoId; })[0] : null;
+  var somenteLeitura = !!atividade && !calPodeEditar(atividade); // aluno olhando atividade de outra pessoa
+
+  hideFormError('atividadeError');
+  document.getElementById('formAtividade').reset();
+  document.getElementById('atvAnimal').innerHTML = '<option value="">Nenhum animal específico</option>' + CAL_ANIMAIS.map(function(a) {
+    return '<option value="' + Number(a.id) + '">' + escaparHtml(nomeDoAnimalCal(a)) + '</option>';
+  }).join('');
+
+  document.getElementById('modalAtividadeTitulo').textContent = !atividade ? 'Nova atividade' : (somenteLeitura ? 'Detalhes da atividade' : 'Editar atividade');
+  document.getElementById('btnSalvarAtividade').textContent = 'Salvar';
+  document.getElementById('btnSalvarAtividade').style.display = somenteLeitura ? 'none' : '';
+  document.getElementById('btnRemoverAtividade').style.display = (atividade && !somenteLeitura) ? 'inline-block' : 'none';
+  document.getElementById('atvMeta').textContent = (atividade && atividade.criado_por_nome) ? 'Registrada por ' + atividade.criado_por_nome : '';
+
+  if (atividade) {
+    document.getElementById('atvTipo').value = atividade.tipo;
+    document.getElementById('atvData').value = calDiaDaAtividade(atividade);
+    document.getElementById('atvDiaTodo').checked = !atividade.hora;
+    document.getElementById('atvHora').value = atividade.hora ? String(atividade.hora).slice(0, 5) : '';
+    document.getElementById('atvAnimal').value = atividade.animal_id != null ? String(atividade.animal_id) : '';
+    document.getElementById('atvObs').value = atividade.observacao || '';
+  } else {
+    document.getElementById('atvData').value = dataPadrao || dataLocalISO(new Date());
+  }
+  atualizarCamposAtividade();
+  ['atvTipo', 'atvData', 'atvDiaTodo', 'atvHora', 'atvAnimal', 'atvObs'].forEach(function(campo) {
+    document.getElementById(campo).disabled = somenteLeitura;
+  });
+  document.getElementById('modalAtividade').style.display = 'flex';
+  (somenteLeitura ? document.querySelector('#modalAtividade .atv-fechar') : document.getElementById('atvTipo')).focus();
+}
+
+/* restaurarFoco: devolve o foco a quem abriu a janela (não faz sentido se a tela vai ser redesenhada) */
+function fecharModalAtividade(restaurarFoco) {
+  document.getElementById('modalAtividade').style.display = 'none';
+  if (restaurarFoco && elementoAntesDoModalCal && typeof elementoAntesDoModalCal.focus === 'function') elementoAntesDoModalCal.focus();
+  elementoAntesDoModalCal = null;
+}
+
+/* Esc fecha; Tab / Shift+Tab ficam presos dentro da janela */
+document.addEventListener('keydown', function(e) {
+  var modal = document.getElementById('modalAtividade');
+  if (!modal || modal.style.display !== 'flex') return;
+  if (e.key === 'Escape') { fecharModalAtividade(true); return; }
+  if (e.key !== 'Tab') return;
+  var focaveis = Array.prototype.filter.call(modal.querySelectorAll('input, select, textarea, button'), function(el) {
+    return !el.disabled && el.offsetParent !== null;
+  });
+  if (!focaveis.length) return;
+  var primeiro = focaveis[0], ultimo = focaveis[focaveis.length - 1];
+  if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+  else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+});
+
+/* Clicar fora da folha (no fundo escuro) também fecha */
+document.getElementById('modalAtividade').addEventListener('mousedown', function(e) {
+  if (e.target === this) fecharModalAtividade(true);
+});
+
+/* onsubmit do #formAtividade — POST (nova) ou PATCH (edição) em /ueps/:uepId/atividades */
+function salvarAtividade() {
+  var botao = document.getElementById('btnSalvarAtividade');
+  var rotulo = botao.textContent;
+  var tipo = document.getElementById('atvTipo').value;
+  var comHorario = tipo === 'AULA_MANEJO' && !document.getElementById('atvDiaTodo').checked;
+  var payload = {
+    tipo: tipo,
+    data: document.getElementById('atvData').value,
+    hora: comHorario ? (document.getElementById('atvHora').value || null) : null,
+    animalId: document.getElementById('atvAnimal').value ? Number(document.getElementById('atvAnimal').value) : null,
+    observacao: document.getElementById('atvObs').value.trim() || null
+  };
+  var url = '/ueps/' + currentSetor + '/atividades' + (calEditandoId ? '/' + calEditandoId : '');
+
+  hideFormError('atividadeError');
+  botao.disabled = true;
+  botao.textContent = 'Salvando…';
+  apiFetch(url, { method: calEditandoId ? 'PATCH' : 'POST', body: JSON.stringify(payload) }).then(function() {
+    mostrarToast(calEditandoId ? 'Atividade atualizada' : 'Atividade registrada');
+    fecharModalAtividade(false);
+    CAL_ANO = Number(payload.data.slice(0, 4));
+    CAL_MES = Number(payload.data.slice(5, 7)) - 1; // mostra o mês da atividade salva
+    CAL_FOCAR_DATA = payload.data;
+    renderCalendario(false);
+  }).catch(function(err) {
+    showFormError('atividadeError', err instanceof TypeError ? 'Não foi possível falar com o servidor. Tente de novo em instantes.' : err.message);
+  }).then(function() {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  });
+}
+
+/* "Remover atividade" (dentro da janela de edição) — DELETE */
+function removerAtividade(id) {
+  var a = CAL_ATIVIDADES.filter(function(x) { return Number(x.id) === Number(id); })[0];
+  if (!a) return;
+  var rotulo = (CAL_TIPOS[a.tipo] || CAL_TIPOS.OUTRO).rotulo;
+  confirmarAcao({
+    titulo: 'Remover atividade',
+    mensagem: 'Remover "' + rotulo + '" do dia ' + formatarDataBR(calDiaDaAtividade(a)) + '?',
+    confirmar: 'Remover'
+  }).then(function(ok) {
+    if (!ok) return;
+    esconderErroCal();
+    apiFetch('/ueps/' + currentSetor + '/atividades/' + Number(id), { method: 'DELETE' }).then(function() {
+      mostrarToast('Atividade removida');
+      if (document.getElementById('modalAtividade').style.display === 'flex') fecharModalAtividade(false);
+      renderCalendario(false);
+    }).catch(function(err) {
+      var msg = err instanceof TypeError ? 'Não foi possível falar com o servidor. Tente de novo em instantes.' : err.message;
+      if (document.getElementById('modalAtividade').style.display === 'flex') showFormError('atividadeError', msg);
+      else mostrarErroCal('Não foi possível remover: ' + msg);
+    });
+  });
+}
+
+/* ---------- ligações que rodam uma vez, quando a página carrega ---------- */
+
+(function iniciarAcessibilidadeDasAbas() {
+  // As abas são <div>: sem isto não dá para chegar nelas (nem acioná-las) pelo teclado.
+  document.querySelectorAll('.tab').forEach(function(aba) {
+    aba.setAttribute('role', 'button');
+    aba.tabIndex = 0;
+    aba.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aba.click(); }
+    });
+  });
+})();
 
 
 /* =====================================================================
@@ -917,16 +2389,18 @@ function removerAcesso(userId) {
   var usuario = USERS.find(function(u) { return u.id === userId; });
   var quem = usuario ? (usuario.nome + ' (' + usuario.email + ')') : 'este usuário';
 
-  var confirmado = window.confirm(
-    'Tem certeza que deseja remover o acesso de ' + quem + '?\n\nEssa ação não pode ser desfeita.'
-  );
-  if (!confirmado) return;
-
-  apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
-    renderControleAcesso();
-    mostrarToast('Acesso removido.');
-  }).catch(function(err) {
-    alert('Erro ao remover acesso: ' + err.message);
+  confirmarAcao({
+    titulo: 'Remover acesso',
+    mensagem: 'Tem certeza que deseja remover o acesso de ' + quem + '? Essa ação não pode ser desfeita.',
+    confirmar: 'Remover'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
+      renderControleAcesso();
+      mostrarToast('Acesso removido.');
+    }).catch(function(err) {
+      alert('Erro ao remover acesso: ' + err.message);
+    });
   });
 }
 
@@ -1024,7 +2498,10 @@ function renderMinhaEquipe() {
                 buildEquipeRoleOptions(roleFrontend) +
               '</select></td>' +
           '<td>' + statusAcessoBadge(u) + '</td>' +
-          '<td><span class="link-ver" style="color:var(--if-red);" onclick="removerMembroEquipe(' + u.id + ')">remover</span></td>' +
+          '<td>' + acoesDaLinha([
+              { rotulo: 'editar',  chamada: 'abrirModalEquipe(' + u.id + ')' },
+              { rotulo: 'remover', chamada: 'removerMembroEquipe(' + u.id + ')', perigo: true }
+            ]) + '</td>' +
         '</tr>';
     });
     tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhum integrante na equipe ainda.</td></tr>';
@@ -1041,16 +2518,18 @@ function removerMembroEquipe(userId) {
   var usuario = EQUIPE.find(function(u) { return u.id === userId; });
   var quem = usuario ? (usuario.nome + ' (' + usuario.email + ')') : 'este integrante';
 
-  var confirmado = window.confirm(
-    'Tem certeza que deseja remover ' + quem + ' da sua equipe?\n\nEssa ação não pode ser desfeita.'
-  );
-  if (!confirmado) return;
-
-  apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
-    renderMinhaEquipe();
-    mostrarToast('Integrante removido da equipe.');
-  }).catch(function(err) {
-    alert('Erro ao remover integrante: ' + err.message);
+  confirmarAcao({
+    titulo: 'Remover integrante',
+    mensagem: 'Tem certeza que deseja remover ' + quem + ' da sua equipe? Essa ação não pode ser desfeita.',
+    confirmar: 'Remover'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
+      renderMinhaEquipe();
+      mostrarToast('Integrante removido da equipe.');
+    }).catch(function(err) {
+      alert('Erro ao remover integrante: ' + err.message);
+    });
   });
 }
 
@@ -1116,6 +2595,7 @@ function toggleTabsByRole() {
    preenchido em handleLogin/handleCadastro a partir do array USERS local).
    Troque por dados retornados pela API de autenticação. */
 function enterApp() {
+  sessaoJaExpirada = false; // entrou de novo: a próxima expiração volta a ser tratada
   currentUser = currentUser || getUser();
   var displayName = currentUser && currentUser.nome ? currentUser.nome.split(' ')[0] : 'Usuário';
   displayName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
@@ -1127,7 +2607,9 @@ function enterApp() {
 
   toggleTabsByRole();
   renderSetor();
-  if (currentRole === 'diretoria') renderControleAcesso();
+  if (currentRole !== 'diretoria') renderEstoque();
+  if (currentRole === 'diretoria') { renderControleAcesso(); renderRelatorios(); }
+  if (currentRole === 'diretoria' || currentRole === 'professor') renderDocumentos();
   if (currentRole === 'professor') renderMinhaEquipe();
 
   document.getElementById('authFlow').classList.add('hidden');
@@ -1143,11 +2625,16 @@ function enterApp() {
 function logout() {
   clearToken();
   clearUser();
+  esquecerSetorGuardado();
 
   document.getElementById('userMenu').classList.remove('show');
   document.getElementById('app').classList.add('hidden');
   reveal(document.getElementById('authFlow'));
 
+  // calendário e documentos são da conta que saiu — não podem aparecer para a próxima
+  CAL_ATIVIDADES = []; CAL_ANIMAIS = []; CAL_ANIMAIS_UEP = null;
+  DOCUMENTOS_CACHE = [];
+  UNIR_SELECAO = [];
   currentUser = null;
   currentRole = '';
   currentSetor = '';
@@ -1318,34 +2805,31 @@ function salvarAnimal() {
   });
 }
 
-/* Chamada ao clicar em "Remover animal" dentro do modal (só existe no modo
-   de visualização/edição — ver verAnimal()). Pede confirmação antes de
-   mandar o DELETE, já que é uma ação que não pode ser desfeita. */
+/* Excluir animal — da tabela ("excluir") ou de dentro do modal ("Remover animal").
+   Pede confirmação antes de mandar o DELETE, já que não pode ser desfeito. */
+function excluirAnimal(id, brinco) {
+  confirmarAcao({
+    titulo: 'Excluir animal',
+    mensagem: 'Tem certeza que deseja excluir o animal ' + brinco + '? Essa ação não pode ser desfeita.',
+    confirmar: 'Excluir'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/ueps/' + currentSetor + '/animais/' + id, { method: 'DELETE' }).then(function() {
+      if (document.getElementById('modalAnimal').style.display === 'flex') fecharModalAnimal();
+      // apagou o último animal da última página: volta uma página
+      if (document.querySelectorAll('#tabelaAnimais tr').length <= 1 && currentPage > 1) currentPage--;
+      renderSetor();
+      mostrarToast('Animal excluído.');
+    }).catch(function(err) {
+      alert('Erro ao excluir: ' + err.message);
+    });
+  });
+}
+
+/* Botão "Remover animal" dentro do modal (só existe no modo de edição — ver verAnimal()) */
 function confirmarRemoverAnimal() {
   if (!animalEditandoId) return;
-
-  var brinco = document.getElementById('anBrinco').value || animalEditandoId;
-  var confirmado = window.confirm(
-    'Tem certeza que deseja remover o animal ' + brinco + '?\n\nEssa ação não pode ser desfeita.'
-  );
-  if (!confirmado) return;
-
-  var btnRemover = document.getElementById('btnRemoverAnimal');
-  btnRemover.disabled = true;
-  btnRemover.textContent = 'Removendo…';
-
-  apiFetch('/ueps/' + currentSetor + '/animais/' + animalEditandoId, {
-    method: 'DELETE'
-  }).then(function() {
-    fecharModalAnimal();
-    renderSetor();
-    mostrarToast('Animal removido.');
-  }).catch(function(err) {
-    alert('Erro ao remover: ' + err.message);
-  }).finally(function() {
-    btnRemover.disabled = false;
-    btnRemover.textContent = 'Remover animal';
-  });
+  excluirAnimal(animalEditandoId, document.getElementById('anBrinco').value || animalEditandoId);
 }
 
 
@@ -1381,3 +2865,502 @@ function irParaPagina(page) {
   currentPage = page;
   renderSetor();
 }
+
+
+/* =====================================================================
+   14. SPRINT 17 — melhorias de uso
+   14.1 janela de confirmação · 14.2 botão Voltar do navegador · 14.3 sessão
+   que sobrevive ao F5 · 14.4 Meu perfil e Configurações · 14.5 editar integrante
+   ===================================================================== */
+
+/* Quem pode criar/editar/excluir dados do setor. Espelha WRITE_ROLES do backend
+   (Professor e Técnico; a Diretoria não opera setor, e Aluno/Estagiário só leem). */
+function podeEscrever() { return currentRole === 'professor' || currentRole === 'tecnico'; }
+
+/* Botões de ação de uma linha de tabela: [{ rotulo, chamada, perigo, dados }].
+   "chamada" vai dentro de onclick="..." — use só aspas simples nela. */
+function acoesDaLinha(itens) {
+  return '<div class="acoes-linha">' + itens.map(function(i) {
+    return '<button type="button" class="link-ver' + (i.perigo ? ' perigo' : '') + '" onclick="' + i.chamada + '"' +
+      (i.dados || '') + '>' + escaparHtml(i.rotulo) + '</button>';
+  }).join('') + '</div>';
+}
+
+
+/* ---------- 14.1 Janela de confirmação (no lugar do window.confirm do navegador) ----------
+   Uso: confirmarAcao({ titulo, mensagem, confirmar, perigo }).then(function(ok) { if (ok) ... })
+   O foco começa em "Cancelar" (o caminho seguro); Esc e clique fora cancelam. */
+var confirmarResolver = null;
+var elementoAntesDaConfirmacao = null;
+
+function confirmarAcao(opcoes) {
+  opcoes = opcoes || {};
+  return new Promise(function(resolve) {
+    if (confirmarResolver) confirmarResolver(false); // já havia uma aberta: cancela
+    confirmarResolver = resolve;
+    elementoAntesDaConfirmacao = document.activeElement;
+    var perigo = opcoes.perigo !== false;
+    document.getElementById('confirmarTitulo').textContent = opcoes.titulo || 'Confirmar';
+    document.getElementById('confirmarTexto').textContent = opcoes.mensagem || '';
+    var ok = document.getElementById('confirmarOk');
+    ok.textContent = opcoes.confirmar || 'Confirmar';
+    ok.classList.toggle('perigo', perigo);
+    ok.classList.toggle('principal', !perigo);
+    document.getElementById('confirmarIcone').classList.toggle('hidden', !perigo);
+    document.getElementById('modalConfirmar').style.display = 'flex';
+    document.getElementById('confirmarCancelar').focus();
+  });
+}
+
+function fecharConfirmacao(resposta) {
+  document.getElementById('modalConfirmar').style.display = 'none';
+  var resolver = confirmarResolver;
+  var volta = elementoAntesDaConfirmacao;
+  confirmarResolver = null;
+  elementoAntesDaConfirmacao = null;
+  if (volta && typeof volta.focus === 'function' && document.body.contains(volta)) volta.focus();
+  if (resolver) resolver(resposta);
+}
+
+document.addEventListener('click', function(e) {
+  if (e.target.id === 'confirmarOk') fecharConfirmacao(true);
+  else if (e.target.id === 'confirmarCancelar' || e.target.id === 'modalConfirmar') fecharConfirmacao(false);
+});
+
+// fase de captura: Esc/Tab valem só para esta janela, mesmo quando ela abre por cima de outro modal
+document.addEventListener('keydown', function(e) {
+  var modal = document.getElementById('modalConfirmar');
+  if (!modal || modal.style.display !== 'flex') return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    fecharConfirmacao(false);
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    var botoes = [document.getElementById('confirmarCancelar'), document.getElementById('confirmarOk')];
+    var i = botoes.indexOf(document.activeElement);
+    botoes[e.shiftKey ? (i <= 0 ? 1 : i - 1) : (i === 1 ? 0 : i + 1)].focus();
+  }
+}, true);
+
+
+/* ---------- janelas simples (Meu perfil, Configurações, Editar integrante) ---------- */
+var DLGS = ['modalPerfil', 'modalConfig', 'modalEquipe'];
+var elementoAntesDoDlg = null;
+
+function abrirDlg(id) {
+  elementoAntesDoDlg = document.activeElement;
+  var modal = document.getElementById(id);
+  modal.style.display = 'flex';
+  var alvo = modal.querySelector('input:not([type=checkbox]), select') || modal.querySelector('.dlg-btn');
+  if (alvo) alvo.focus();
+}
+
+function fecharDlg(id) {
+  document.getElementById(id).style.display = 'none';
+  if (elementoAntesDoDlg && typeof elementoAntesDoDlg.focus === 'function' && document.body.contains(elementoAntesDoDlg)) {
+    elementoAntesDoDlg.focus();
+  }
+  elementoAntesDoDlg = null;
+}
+
+document.addEventListener('click', function(e) {
+  if (DLGS.indexOf(e.target.id) >= 0) fecharDlg(e.target.id);
+});
+
+document.addEventListener('keydown', function(e) {
+  DLGS.forEach(function(id) {
+    var modal = document.getElementById(id);
+    if (!modal || modal.style.display !== 'flex') return;
+    if (e.key === 'Escape') { fecharDlg(id); return; }
+    if (e.key !== 'Tab') return;
+    var focaveis = modal.querySelectorAll('input, select, textarea, button');
+    if (!focaveis.length) return;
+    var primeiro = focaveis[0];
+    var ultimo = focaveis[focaveis.length - 1];
+    if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+    else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+  });
+});
+
+
+/* ---------- 14.2 Botão Voltar do navegador ----------
+   Cada tela do fluxo (login, cadastro, setores) e cada aba do app tem uma rota na URL
+   (#/entrar, #/setores, #/painel, #/estoque...). Navegar empilha uma entrada no histórico;
+   Voltar/Avançar disparam "popstate", que só mostra a tela certa (sem empilhar de novo).
+   Sem sessão, qualquer rota do app cai no login. */
+var AUTH_ROTAS = { 'auth-login': 'entrar', 'auth-cadastro': 'cadastro', 'auth-esqueci': 'esqueci-senha', 'auth-redefinir': 'redefinir-senha', 'auth-setor': 'setores' };
+var TELA_DA_ROTA = { 'entrar': 'auth-login', 'cadastro': 'auth-cadastro', 'esqueci-senha': 'auth-esqueci' };
+var navegandoPeloHistorico = false;
+
+function rotaAtual() { return (location.hash || '').replace(/^#\/?/, '').split('?')[0]; }
+
+/* token do link de recuperação de senha (#/redefinir-senha?token=...) */
+function tokenDaUrl() {
+  var m = /[?&]token=([^&]+)/.exec(location.hash || '');
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+/* tela de login/cadastro/recuperação que uma rota pede (qualquer outra cai no login) */
+function telaAuthDaRota(rota) {
+  if (rota === 'redefinir-senha' && tokenDaUrl()) return 'auth-redefinir';
+  return TELA_DA_ROTA[rota] || 'auth-login';
+}
+
+function registrarRota(rota, substituir) {
+  if (navegandoPeloHistorico || !rota) return;
+  if (rotaAtual() === rota) return;
+  try {
+    if (substituir) history.replaceState(null, '', '#/' + rota);
+    else history.pushState(null, '', '#/' + rota);
+  } catch (e) { /* sem History API: o app funciona igual, só sem o Voltar */ }
+}
+
+/* a aba da rota, se ela existir e este perfil puder vê-la */
+function abaDaRota(rota) {
+  var aba = rota ? document.getElementById('tab-' + rota) : null;
+  return (aba && !aba.classList.contains('hidden') && document.getElementById(rota)) ? aba : null;
+}
+
+var RENDER_DA_ABA = {
+  calendario: function() { renderCalendario(true); },
+  notas:      function() { renderDocumentos(); },
+  relatorios: function() { renderDocumentos(); }
+};
+
+function abrirAba(rota) {
+  var aba = abaDaRota(rota);
+  if (!aba) return false;
+  if (document.getElementById('app').classList.contains('hidden')) {
+    document.getElementById('authFlow').classList.add('hidden');
+    reveal(document.getElementById('app'));
+  }
+  go(rota, { currentTarget: aba });
+  if (RENDER_DA_ABA[rota]) RENDER_DA_ABA[rota]();
+  return true;
+}
+
+window.addEventListener('popstate', function() {
+  navegandoPeloHistorico = true;
+  try {
+    var rota = rotaAtual();
+    if (!(getToken() && currentUser)) { // sem sessão: só login e cadastro
+      document.getElementById('app').classList.add('hidden');
+      reveal(document.getElementById('authFlow'));
+      var tela = telaAuthDaRota(rota);
+      showAuth(tela);
+      if (tela !== 'auth-redefinir') { try { history.replaceState(null, '', '#/' + AUTH_ROTAS[tela]); } catch (e) {} }
+    } else if (currentSetor && abaDaRota(rota)) {
+      abrirAba(rota);
+    } else {
+      trocarSetor(); // rota "setores", "entrar" com sessão, ou aba que não existe
+      try { history.replaceState(null, '', '#/setores'); } catch (e) {}
+    }
+  } finally {
+    navegandoPeloHistorico = false;
+  }
+});
+
+/* ---------- 14.3 Sessão que sobrevive ao F5 ---------- */
+function guardarSetorEscolhido() {
+  try {
+    localStorage.setItem('sisgep_setor', JSON.stringify({
+      id: currentSetor, nome: currentSetorNome, uid: currentUser ? currentUser.id : null
+    }));
+  } catch (e) {}
+}
+function lerSetorGuardado() { try { return JSON.parse(localStorage.getItem('sisgep_setor')); } catch (e) { return null; } }
+function esquecerSetorGuardado() { try { localStorage.removeItem('sisgep_setor'); } catch (e) {} }
+
+/* Qualquer chamada da API que volte 401 com token guardado = token vencido (ver apiFetch) */
+var sessaoJaExpirada = false;
+function sessaoExpirada() {
+  if (sessaoJaExpirada) return;
+  sessaoJaExpirada = true;
+  logout();
+  showFormError('loginError', 'Sua sessão expirou. Entre novamente.');
+}
+
+/* Roda uma vez, quando a página carrega: se há token guardado, confere com o servidor e
+   devolve a pessoa ao setor e à aba em que estava (a aba vem da URL, ex.: #/estoque). */
+function restaurarSessao() {
+  var user = getUser();
+  if (!getToken() || !user) { // sem sessão: só marca a URL
+    var telaInicial = telaAuthDaRota(rotaAtual());
+    if (telaInicial === 'auth-redefinir') { // veio pelo link do e-mail: não mexe na URL (o token está nela)
+      navegandoPeloHistorico = true;
+      try { showAuth(telaInicial); } finally { navegandoPeloHistorico = false; }
+    } else {
+      if (telaInicial !== 'auth-login') { navegandoPeloHistorico = true; try { showAuth(telaInicial); } finally { navegandoPeloHistorico = false; } }
+      registrarRota(AUTH_ROTAS[telaInicial], true);
+    }
+    return;
+  }
+
+  // esconde o login até saber o que mostrar (senão ele "pisca" a cada F5)
+  document.getElementById('authFlow').classList.add('hidden');
+  currentUser = user;
+  currentRole = ROLE_MAP_REVERSE[user.role] || 'aluno';
+  var rotaPedida = rotaAtual();
+
+  apiFetch('/users/me').then(function(me) {
+    currentUser = { id: me.id || user.id, nome: me.nome || user.nome, email: me.email || user.email, role: me.role || user.role };
+    setUser(currentUser);
+    currentRole = ROLE_MAP_REVERSE[currentUser.role] || 'aluno';
+
+    var guardado = lerSetorGuardado();
+    var minhasUeps = me.ueps || [];
+    var setorValido = !!(guardado && guardado.id && Number(guardado.uid) === Number(currentUser.id) &&
+      (currentRole === 'diretoria' || minhasUeps.some(function(u) { return Number(u.id) === Number(guardado.id); })));
+
+    if (setorValido) {
+      navegandoPeloHistorico = true; // entrada silenciosa: não empilha nada no histórico
+      try {
+        currentSetor = guardado.id;
+        currentSetorNome = guardado.nome;
+        currentPage = 1;
+        enterApp();
+        if (rotaPedida) abrirAba(rotaPedida);
+      } finally {
+        navegandoPeloHistorico = false;
+      }
+      var ativa = document.querySelector('.screen.active');
+      registrarRota(ativa ? ativa.id : 'painel', true);
+    } else {
+      registrarRota('setores', true);
+      reveal(document.getElementById('authFlow'));
+      entrarNaSelecaoDeSetor();
+    }
+  }).catch(function(err) {
+    if (err && err.status === 401) return; // apiFetch já mandou para o login ("sessão expirou")
+    currentUser = null;
+    currentRole = '';
+    reveal(document.getElementById('authFlow'));
+    showAuth('auth-login');
+    showFormError('loginError', 'Não foi possível reconectar ao servidor. Entre novamente.');
+  });
+}
+
+
+/* ---------- 14.4 Meu perfil e Configurações ---------- */
+function abrirModalPerfil() {
+  var u = currentUser || getUser() || {};
+  document.getElementById('perfilNome').textContent = u.nome || '—';
+  document.getElementById('perfilEmail').textContent = u.email || '—';
+  document.getElementById('perfilPerfil').textContent = ROLES[currentRole] ? ROLES[currentRole].label : (currentRole || '—');
+  document.getElementById('perfilSetor').textContent = currentRole === 'diretoria' ? 'Todas as UEPs' : (currentSetorNome || '—');
+
+  var chips = document.getElementById('perfilUeps');
+  if (currentRole === 'diretoria') {
+    chips.innerHTML = '<span>Todas as UEPs</span>';
+  } else {
+    chips.textContent = 'Carregando…';
+    apiFetch('/users/me').then(function(me) {
+      var ueps = me.ueps || [];
+      chips.innerHTML = ueps.length
+        ? ueps.map(function(x) { return '<span>' + escaparHtml(x.nome) + '</span>'; }).join('')
+        : '—';
+    }).catch(function() { chips.textContent = '—'; });
+  }
+  abrirDlg('modalPerfil');
+}
+function fecharModalPerfil() { fecharDlg('modalPerfil'); }
+
+function lerConfig() {
+  try {
+    var c = JSON.parse(localStorage.getItem('sisgep_config'));
+    return {
+      porPagina: [10, 20, 50].indexOf(Number(c.porPagina)) >= 0 ? Number(c.porPagina) : 20,
+      textoGrande: !!c.textoGrande
+    };
+  } catch (e) { return { porPagina: 20, textoGrande: false }; }
+}
+function aplicarConfig(cfg) {
+  PAGE_SIZE = cfg.porPagina;
+  document.body.classList.toggle('texto-grande', cfg.textoGrande);
+}
+function abrirModalConfig() {
+  var cfg = lerConfig();
+  document.getElementById('cfgPorPagina').value = String(cfg.porPagina);
+  document.getElementById('cfgTextoGrande').checked = cfg.textoGrande;
+  abrirDlg('modalConfig');
+}
+function fecharModalConfig() { fecharDlg('modalConfig'); }
+function salvarConfig() {
+  var anterior = PAGE_SIZE;
+  var cfg = {
+    porPagina: Number(document.getElementById('cfgPorPagina').value) || 20,
+    textoGrande: document.getElementById('cfgTextoGrande').checked
+  };
+  try { localStorage.setItem('sisgep_config', JSON.stringify(cfg)); } catch (e) {}
+  aplicarConfig(cfg);
+  fecharModalConfig();
+  if (cfg.porPagina !== anterior && currentSetor) { currentPage = 1; renderSetor(); }
+  mostrarToast('Configurações salvas.');
+}
+
+
+/* ---------- 14.5 Editar integrante da equipe (Professor) ----------
+   PATCH /users/:id aceita nome, role e ativo; a senha vai em PATCH /users/:id/senha { novaSenha }.
+   O e-mail não é editável: o backend não aceita alterá-lo. */
+var membroEditandoId = null;
+
+function abrirModalEquipe(userId) {
+  var u = EQUIPE.filter(function(x) { return Number(x.id) === Number(userId); })[0];
+  if (!u) return;
+  membroEditandoId = u.id;
+  hideFormError('equipeEditError');
+  document.getElementById('eqeNome').value = u.nome || '';
+  document.getElementById('eqeEmail').textContent = u.email || '—';
+  document.getElementById('eqeRole').innerHTML = buildEquipeRoleOptions(ROLE_MAP_REVERSE[u.role] || 'aluno');
+  document.getElementById('eqeSenha').value = '';
+  document.getElementById('eqeAtivo').checked = u.ativo !== false;
+  abrirDlg('modalEquipe');
+}
+function fecharModalEquipe() { fecharDlg('modalEquipe'); membroEditandoId = null; }
+
+function salvarMembroEquipe() {
+  var id = membroEditandoId;
+  if (!id) return;
+  hideFormError('equipeEditError');
+  var nome = document.getElementById('eqeNome').value.trim();
+  var senha = document.getElementById('eqeSenha').value;
+  if (!nome) { showFormError('equipeEditError', 'Informe o nome.'); return; }
+  if (senha && senha.length < 6) { showFormError('equipeEditError', 'A senha deve ter ao menos 6 caracteres.'); return; }
+
+  var btn = document.getElementById('btnSalvarMembro');
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+  apiFetch('/users/' + id, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      nome: nome,
+      role: ROLE_MAP[document.getElementById('eqeRole').value] || 'ALUNO',
+      ativo: document.getElementById('eqeAtivo').checked
+    })
+  }).then(function() {
+    if (senha) return apiFetch('/users/' + id + '/senha', { method: 'PATCH', body: JSON.stringify({ novaSenha: senha }) });
+  }).then(function() {
+    fecharModalEquipe();
+    renderMinhaEquipe();
+    mostrarToast('Dados do integrante atualizados.');
+  }).catch(function(err) {
+    showFormError('equipeEditError', err instanceof TypeError ? 'Não foi possível falar com o servidor. Tente de novo em instantes.' : err.message);
+  }).finally(function() {
+    btn.disabled = false;
+    btn.textContent = 'Salvar';
+  });
+}
+
+
+
+
+/* =====================================================================
+   15. ESQUECI MINHA SENHA + AJUSTES PARA CELULAR
+   ===================================================================== */
+
+/* ---------- 15.1 Esqueci minha senha ----------
+   POST /auth/esqueci-senha {email}        -> o backend manda o e-mail com o link
+   POST /auth/redefinir-senha {token, novaSenha} -> o link abre #/redefinir-senha?token=...
+   Se o servidor ainda não tem essas rotas (404 "Rota não encontrada"), a tela explica
+   o caminho alternativo: um professor/administrador redefine a senha. */
+var AVISO_SEM_RECUPERACAO = 'A recuperação por e-mail ainda não está disponível neste servidor. ' +
+  'Peça ao seu professor ou ao administrador para redefinir sua senha.';
+
+function abrirEsqueciSenha() {
+  var digitado = document.getElementById('loginEmail').value.trim();
+  hideFormError('esqueciError');
+  document.getElementById('esqueciOk').classList.add('hidden');
+  document.getElementById('esqueciForm').classList.remove('hidden');
+  if (digitado) document.getElementById('esqueciEmail').value = digitado;
+  showAuth('auth-esqueci');
+  document.getElementById('esqueciEmail').focus();
+}
+
+function handleEsqueciSenha(e) {
+  e.preventDefault();
+  hideFormError('esqueciError');
+  var email = document.getElementById('esqueciEmail').value.trim();
+  if (!email) { showFormError('esqueciError', 'Informe o e-mail da sua conta.'); return; }
+
+  var btn = document.getElementById('btnEsqueci');
+  btn.disabled = true;
+  btn.textContent = 'Enviando…';
+  apiFetch('/auth/esqueci-senha', { method: 'POST', body: JSON.stringify({ email: email }) }).then(function() {
+    // resposta sempre a mesma: não revela se o e-mail existe
+    var ok = document.getElementById('esqueciOk');
+    ok.textContent = 'Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira também a caixa de spam.';
+    ok.classList.remove('hidden');
+    document.getElementById('esqueciForm').classList.add('hidden');
+  }).catch(function(err) {
+    if (err.status === 404 && err.message === 'Rota não encontrada') showFormError('esqueciError', AVISO_SEM_RECUPERACAO);
+    else if (err instanceof TypeError) showFormError('esqueciError', 'Não foi possível falar com o servidor. Tente de novo em instantes.');
+    else showFormError('esqueciError', err.message);
+  }).finally(function() {
+    btn.disabled = false;
+    btn.textContent = 'Enviar link de recuperação';
+  });
+}
+
+function handleRedefinirSenha(e) {
+  e.preventDefault();
+  hideFormError('redefinirError');
+  var senha = document.getElementById('redSenha').value;
+  var senha2 = document.getElementById('redSenha2').value;
+  if (senha.length < 6) { showFormError('redefinirError', 'A senha deve ter ao menos 6 caracteres.'); return; }
+  if (senha !== senha2) { showFormError('redefinirError', 'As senhas não conferem.'); return; }
+  var token = tokenDaUrl();
+  if (!token) { showFormError('redefinirError', 'Link inválido. Peça um novo link de recuperação.'); return; }
+
+  var btn = document.getElementById('btnRedefinir');
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+  apiFetch('/auth/redefinir-senha', { method: 'POST', body: JSON.stringify({ token: token, novaSenha: senha }) }).then(function() {
+    document.getElementById('redefinirForm').reset();
+    try { history.replaceState(null, '', '#/entrar'); } catch (x) {}
+    showAuth('auth-login');
+    mostrarToast('Senha alterada. Entre com a nova senha.');
+  }).catch(function(err) {
+    showFormError('redefinirError', err instanceof TypeError
+      ? 'Não foi possível falar com o servidor. Tente de novo em instantes.'
+      : err.message);
+  }).finally(function() {
+    btn.disabled = false;
+    btn.textContent = 'Salvar nova senha';
+  });
+}
+
+/* ---------- 15.2 Tabelas viram "cartões" no celular ----------
+   O CSS (max-width:640px) mostra cada linha como um cartão e escreve o nome da coluna
+   antes de cada valor, a partir do atributo data-label. As tabelas são montadas pelo JS
+   em vários lugares, então um observador preenche o data-label sempre que o DOM muda. */
+function rotularTabelas() {
+  var tabelas = document.querySelectorAll('table');
+  for (var t = 0; t < tabelas.length; t++) {
+    var cabecalhos = tabelas[t].querySelectorAll('thead th');
+    if (!cabecalhos.length) continue;
+    var linhas = tabelas[t].querySelectorAll('tbody tr');
+    for (var r = 0; r < linhas.length; r++) {
+      var celulas = linhas[r].children;
+      for (var c = 0; c < celulas.length; c++) {
+        var td = celulas[c];
+        if (td.hasAttribute('data-label') || td.colSpan > 1) continue;
+        td.setAttribute('data-label', cabecalhos[c] ? cabecalhos[c].textContent.trim() : '');
+      }
+    }
+  }
+}
+
+var rotuloAgendado = false;
+if (window.MutationObserver) {
+  new MutationObserver(function() {
+    if (rotuloAgendado) return;
+    rotuloAgendado = true;
+    (window.requestAnimationFrame || setTimeout)(function() { rotuloAgendado = false; rotularTabelas(); });
+  }).observe(document.body, { childList: true, subtree: true });
+}
+rotularTabelas();
+
+/* ---------- ao carregar a página ---------- */
+aplicarConfig(lerConfig());
+restaurarSessao();

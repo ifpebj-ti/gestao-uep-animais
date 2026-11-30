@@ -1,6 +1,9 @@
 # Gestão UEP - Agropecuária - Animais
 
-![CI/CD](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/ci-cd.yml/badge.svg)
+![CI](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/ci.yml/badge.svg?branch=main)
+![CD](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/cd.yml/badge.svg?branch=main)
+![Cobertura de linhas](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ifpebj-ti/gestao-uep-animais/badges/coverage-lines.json)
+![Cobertura de branches](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ifpebj-ti/gestao-uep-animais/badges/coverage-branches.json)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 
 Link para apresentação de acompanhamento semanal: https://canva.link/3n39oiun5u3gdbf
@@ -33,10 +36,60 @@ gestao-uep-animais/
 ├── frontend/              # Interface web (HTML/CSS/JS + Nginx)
 ├── backend/               # API REST (Node.js/Express), migrations e testes
 ├── data/                  # Serviço de dados e relatórios (Python/Flask)
-├── .github/               # CI/CD, Dependabot, templates de issue e PR
+├── docs/                  # ADRs (docs/adr) e evidências de segurança (docs/seguranca)
+├── .github/               # CI, CD, segurança, Dependabot, templates de issue e PR
 ├── docker-compose.yml     # Ambiente de desenvolvimento (build local)
 └── docker-compose.prod.yml# Ambiente de produção (imagens do GHCR)
 ```
+
+## Arquitetura
+
+Visão geral dos componentes e de como falam entre si. Detalhes na [Wiki](../../wiki) e nas decisões registradas em [`docs/adr`](./docs/adr).
+
+```mermaid
+flowchart LR
+    U([Usuário<br/>navegador])
+    G([Google OAuth<br/>contas institucionais IFPE])
+
+    subgraph VM["VM Oracle · Docker Compose"]
+        C["Caddy<br/>HTTPS Let's Encrypt<br/>proxy reverso"]
+        F["Frontend<br/>Nginx + HTML/CSS/JS"]
+        B["Backend<br/>Node.js 20 + Express<br/>JWT + RBAC"]
+        D["Serviço de dados<br/>Python 3.12 + Flask"]
+        DB[("PostgreSQL 16")]
+    end
+
+    U -->|"HTTPS<br/>APP_DOMAIN"| C
+    U -->|"HTTPS<br/>api.APP_DOMAIN"| C
+    C -->|páginas estáticas| F
+    C -->|API REST| B
+    B -->|SQL| DB
+    B -->|valida login| G
+    D -.->|relatórios, em evolução| DB
+```
+
+O navegador carrega as telas pelo domínio principal e chama a API pelo subdomínio `api.`, ambos atendidos pelo mesmo Caddy (ver [`Caddyfile`](./Caddyfile)). O serviço de dados não é exposto pelo proxy.
+
+### Fluxo de entrega (CI/CD e segurança)
+
+```mermaid
+flowchart LR
+    DEV([Dev]) -->|Pull Request| GH[GitHub]
+    GH --> CI["ci.yml<br/>lint · SAST Semgrep · testes<br/>migrações · imagens (PR)"]
+    GH --> SEC["security.yml<br/>SCA · Gitleaks · ZAP"]
+    GH -->|merge na main| CD["cd.yml<br/>Trivy · publicação · release"]
+    CD -->|imagens amd64 e arm64| GHCR[(GHCR)]
+    GHCR -->|docker compose pull| VM[VM Oracle]
+```
+
+| Componente | Responsabilidade |
+|------------|------------------|
+| Caddy | HTTPS automático e roteamento por domínio (frontend e API) |
+| Frontend | Telas por perfil (aluno, técnico, estagiário, professor, diretoria); chama a API com JWT |
+| Backend | API REST, autenticação (JWT / Google), controle de acesso por perfil, regras de negócio e migrations |
+| Serviço de dados | Relatórios e processamento de dados do rebanho/estoque (hoje expõe `/health`) |
+| PostgreSQL | Banco único, volume persistente |
+
 
 ## Documentação
 
@@ -53,6 +106,7 @@ Outros links:
 
 - 📊 [Backlog e Requisitos (GitHub Projects)](https://github.com/orgs/ifpebj-ti/projects)
 - 📝 [Changelog](./CHANGELOG.md)
+- 🧭 [Decisões de arquitetura (ADRs)](./docs/adr/README.md)
 
 ## Como rodar localmente
 
@@ -79,13 +133,20 @@ As migrations do banco rodam automaticamente na inicialização do backend.
 
 ## Como rodar em produção
 
-Usa as imagens publicadas no GitHub Container Registry, sem build local:
+Usa as imagens publicadas no GitHub Container Registry, sem build local, com
+proxy reverso Caddy e HTTPS automático (Let's Encrypt):
 
 ```bash
 cp .env.prod.example .env
-# preencha todas as variáveis obrigatórias (senhas, JWT_SECRET, API_URL)
-docker compose -f docker-compose.prod.yml up -d
+# preencha as variáveis obrigatórias: APP_DOMAIN, API_URL, CORS_ORIGINS,
+# senhas e JWT_SECRET (gere os segredos com "openssl rand -hex 24")
+chmod 600 .env
+docker compose up -d     # o COMPOSE_FILE do .env já inclui o proxy
 ```
+
+Antes de subir, aponte os registros DNS `A` do domínio e de `api.<domínio>` para o
+IP do servidor e libere as portas 80 e 443 no firewall. Não exponha as portas
+3000, 5000 e 8080 publicamente: o acesso é só pelo proxy.
 
 Para usar uma versão específica, defina `IMAGE_TAG` no `.env` (ex.: `IMAGE_TAG=0.3.0`).
 
@@ -96,13 +157,20 @@ Para usar uma versão específica, defina `IMAGE_TAG` no `.env` (ex.: `IMAGE_TAG
 cd backend
 npm install
 npx eslint src
-npm test
+npm test               # unitários (integração é pulada sem banco)
+
+# Backend com Postgres (docker compose up db): unitários + integração + cobertura
+DB_HOST=localhost DB_PASSWORD=changeme npm run migrate
+DB_HOST=localhost DB_PASSWORD=changeme npm run test:coverage   # falha abaixo de 70%; gera coverage/coverage-summary.json
 
 # Dados
 cd data
 pip install -r requirements-dev.txt
 flake8 scripts/ --max-line-length=100
 pytest test/ -v
+
+# Teste de carga básico (k6 instalado; rode de uma rede sem filtro)
+k6 run -e EMAIL=<e-mail> -e SENHA=<senha> loadtest/k6-smoke.js
 
 # Frontend
 cd frontend
@@ -113,17 +181,27 @@ npm run lint:css
 
 ## Esteira de CI/CD
 
-O workflow [`ci-cd.yml`](./.github/workflows/ci-cd.yml) roda em todo push e pull request para a `main`:
+A esteira tem dois workflows, cada um com o seu badge no topo deste README.
+
+**CI** — [`ci.yml`](./.github/workflows/ci.yml): valida o código em todo push e pull request para a `main`:
 
 1. **Lint** — ESLint (backend), flake8 (dados), HTMLHint e Stylelint (frontend)
-2. **Build** — validação de sintaxe e compilação de cada serviço
-3. **Testes** — testes automatizados do backend e do serviço de dados
-4. **Migrações** — executa as migrations contra um PostgreSQL real, checa idempotência e roda smoke test da API
-5. **Build da imagem** — imagem Docker de cada serviço
-6. **Análise da imagem** — Trivy bloqueia o pipeline se houver vulnerabilidade crítica
-7. **Publicação** — imagens enviadas ao GHCR (`ghcr.io/ifpebj-ti/gestao-uep-animais/<serviço>`)
+2. **SAST** — Semgrep bloqueia achados de severidade ERROR
+3. **Build** — validação de sintaxe e compilação de cada serviço
+4. **Testes** — testes automatizados do backend e do serviço de dados
+5. **Migrações** — executa as migrations contra um PostgreSQL real, checa idempotência, roda o smoke test da API e os testes de integração com cobertura mínima de 70% (relatório publicado como artefato `cobertura-backend`)
+6. **Imagens (só em pull request)** — build de cada serviço, análise Trivy e build multiplataforma (amd64 e arm64), sem publicar
+7. **Badges de cobertura (só na `main`)** — gera `coverage-lines` e `coverage-branches` a partir do relatório do c8 e publica na branch `badges`, lida pelos badges do topo
 
-Tags publicadas: `main` e `sha-<commit>` a cada push na main; `X.Y.Z`, `X.Y` e `latest` em releases (`vX.Y.Z`).
+**CD** — [`cd.yml`](./.github/workflows/cd.yml): roda a cada push na `main` e em tags `vX.Y.Z`:
+
+1. **Publicar** — build da imagem, Trivy (bloqueia vulnerabilidade crítica) e envio ao GHCR (`ghcr.io/ifpebj-ti/gestao-uep-animais/<serviço>`), em amd64 e arm64
+2. **Release** — cria a tag e a Release automaticamente e versiona as imagens
+
+O workflow [`security.yml`](./.github/workflows/security.yml) roda em PRs e na `main`, e toda segunda-feira:
+**SCA** (`npm audit` e `pip-audit`), **dependency-review**, **Gitleaks** (histórico do Git) e **OWASP ZAP baseline** (DAST passivo).
+
+Tags de imagem publicadas: `main` e `sha-<commit>` a cada push na `main`; `X.Y.Z`, `X.Y` e `latest` em cada release (`vX.Y.Z`).
 
 ## Segurança
 
@@ -131,6 +209,10 @@ Tags publicadas: `main` e `sha-<commit>` a cada push na main; `X.Y.Z`, `X.Y` e `
 - Imagens analisadas pelo **Trivy** antes da publicação
 - Autenticação via JWT e login com Google restrito a contas institucionais IFPE
 - Controle de acesso por perfil (Diretoria > Professor > Equipe)
+- HTTPS com certificado Let's Encrypt emitido e renovado automaticamente pelo proxy Caddy; só as portas 22, 80 e 443 ficam abertas no firewall
+- Segredos fora do repositório (`.env` com `chmod 600`) e varredura de segredos (Secret Scanning) ativa no GitHub
+- SAST (Semgrep), SCA, varredura de segredos no histórico (Gitleaks) e DAST (ZAP) rodando no CI
+- Testes de autenticação, autorização e injeção na API com Bruno e relatórios do ZAP em [`docs/seguranca`](./docs/seguranca)
 
 Veja a Modelagem de Ameaças e o Guia de Boas Práticas na [Wiki](../../wiki).
 
