@@ -34,6 +34,17 @@ var TIPO_CORES = {
   OUTRO:         '#555'
 };
 
+/* Sigla (2 letras) do selo de cada UEP na tela de seleção de setor.
+   Cunicultura usa "CN" (as duas primeiras letras do nome não servem). */
+var SIGLAS_POR_TIPO = {
+  BOVINOCULTURA: 'BO', SUINOCULTURA: 'SU', AVICULTURA: 'AV', CUNICULTURA: 'CN',
+  CAPRINOCULTURA: 'CA', OVINOCULTURA: 'OV', LATICINIOS: 'LA'
+};
+function siglaDaUep(u) {
+  var sigla = SIGLAS_POR_TIPO[u.tipo] || (u.nome ? u.nome.slice(0, 2).toUpperCase() : '??');
+  return sigla === 'CU' ? 'CN' : sigla;
+}
+
 /* LocalStorage helpers */
 function getToken()  { return localStorage.getItem('sisgep_token'); }
 function setToken(t) { localStorage.setItem('sisgep_token', t); }
@@ -63,7 +74,11 @@ function apiFetch(endpoint, options) {
         // "message" nunca existiu nessa resposta, por isso caía sempre no
         // fallback genérico "Erro 401" em vez de mostrar o motivo de verdade
         var msg = (body && body.error) ? body.error : mensagemGenericaPorStatus(res.status);
-        throw new Error(msg);
+        // 401 fora do login = token vencido ou inválido: volta para a tela de login
+        if (res.status === 401 && getToken() && endpoint.indexOf('/auth/') !== 0) sessaoExpirada();
+        var erro = new Error(msg);
+        erro.status = res.status;
+        throw erro;
       });
     }
     if (res.status === 204) return null;
@@ -194,6 +209,7 @@ var animalEditandoId = null;
 function showAuth(id) {
   document.querySelectorAll('.auth-screen').forEach(function (s) { s.classList.remove('active'); });
   document.getElementById(id).classList.add('active');
+  registrarRota(AUTH_ROTAS[id]);
 }
 
 /* Troca qual .screen (aba do app) está visível, e marca a aba clicada como ativa */
@@ -201,7 +217,19 @@ function go(id, e) {
   document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
   document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); t.removeAttribute('aria-current'); });
   document.getElementById(id).classList.add('active');
-  if (e && e.currentTarget) { e.currentTarget.classList.add('active'); e.currentTarget.setAttribute('aria-current', 'page'); }
+  registrarRota(id);
+  if (e && e.currentTarget) {
+    e.currentTarget.classList.add('active'); e.currentTarget.setAttribute('aria-current', 'page');
+    centralizarAbaAtiva(e.currentTarget);
+  }
+}
+
+/* No celular as abas rolam na horizontal: mantém a aba ativa à vista */
+function centralizarAbaAtiva(aba) {
+  var faixa = aba.parentNode;
+  if (!faixa || faixa.scrollWidth <= faixa.clientWidth) return;
+  var alvo = aba.offsetLeft - (faixa.clientWidth - aba.offsetWidth) / 2;
+  try { faixa.scrollTo({ left: alvo, behavior: 'smooth' }); } catch (e) { faixa.scrollLeft = alvo; }
 }
 
 /* Mostra um elemento (removendo .hidden) reiniciando a animação de entrada (.fade-in)
@@ -273,10 +301,10 @@ function pintarGradeDeSetores(ueps) {
   }
   var html = '';
   ueps.forEach(function(u) {
-    var sigla = u.nome ? u.nome.slice(0, 2).toUpperCase() : '??';
+    var sigla = siglaDaUep(u);
     var cor   = TIPO_CORES[u.tipo] || '#555';
     var desc  = u.descricao || u.tipo || '';
-    html += '<div class="setor-tile" onclick="selectSetor(' + u.id + ',\'' + u.nome + '\')">' +
+    html += '<div class="setor-tile" data-nome="' + escaparHtml(u.nome) + '" onclick="selectSetor(' + u.id + ', this.dataset.nome)">' +
               '<div class="setor-badge" style="background:' + cor + '">' + sigla + '</div>' +
               '<h3>' + u.nome + '</h3><p>' + desc + '</p>' +
               '<svg class="icon s-arrow" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>' +
@@ -518,6 +546,7 @@ function selectSetor(setorId, setorNome) {
   currentSetor = setorId;
   currentSetorNome = setorNome;
   currentPage = 1;
+  guardarSetorEscolhido(); // para o F5 não tirar a pessoa do setor
   enterApp();
 }
 
@@ -666,7 +695,13 @@ function renderSetor() {
           '<td>' + (animal.categoria || '—') + '</td>' +
           '<td>' + (animal.sexo || '—') + '</td>' +
           '<td><span class="tag ' + tag[0] + '">' + tag[1] + '</span></td>' +
-          '<td><span class="link-ver" onclick="verAnimal(\'' + animal.id + '\')">ver</span></td>' +
+          '<td>' + (podeEscrever()
+            ? acoesDaLinha([
+                { rotulo: 'editar',  chamada: 'verAnimal(\'' + animal.id + '\')' },
+                { rotulo: 'excluir', chamada: 'excluirAnimal(\'' + animal.id + '\', this.dataset.nome)', perigo: true,
+                  dados: ' data-nome="' + escaparHtml(animal.brinco || animal.id) + '"' }
+              ])
+            : acoesDaLinha([{ rotulo: 'ver', chamada: 'verAnimal(\'' + animal.id + '\')' }])) + '</td>' +
         '</tr>';
     });
     document.getElementById('tabelaAnimais').innerHTML = linhasTabela || '<tr><td colspan="6">Nenhum animal cadastrado.</td></tr>';
@@ -858,7 +893,10 @@ function renderEstoque() {
           '<td>' + (insumoPrecisaComprar(insumo)
             ? '<span class="tag critico">Comprar</span>'
             : '<span class="tag ok">Não precisa</span>') + '</td>' +
-          '<td><span class="link-ver" onclick="abrirModalMovimentacao(' + insumo.id + ')">movimentar</span></td>' +
+          '<td>' + acoesDaLinha([{ rotulo: 'movimentar', chamada: 'abrirModalMovimentacao(' + insumo.id + ')' }].concat(podeEscrever() ? [
+              { rotulo: 'editar',  chamada: 'abrirModalInsumo(' + insumo.id + ')' },
+              { rotulo: 'excluir', chamada: 'excluirInsumo(' + insumo.id + ')', perigo: true }
+            ] : [])) + '</td>' +
         '</tr>';
     }).join('');
     tbody.innerHTML = linhas || '<tr><td colspan="8">Nenhum insumo cadastrado nesta UEP ainda.</td></tr>';
@@ -991,10 +1029,38 @@ function confirmarMovimentacao() {
 
 /* ---------- Modal: Cadastrar novo insumo ---------- */
 
-function abrirModalInsumo() {
+/* Sem argumento = cadastrar; com o id de um insumo da tabela = editar (o saldo não se edita:
+   ele só muda por movimentação) */
+var insumoEditandoId = null;
+
+function abrirModalInsumo(id) {
   elementoAntesDoModalEstoque = document.activeElement;
   hideFormError('insumoError');
   document.getElementById('formInsumo').reset();
+
+  var insumo = id != null ? INSUMOS_CACHE.filter(function(i) { return Number(i.id) === Number(id); })[0] : null;
+  var editando = !!insumo;
+  insumoEditandoId = editando ? insumo.id : null;
+
+  document.getElementById('modalInsumoTitulo').textContent = editando ? 'Editar insumo' : 'Cadastrar insumo';
+  document.getElementById('btnSalvarInsumo').textContent = editando ? 'Salvar alterações' : 'Cadastrar insumo';
+  document.getElementById('insSaldoWrap').classList.toggle('hidden', editando);
+  document.getElementById('insSaldoInicial').required = !editando;
+
+  if (editando) {
+    var unidade = document.getElementById('insUnidade');
+    document.getElementById('insNome').value = insumo.nome || '';
+    unidade.value = insumo.unidade;
+    if (unidade.value !== insumo.unidade) { // unidade fora da lista padrão: mantém a que já existe
+      var op = document.createElement('option');
+      op.value = insumo.unidade;
+      op.textContent = insumo.unidade;
+      unidade.appendChild(op);
+      unidade.value = insumo.unidade;
+    }
+    document.getElementById('insMinimo').value = insumo.estoque_minimo;
+    document.getElementById('insConsumo').value = insumo.consumo_medio_diario;
+  }
   document.getElementById('modalInsumo').style.display = 'flex';
   document.getElementById('insNome').focus();
 }
@@ -1007,32 +1073,58 @@ function fecharModalInsumo() {
   elementoAntesDoModalEstoque = null;
 }
 
-/* onsubmit do #formInsumo — POST /ueps/:uepId/insumos */
+/* onsubmit do #formInsumo — POST /ueps/:uepId/insumos (novo) ou
+   PATCH /ueps/:uepId/insumos/:id (editar: só nome, unidade, mínimo e consumo) */
 function confirmarInsumo() {
   var btn = document.getElementById('btnSalvarInsumo');
+  var editando = insumoEditandoId != null;
+  var rotulo = editando ? 'Salvar alterações' : 'Cadastrar insumo';
   btn.disabled = true;
   btn.textContent = 'Salvando…';
 
   var payload = {
     nome: document.getElementById('insNome').value.trim(),
     unidade: document.getElementById('insUnidade').value,
-    saldoInicial: parseFloat(document.getElementById('insSaldoInicial').value) || 0,
     estoqueMinimo: parseFloat(document.getElementById('insMinimo').value) || 0,
     consumoMedioDiario: parseFloat(document.getElementById('insConsumo').value) || 0
   };
+  if (!editando) payload.saldoInicial = parseFloat(document.getElementById('insSaldoInicial').value) || 0;
 
-  apiFetch('/ueps/' + currentSetor + '/insumos', {
-    method: 'POST',
+  apiFetch('/ueps/' + currentSetor + '/insumos' + (editando ? '/' + insumoEditandoId : ''), {
+    method: editando ? 'PATCH' : 'POST',
     body: JSON.stringify(payload)
   }).then(function() {
     fecharModalInsumo();
     renderEstoque();
-    mostrarToast('Insumo cadastrado com sucesso.');
+    mostrarToast(editando ? 'Insumo atualizado com sucesso.' : 'Insumo cadastrado com sucesso.');
   }).catch(function(err) {
     showFormError('insumoError', err.message);
   }).finally(function() {
     btn.disabled = false;
-    btn.textContent = 'Cadastrar insumo';
+    btn.textContent = rotulo;
+  });
+}
+
+/* "excluir" na tabela — DELETE /ueps/:uepId/insumos/:id (pede confirmação antes) */
+function excluirInsumo(id) {
+  var insumo = INSUMOS_CACHE.filter(function(i) { return Number(i.id) === Number(id); })[0];
+  if (!insumo) return;
+  confirmarAcao({
+    titulo: 'Excluir insumo',
+    mensagem: 'Tem certeza que deseja excluir "' + insumo.nome + '"? Essa ação não pode ser desfeita.',
+    confirmar: 'Excluir'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/ueps/' + currentSetor + '/insumos/' + Number(id), { method: 'DELETE' }).then(function() {
+      renderEstoque();
+      mostrarToast('Insumo excluído.');
+    }).catch(function(err) {
+      if (err.status === 404 && err.message === 'Rota não encontrada') {
+        alert('O servidor ainda não permite excluir insumos. Peça ao time do backend para liberar DELETE /ueps/:uepId/insumos/:id.');
+      } else {
+        alert('Erro ao excluir: ' + err.message);
+      }
+    });
   });
 }
 
@@ -1462,12 +1554,19 @@ function enviarDocumento(e) {
 /* "Remover" na lista do Professor — DELETE /documentos/:id */
 function removerDocumento(id) {
   var doc = DOCUMENTOS_CACHE.filter(function(d) { return Number(d.id) === id; })[0];
-  if (!doc || !window.confirm('Remover "' + tituloDocumento(doc) + '"? A Diretoria não verá mais este documento.')) return;
-  esconderErroDocumentos();
-  apiFetch('/documentos/' + id, { method: 'DELETE' }).then(function() {
-    mostrarToast('Documento removido');
-    renderDocumentos();
-  }).catch(function(err) { mostrarErroDocumentos('Não foi possível remover', mensagemDeErro(err)); });
+  if (!doc) return;
+  confirmarAcao({
+    titulo: 'Remover documento',
+    mensagem: 'Remover "' + tituloDocumento(doc) + '"? A Diretoria não verá mais este documento.',
+    confirmar: 'Remover'
+  }).then(function(ok) {
+    if (!ok) return;
+    esconderErroDocumentos();
+    apiFetch('/documentos/' + id, { method: 'DELETE' }).then(function() {
+      mostrarToast('Documento removido');
+      renderDocumentos();
+    }).catch(function(err) { mostrarErroDocumentos('Não foi possível remover', mensagemDeErro(err)); });
+  });
 }
 
 /* "Abrir": baixa o PDF com o token (um link direto não levaria o JWT) e abre numa aba nova */
@@ -1706,6 +1805,7 @@ var CAL_TIPOS = {
 };
 
 var CAL_ANO = new Date().getFullYear();
+var CAL_MES = new Date().getMonth();   // mês mostrado, 0 = janeiro (os dados vêm do ano inteiro, a tela mostra um mês)
 var CAL_ATIVIDADES = [];        // atividades do ano mostrado
 var CAL_ANIMAIS = [];           // animais da UEP (para o seletor e o filtro)
 var CAL_ANIMAIS_UEP = null;     // de qual UEP é a lista acima
@@ -1745,7 +1845,7 @@ function renderCalendario(rolarParaHoje) {
   var uepId = currentSetor;
   var requisicao = ++calRequisicaoAtual;
   esconderErroCal();
-  document.getElementById('calAnoTitulo').textContent = CAL_ANO;
+  atualizarTituloMes();
   document.getElementById('calStatus').textContent = 'Carregando atividades…';
 
   var pedidos = [apiFetch('/ueps/' + uepId + '/atividades?ano=' + CAL_ANO)];
@@ -1806,7 +1906,8 @@ function calAplicarFiltros() { pintarCalendario(); }
 /* ---------- desenhar a agenda (só dias com atividade) ---------- */
 
 function pintarCalendario() {
-  var lista = calAtividadesFiltradas();
+  var mesChave = CAL_ANO + '-' + ('0' + (CAL_MES + 1)).slice(-2);
+  var lista = calAtividadesFiltradas().filter(function(a) { return calDiaDaAtividade(a).slice(0, 7) === mesChave; });
   var alvo = document.getElementById('calAgenda');
   var status = document.getElementById('calStatus');
   var filtrando = !!(document.getElementById('calFiltroTipo').value || document.getElementById('calFiltroAnimal').value);
@@ -1814,11 +1915,11 @@ function pintarCalendario() {
   if (!lista.length) {
     status.textContent = '';
     alvo.innerHTML = '<div class="ag-vazio"><strong>' +
-      (filtrando ? 'Nenhuma atividade com esses filtros' : 'Nenhuma atividade em ' + CAL_ANO) + '</strong>' +
+      (filtrando ? 'Nenhuma atividade com esses filtros' : 'Nenhuma atividade em ' + calNomeDoMes()) + '</strong>' +
       (filtrando ? 'Mude os filtros para ver as outras atividades.' : 'Toque no botão + para registrar uma gestação, vermífugo, vacina ou aula de manejo.') + '</div>';
     return;
   }
-  status.textContent = lista.length + (lista.length === 1 ? ' atividade' : ' atividades') + ' em ' + CAL_ANO + '.';
+  status.textContent = lista.length + (lista.length === 1 ? ' atividade' : ' atividades') + ' em ' + calNomeDoMes() + '.';
 
   // agrupa por dia e ordena (dia, depois horário; "o dia todo" vem primeiro)
   var porDia = {};
@@ -1826,7 +1927,7 @@ function pintarCalendario() {
   var dias = Object.keys(porDia).sort();
 
   var hoje = dataLocalISO(new Date());
-  var marcaHojeFeita = (hoje.slice(0, 4) !== String(CAL_ANO)); // fora do ano atual não há linha "Hoje"
+  var marcaHojeFeita = (hoje.slice(0, 7) !== mesChave); // fora do mês atual não há linha "Hoje"
   var mesAtual = '';
   var html = '';
 
@@ -1850,7 +1951,7 @@ function pintarCalendario() {
       '<div class="ag-data" aria-hidden="true"><span class="ag-sem">' + escaparHtml(semana) + '</span><span class="ag-num">' + d.getDate() + '</span></div>' +
       '<div class="ag-eventos">' + atividades.map(function(a) { return blocoDaAtividadeCal(a, iso); }).join('') + '</div></div>';
   });
-  if (!marcaHojeFeita) html += marcaHoje(); // hoje é depois de todas as atividades do ano
+  if (!marcaHojeFeita) html += marcaHoje(); // hoje é depois de todas as atividades do mês
   alvo.innerHTML = html;
 }
 
@@ -1869,13 +1970,31 @@ function blocoDaAtividadeCal(a, iso) {
 
 /* ---------- navegação ---------- */
 
-function calMudarAno(delta) {
-  CAL_ANO += delta;
-  renderCalendario(true);
+function calNomeDoMes() { // "novembro de 2026"
+  return new Date(CAL_ANO, CAL_MES, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+}
+function atualizarTituloMes() {
+  document.getElementById('calMesTitulo').textContent = calCapitalizar(calNomeDoMes());
+}
+
+/* ‹ e › andam um mês; passando de dezembro/janeiro o ano muda e as atividades do novo ano são buscadas */
+function calMudarMes(delta) {
+  var anoAntes = CAL_ANO;
+  CAL_MES += delta;
+  if (CAL_MES < 0)  { CAL_MES = 11; CAL_ANO--; }
+  if (CAL_MES > 11) { CAL_MES = 0;  CAL_ANO++; }
+  if (CAL_ANO !== anoAntes) {
+    renderCalendario(false);
+  } else {
+    atualizarTituloMes();
+    pintarCalendario();
+  }
 }
 
 function calIrParaHoje() {
-  CAL_ANO = new Date().getFullYear();
+  var hoje = new Date();
+  CAL_ANO = hoje.getFullYear();
+  CAL_MES = hoje.getMonth();
   renderCalendario(true);
 }
 
@@ -1988,6 +2107,7 @@ function salvarAtividade() {
     mostrarToast(calEditandoId ? 'Atividade atualizada' : 'Atividade registrada');
     fecharModalAtividade(false);
     CAL_ANO = Number(payload.data.slice(0, 4));
+    CAL_MES = Number(payload.data.slice(5, 7)) - 1; // mostra o mês da atividade salva
     CAL_FOCAR_DATA = payload.data;
     renderCalendario(false);
   }).catch(function(err) {
@@ -2003,16 +2123,22 @@ function removerAtividade(id) {
   var a = CAL_ATIVIDADES.filter(function(x) { return Number(x.id) === Number(id); })[0];
   if (!a) return;
   var rotulo = (CAL_TIPOS[a.tipo] || CAL_TIPOS.OUTRO).rotulo;
-  if (!window.confirm('Remover "' + rotulo + '" do dia ' + formatarDataBR(calDiaDaAtividade(a)) + '?')) return;
-  esconderErroCal();
-  apiFetch('/ueps/' + currentSetor + '/atividades/' + Number(id), { method: 'DELETE' }).then(function() {
-    mostrarToast('Atividade removida');
-    if (document.getElementById('modalAtividade').style.display === 'flex') fecharModalAtividade(false);
-    renderCalendario(false);
-  }).catch(function(err) {
-    var msg = err instanceof TypeError ? 'Não foi possível falar com o servidor. Tente de novo em instantes.' : err.message;
-    if (document.getElementById('modalAtividade').style.display === 'flex') showFormError('atividadeError', msg);
-    else mostrarErroCal('Não foi possível remover: ' + msg);
+  confirmarAcao({
+    titulo: 'Remover atividade',
+    mensagem: 'Remover "' + rotulo + '" do dia ' + formatarDataBR(calDiaDaAtividade(a)) + '?',
+    confirmar: 'Remover'
+  }).then(function(ok) {
+    if (!ok) return;
+    esconderErroCal();
+    apiFetch('/ueps/' + currentSetor + '/atividades/' + Number(id), { method: 'DELETE' }).then(function() {
+      mostrarToast('Atividade removida');
+      if (document.getElementById('modalAtividade').style.display === 'flex') fecharModalAtividade(false);
+      renderCalendario(false);
+    }).catch(function(err) {
+      var msg = err instanceof TypeError ? 'Não foi possível falar com o servidor. Tente de novo em instantes.' : err.message;
+      if (document.getElementById('modalAtividade').style.display === 'flex') showFormError('atividadeError', msg);
+      else mostrarErroCal('Não foi possível remover: ' + msg);
+    });
   });
 }
 
@@ -2263,16 +2389,18 @@ function removerAcesso(userId) {
   var usuario = USERS.find(function(u) { return u.id === userId; });
   var quem = usuario ? (usuario.nome + ' (' + usuario.email + ')') : 'este usuário';
 
-  var confirmado = window.confirm(
-    'Tem certeza que deseja remover o acesso de ' + quem + '?\n\nEssa ação não pode ser desfeita.'
-  );
-  if (!confirmado) return;
-
-  apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
-    renderControleAcesso();
-    mostrarToast('Acesso removido.');
-  }).catch(function(err) {
-    alert('Erro ao remover acesso: ' + err.message);
+  confirmarAcao({
+    titulo: 'Remover acesso',
+    mensagem: 'Tem certeza que deseja remover o acesso de ' + quem + '? Essa ação não pode ser desfeita.',
+    confirmar: 'Remover'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
+      renderControleAcesso();
+      mostrarToast('Acesso removido.');
+    }).catch(function(err) {
+      alert('Erro ao remover acesso: ' + err.message);
+    });
   });
 }
 
@@ -2370,7 +2498,10 @@ function renderMinhaEquipe() {
                 buildEquipeRoleOptions(roleFrontend) +
               '</select></td>' +
           '<td>' + statusAcessoBadge(u) + '</td>' +
-          '<td><span class="link-ver" style="color:var(--if-red);" onclick="removerMembroEquipe(' + u.id + ')">remover</span></td>' +
+          '<td>' + acoesDaLinha([
+              { rotulo: 'editar',  chamada: 'abrirModalEquipe(' + u.id + ')' },
+              { rotulo: 'remover', chamada: 'removerMembroEquipe(' + u.id + ')', perigo: true }
+            ]) + '</td>' +
         '</tr>';
     });
     tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhum integrante na equipe ainda.</td></tr>';
@@ -2387,16 +2518,18 @@ function removerMembroEquipe(userId) {
   var usuario = EQUIPE.find(function(u) { return u.id === userId; });
   var quem = usuario ? (usuario.nome + ' (' + usuario.email + ')') : 'este integrante';
 
-  var confirmado = window.confirm(
-    'Tem certeza que deseja remover ' + quem + ' da sua equipe?\n\nEssa ação não pode ser desfeita.'
-  );
-  if (!confirmado) return;
-
-  apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
-    renderMinhaEquipe();
-    mostrarToast('Integrante removido da equipe.');
-  }).catch(function(err) {
-    alert('Erro ao remover integrante: ' + err.message);
+  confirmarAcao({
+    titulo: 'Remover integrante',
+    mensagem: 'Tem certeza que deseja remover ' + quem + ' da sua equipe? Essa ação não pode ser desfeita.',
+    confirmar: 'Remover'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
+      renderMinhaEquipe();
+      mostrarToast('Integrante removido da equipe.');
+    }).catch(function(err) {
+      alert('Erro ao remover integrante: ' + err.message);
+    });
   });
 }
 
@@ -2462,6 +2595,7 @@ function toggleTabsByRole() {
    preenchido em handleLogin/handleCadastro a partir do array USERS local).
    Troque por dados retornados pela API de autenticação. */
 function enterApp() {
+  sessaoJaExpirada = false; // entrou de novo: a próxima expiração volta a ser tratada
   currentUser = currentUser || getUser();
   var displayName = currentUser && currentUser.nome ? currentUser.nome.split(' ')[0] : 'Usuário';
   displayName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
@@ -2491,6 +2625,7 @@ function enterApp() {
 function logout() {
   clearToken();
   clearUser();
+  esquecerSetorGuardado();
 
   document.getElementById('userMenu').classList.remove('show');
   document.getElementById('app').classList.add('hidden');
@@ -2670,34 +2805,31 @@ function salvarAnimal() {
   });
 }
 
-/* Chamada ao clicar em "Remover animal" dentro do modal (só existe no modo
-   de visualização/edição — ver verAnimal()). Pede confirmação antes de
-   mandar o DELETE, já que é uma ação que não pode ser desfeita. */
+/* Excluir animal — da tabela ("excluir") ou de dentro do modal ("Remover animal").
+   Pede confirmação antes de mandar o DELETE, já que não pode ser desfeito. */
+function excluirAnimal(id, brinco) {
+  confirmarAcao({
+    titulo: 'Excluir animal',
+    mensagem: 'Tem certeza que deseja excluir o animal ' + brinco + '? Essa ação não pode ser desfeita.',
+    confirmar: 'Excluir'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/ueps/' + currentSetor + '/animais/' + id, { method: 'DELETE' }).then(function() {
+      if (document.getElementById('modalAnimal').style.display === 'flex') fecharModalAnimal();
+      // apagou o último animal da última página: volta uma página
+      if (document.querySelectorAll('#tabelaAnimais tr').length <= 1 && currentPage > 1) currentPage--;
+      renderSetor();
+      mostrarToast('Animal excluído.');
+    }).catch(function(err) {
+      alert('Erro ao excluir: ' + err.message);
+    });
+  });
+}
+
+/* Botão "Remover animal" dentro do modal (só existe no modo de edição — ver verAnimal()) */
 function confirmarRemoverAnimal() {
   if (!animalEditandoId) return;
-
-  var brinco = document.getElementById('anBrinco').value || animalEditandoId;
-  var confirmado = window.confirm(
-    'Tem certeza que deseja remover o animal ' + brinco + '?\n\nEssa ação não pode ser desfeita.'
-  );
-  if (!confirmado) return;
-
-  var btnRemover = document.getElementById('btnRemoverAnimal');
-  btnRemover.disabled = true;
-  btnRemover.textContent = 'Removendo…';
-
-  apiFetch('/ueps/' + currentSetor + '/animais/' + animalEditandoId, {
-    method: 'DELETE'
-  }).then(function() {
-    fecharModalAnimal();
-    renderSetor();
-    mostrarToast('Animal removido.');
-  }).catch(function(err) {
-    alert('Erro ao remover: ' + err.message);
-  }).finally(function() {
-    btnRemover.disabled = false;
-    btnRemover.textContent = 'Remover animal';
-  });
+  excluirAnimal(animalEditandoId, document.getElementById('anBrinco').value || animalEditandoId);
 }
 
 
@@ -2733,3 +2865,502 @@ function irParaPagina(page) {
   currentPage = page;
   renderSetor();
 }
+
+
+/* =====================================================================
+   14. SPRINT 17 — melhorias de uso
+   14.1 janela de confirmação · 14.2 botão Voltar do navegador · 14.3 sessão
+   que sobrevive ao F5 · 14.4 Meu perfil e Configurações · 14.5 editar integrante
+   ===================================================================== */
+
+/* Quem pode criar/editar/excluir dados do setor. Espelha WRITE_ROLES do backend
+   (Professor e Técnico; a Diretoria não opera setor, e Aluno/Estagiário só leem). */
+function podeEscrever() { return currentRole === 'professor' || currentRole === 'tecnico'; }
+
+/* Botões de ação de uma linha de tabela: [{ rotulo, chamada, perigo, dados }].
+   "chamada" vai dentro de onclick="..." — use só aspas simples nela. */
+function acoesDaLinha(itens) {
+  return '<div class="acoes-linha">' + itens.map(function(i) {
+    return '<button type="button" class="link-ver' + (i.perigo ? ' perigo' : '') + '" onclick="' + i.chamada + '"' +
+      (i.dados || '') + '>' + escaparHtml(i.rotulo) + '</button>';
+  }).join('') + '</div>';
+}
+
+
+/* ---------- 14.1 Janela de confirmação (no lugar do window.confirm do navegador) ----------
+   Uso: confirmarAcao({ titulo, mensagem, confirmar, perigo }).then(function(ok) { if (ok) ... })
+   O foco começa em "Cancelar" (o caminho seguro); Esc e clique fora cancelam. */
+var confirmarResolver = null;
+var elementoAntesDaConfirmacao = null;
+
+function confirmarAcao(opcoes) {
+  opcoes = opcoes || {};
+  return new Promise(function(resolve) {
+    if (confirmarResolver) confirmarResolver(false); // já havia uma aberta: cancela
+    confirmarResolver = resolve;
+    elementoAntesDaConfirmacao = document.activeElement;
+    var perigo = opcoes.perigo !== false;
+    document.getElementById('confirmarTitulo').textContent = opcoes.titulo || 'Confirmar';
+    document.getElementById('confirmarTexto').textContent = opcoes.mensagem || '';
+    var ok = document.getElementById('confirmarOk');
+    ok.textContent = opcoes.confirmar || 'Confirmar';
+    ok.classList.toggle('perigo', perigo);
+    ok.classList.toggle('principal', !perigo);
+    document.getElementById('confirmarIcone').classList.toggle('hidden', !perigo);
+    document.getElementById('modalConfirmar').style.display = 'flex';
+    document.getElementById('confirmarCancelar').focus();
+  });
+}
+
+function fecharConfirmacao(resposta) {
+  document.getElementById('modalConfirmar').style.display = 'none';
+  var resolver = confirmarResolver;
+  var volta = elementoAntesDaConfirmacao;
+  confirmarResolver = null;
+  elementoAntesDaConfirmacao = null;
+  if (volta && typeof volta.focus === 'function' && document.body.contains(volta)) volta.focus();
+  if (resolver) resolver(resposta);
+}
+
+document.addEventListener('click', function(e) {
+  if (e.target.id === 'confirmarOk') fecharConfirmacao(true);
+  else if (e.target.id === 'confirmarCancelar' || e.target.id === 'modalConfirmar') fecharConfirmacao(false);
+});
+
+// fase de captura: Esc/Tab valem só para esta janela, mesmo quando ela abre por cima de outro modal
+document.addEventListener('keydown', function(e) {
+  var modal = document.getElementById('modalConfirmar');
+  if (!modal || modal.style.display !== 'flex') return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    fecharConfirmacao(false);
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    var botoes = [document.getElementById('confirmarCancelar'), document.getElementById('confirmarOk')];
+    var i = botoes.indexOf(document.activeElement);
+    botoes[e.shiftKey ? (i <= 0 ? 1 : i - 1) : (i === 1 ? 0 : i + 1)].focus();
+  }
+}, true);
+
+
+/* ---------- janelas simples (Meu perfil, Configurações, Editar integrante) ---------- */
+var DLGS = ['modalPerfil', 'modalConfig', 'modalEquipe'];
+var elementoAntesDoDlg = null;
+
+function abrirDlg(id) {
+  elementoAntesDoDlg = document.activeElement;
+  var modal = document.getElementById(id);
+  modal.style.display = 'flex';
+  var alvo = modal.querySelector('input:not([type=checkbox]), select') || modal.querySelector('.dlg-btn');
+  if (alvo) alvo.focus();
+}
+
+function fecharDlg(id) {
+  document.getElementById(id).style.display = 'none';
+  if (elementoAntesDoDlg && typeof elementoAntesDoDlg.focus === 'function' && document.body.contains(elementoAntesDoDlg)) {
+    elementoAntesDoDlg.focus();
+  }
+  elementoAntesDoDlg = null;
+}
+
+document.addEventListener('click', function(e) {
+  if (DLGS.indexOf(e.target.id) >= 0) fecharDlg(e.target.id);
+});
+
+document.addEventListener('keydown', function(e) {
+  DLGS.forEach(function(id) {
+    var modal = document.getElementById(id);
+    if (!modal || modal.style.display !== 'flex') return;
+    if (e.key === 'Escape') { fecharDlg(id); return; }
+    if (e.key !== 'Tab') return;
+    var focaveis = modal.querySelectorAll('input, select, textarea, button');
+    if (!focaveis.length) return;
+    var primeiro = focaveis[0];
+    var ultimo = focaveis[focaveis.length - 1];
+    if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+    else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+  });
+});
+
+
+/* ---------- 14.2 Botão Voltar do navegador ----------
+   Cada tela do fluxo (login, cadastro, setores) e cada aba do app tem uma rota na URL
+   (#/entrar, #/setores, #/painel, #/estoque...). Navegar empilha uma entrada no histórico;
+   Voltar/Avançar disparam "popstate", que só mostra a tela certa (sem empilhar de novo).
+   Sem sessão, qualquer rota do app cai no login. */
+var AUTH_ROTAS = { 'auth-login': 'entrar', 'auth-cadastro': 'cadastro', 'auth-esqueci': 'esqueci-senha', 'auth-redefinir': 'redefinir-senha', 'auth-setor': 'setores' };
+var TELA_DA_ROTA = { 'entrar': 'auth-login', 'cadastro': 'auth-cadastro', 'esqueci-senha': 'auth-esqueci' };
+var navegandoPeloHistorico = false;
+
+function rotaAtual() { return (location.hash || '').replace(/^#\/?/, '').split('?')[0]; }
+
+/* token do link de recuperação de senha (#/redefinir-senha?token=...) */
+function tokenDaUrl() {
+  var m = /[?&]token=([^&]+)/.exec(location.hash || '');
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+/* tela de login/cadastro/recuperação que uma rota pede (qualquer outra cai no login) */
+function telaAuthDaRota(rota) {
+  if (rota === 'redefinir-senha' && tokenDaUrl()) return 'auth-redefinir';
+  return TELA_DA_ROTA[rota] || 'auth-login';
+}
+
+function registrarRota(rota, substituir) {
+  if (navegandoPeloHistorico || !rota) return;
+  if (rotaAtual() === rota) return;
+  try {
+    if (substituir) history.replaceState(null, '', '#/' + rota);
+    else history.pushState(null, '', '#/' + rota);
+  } catch (e) { /* sem History API: o app funciona igual, só sem o Voltar */ }
+}
+
+/* a aba da rota, se ela existir e este perfil puder vê-la */
+function abaDaRota(rota) {
+  var aba = rota ? document.getElementById('tab-' + rota) : null;
+  return (aba && !aba.classList.contains('hidden') && document.getElementById(rota)) ? aba : null;
+}
+
+var RENDER_DA_ABA = {
+  calendario: function() { renderCalendario(true); },
+  notas:      function() { renderDocumentos(); },
+  relatorios: function() { renderDocumentos(); }
+};
+
+function abrirAba(rota) {
+  var aba = abaDaRota(rota);
+  if (!aba) return false;
+  if (document.getElementById('app').classList.contains('hidden')) {
+    document.getElementById('authFlow').classList.add('hidden');
+    reveal(document.getElementById('app'));
+  }
+  go(rota, { currentTarget: aba });
+  if (RENDER_DA_ABA[rota]) RENDER_DA_ABA[rota]();
+  return true;
+}
+
+window.addEventListener('popstate', function() {
+  navegandoPeloHistorico = true;
+  try {
+    var rota = rotaAtual();
+    if (!(getToken() && currentUser)) { // sem sessão: só login e cadastro
+      document.getElementById('app').classList.add('hidden');
+      reveal(document.getElementById('authFlow'));
+      var tela = telaAuthDaRota(rota);
+      showAuth(tela);
+      if (tela !== 'auth-redefinir') { try { history.replaceState(null, '', '#/' + AUTH_ROTAS[tela]); } catch (e) {} }
+    } else if (currentSetor && abaDaRota(rota)) {
+      abrirAba(rota);
+    } else {
+      trocarSetor(); // rota "setores", "entrar" com sessão, ou aba que não existe
+      try { history.replaceState(null, '', '#/setores'); } catch (e) {}
+    }
+  } finally {
+    navegandoPeloHistorico = false;
+  }
+});
+
+/* ---------- 14.3 Sessão que sobrevive ao F5 ---------- */
+function guardarSetorEscolhido() {
+  try {
+    localStorage.setItem('sisgep_setor', JSON.stringify({
+      id: currentSetor, nome: currentSetorNome, uid: currentUser ? currentUser.id : null
+    }));
+  } catch (e) {}
+}
+function lerSetorGuardado() { try { return JSON.parse(localStorage.getItem('sisgep_setor')); } catch (e) { return null; } }
+function esquecerSetorGuardado() { try { localStorage.removeItem('sisgep_setor'); } catch (e) {} }
+
+/* Qualquer chamada da API que volte 401 com token guardado = token vencido (ver apiFetch) */
+var sessaoJaExpirada = false;
+function sessaoExpirada() {
+  if (sessaoJaExpirada) return;
+  sessaoJaExpirada = true;
+  logout();
+  showFormError('loginError', 'Sua sessão expirou. Entre novamente.');
+}
+
+/* Roda uma vez, quando a página carrega: se há token guardado, confere com o servidor e
+   devolve a pessoa ao setor e à aba em que estava (a aba vem da URL, ex.: #/estoque). */
+function restaurarSessao() {
+  var user = getUser();
+  if (!getToken() || !user) { // sem sessão: só marca a URL
+    var telaInicial = telaAuthDaRota(rotaAtual());
+    if (telaInicial === 'auth-redefinir') { // veio pelo link do e-mail: não mexe na URL (o token está nela)
+      navegandoPeloHistorico = true;
+      try { showAuth(telaInicial); } finally { navegandoPeloHistorico = false; }
+    } else {
+      if (telaInicial !== 'auth-login') { navegandoPeloHistorico = true; try { showAuth(telaInicial); } finally { navegandoPeloHistorico = false; } }
+      registrarRota(AUTH_ROTAS[telaInicial], true);
+    }
+    return;
+  }
+
+  // esconde o login até saber o que mostrar (senão ele "pisca" a cada F5)
+  document.getElementById('authFlow').classList.add('hidden');
+  currentUser = user;
+  currentRole = ROLE_MAP_REVERSE[user.role] || 'aluno';
+  var rotaPedida = rotaAtual();
+
+  apiFetch('/users/me').then(function(me) {
+    currentUser = { id: me.id || user.id, nome: me.nome || user.nome, email: me.email || user.email, role: me.role || user.role };
+    setUser(currentUser);
+    currentRole = ROLE_MAP_REVERSE[currentUser.role] || 'aluno';
+
+    var guardado = lerSetorGuardado();
+    var minhasUeps = me.ueps || [];
+    var setorValido = !!(guardado && guardado.id && Number(guardado.uid) === Number(currentUser.id) &&
+      (currentRole === 'diretoria' || minhasUeps.some(function(u) { return Number(u.id) === Number(guardado.id); })));
+
+    if (setorValido) {
+      navegandoPeloHistorico = true; // entrada silenciosa: não empilha nada no histórico
+      try {
+        currentSetor = guardado.id;
+        currentSetorNome = guardado.nome;
+        currentPage = 1;
+        enterApp();
+        if (rotaPedida) abrirAba(rotaPedida);
+      } finally {
+        navegandoPeloHistorico = false;
+      }
+      var ativa = document.querySelector('.screen.active');
+      registrarRota(ativa ? ativa.id : 'painel', true);
+    } else {
+      registrarRota('setores', true);
+      reveal(document.getElementById('authFlow'));
+      entrarNaSelecaoDeSetor();
+    }
+  }).catch(function(err) {
+    if (err && err.status === 401) return; // apiFetch já mandou para o login ("sessão expirou")
+    currentUser = null;
+    currentRole = '';
+    reveal(document.getElementById('authFlow'));
+    showAuth('auth-login');
+    showFormError('loginError', 'Não foi possível reconectar ao servidor. Entre novamente.');
+  });
+}
+
+
+/* ---------- 14.4 Meu perfil e Configurações ---------- */
+function abrirModalPerfil() {
+  var u = currentUser || getUser() || {};
+  document.getElementById('perfilNome').textContent = u.nome || '—';
+  document.getElementById('perfilEmail').textContent = u.email || '—';
+  document.getElementById('perfilPerfil').textContent = ROLES[currentRole] ? ROLES[currentRole].label : (currentRole || '—');
+  document.getElementById('perfilSetor').textContent = currentRole === 'diretoria' ? 'Todas as UEPs' : (currentSetorNome || '—');
+
+  var chips = document.getElementById('perfilUeps');
+  if (currentRole === 'diretoria') {
+    chips.innerHTML = '<span>Todas as UEPs</span>';
+  } else {
+    chips.textContent = 'Carregando…';
+    apiFetch('/users/me').then(function(me) {
+      var ueps = me.ueps || [];
+      chips.innerHTML = ueps.length
+        ? ueps.map(function(x) { return '<span>' + escaparHtml(x.nome) + '</span>'; }).join('')
+        : '—';
+    }).catch(function() { chips.textContent = '—'; });
+  }
+  abrirDlg('modalPerfil');
+}
+function fecharModalPerfil() { fecharDlg('modalPerfil'); }
+
+function lerConfig() {
+  try {
+    var c = JSON.parse(localStorage.getItem('sisgep_config'));
+    return {
+      porPagina: [10, 20, 50].indexOf(Number(c.porPagina)) >= 0 ? Number(c.porPagina) : 20,
+      textoGrande: !!c.textoGrande
+    };
+  } catch (e) { return { porPagina: 20, textoGrande: false }; }
+}
+function aplicarConfig(cfg) {
+  PAGE_SIZE = cfg.porPagina;
+  document.body.classList.toggle('texto-grande', cfg.textoGrande);
+}
+function abrirModalConfig() {
+  var cfg = lerConfig();
+  document.getElementById('cfgPorPagina').value = String(cfg.porPagina);
+  document.getElementById('cfgTextoGrande').checked = cfg.textoGrande;
+  abrirDlg('modalConfig');
+}
+function fecharModalConfig() { fecharDlg('modalConfig'); }
+function salvarConfig() {
+  var anterior = PAGE_SIZE;
+  var cfg = {
+    porPagina: Number(document.getElementById('cfgPorPagina').value) || 20,
+    textoGrande: document.getElementById('cfgTextoGrande').checked
+  };
+  try { localStorage.setItem('sisgep_config', JSON.stringify(cfg)); } catch (e) {}
+  aplicarConfig(cfg);
+  fecharModalConfig();
+  if (cfg.porPagina !== anterior && currentSetor) { currentPage = 1; renderSetor(); }
+  mostrarToast('Configurações salvas.');
+}
+
+
+/* ---------- 14.5 Editar integrante da equipe (Professor) ----------
+   PATCH /users/:id aceita nome, role e ativo; a senha vai em PATCH /users/:id/senha { novaSenha }.
+   O e-mail não é editável: o backend não aceita alterá-lo. */
+var membroEditandoId = null;
+
+function abrirModalEquipe(userId) {
+  var u = EQUIPE.filter(function(x) { return Number(x.id) === Number(userId); })[0];
+  if (!u) return;
+  membroEditandoId = u.id;
+  hideFormError('equipeEditError');
+  document.getElementById('eqeNome').value = u.nome || '';
+  document.getElementById('eqeEmail').textContent = u.email || '—';
+  document.getElementById('eqeRole').innerHTML = buildEquipeRoleOptions(ROLE_MAP_REVERSE[u.role] || 'aluno');
+  document.getElementById('eqeSenha').value = '';
+  document.getElementById('eqeAtivo').checked = u.ativo !== false;
+  abrirDlg('modalEquipe');
+}
+function fecharModalEquipe() { fecharDlg('modalEquipe'); membroEditandoId = null; }
+
+function salvarMembroEquipe() {
+  var id = membroEditandoId;
+  if (!id) return;
+  hideFormError('equipeEditError');
+  var nome = document.getElementById('eqeNome').value.trim();
+  var senha = document.getElementById('eqeSenha').value;
+  if (!nome) { showFormError('equipeEditError', 'Informe o nome.'); return; }
+  if (senha && senha.length < 6) { showFormError('equipeEditError', 'A senha deve ter ao menos 6 caracteres.'); return; }
+
+  var btn = document.getElementById('btnSalvarMembro');
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+  apiFetch('/users/' + id, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      nome: nome,
+      role: ROLE_MAP[document.getElementById('eqeRole').value] || 'ALUNO',
+      ativo: document.getElementById('eqeAtivo').checked
+    })
+  }).then(function() {
+    if (senha) return apiFetch('/users/' + id + '/senha', { method: 'PATCH', body: JSON.stringify({ novaSenha: senha }) });
+  }).then(function() {
+    fecharModalEquipe();
+    renderMinhaEquipe();
+    mostrarToast('Dados do integrante atualizados.');
+  }).catch(function(err) {
+    showFormError('equipeEditError', err instanceof TypeError ? 'Não foi possível falar com o servidor. Tente de novo em instantes.' : err.message);
+  }).finally(function() {
+    btn.disabled = false;
+    btn.textContent = 'Salvar';
+  });
+}
+
+
+
+
+/* =====================================================================
+   15. ESQUECI MINHA SENHA + AJUSTES PARA CELULAR
+   ===================================================================== */
+
+/* ---------- 15.1 Esqueci minha senha ----------
+   POST /auth/esqueci-senha {email}        -> o backend manda o e-mail com o link
+   POST /auth/redefinir-senha {token, novaSenha} -> o link abre #/redefinir-senha?token=...
+   Se o servidor ainda não tem essas rotas (404 "Rota não encontrada"), a tela explica
+   o caminho alternativo: um professor/administrador redefine a senha. */
+var AVISO_SEM_RECUPERACAO = 'A recuperação por e-mail ainda não está disponível neste servidor. ' +
+  'Peça ao seu professor ou ao administrador para redefinir sua senha.';
+
+function abrirEsqueciSenha() {
+  var digitado = document.getElementById('loginEmail').value.trim();
+  hideFormError('esqueciError');
+  document.getElementById('esqueciOk').classList.add('hidden');
+  document.getElementById('esqueciForm').classList.remove('hidden');
+  if (digitado) document.getElementById('esqueciEmail').value = digitado;
+  showAuth('auth-esqueci');
+  document.getElementById('esqueciEmail').focus();
+}
+
+function handleEsqueciSenha(e) {
+  e.preventDefault();
+  hideFormError('esqueciError');
+  var email = document.getElementById('esqueciEmail').value.trim();
+  if (!email) { showFormError('esqueciError', 'Informe o e-mail da sua conta.'); return; }
+
+  var btn = document.getElementById('btnEsqueci');
+  btn.disabled = true;
+  btn.textContent = 'Enviando…';
+  apiFetch('/auth/esqueci-senha', { method: 'POST', body: JSON.stringify({ email: email }) }).then(function() {
+    // resposta sempre a mesma: não revela se o e-mail existe
+    var ok = document.getElementById('esqueciOk');
+    ok.textContent = 'Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira também a caixa de spam.';
+    ok.classList.remove('hidden');
+    document.getElementById('esqueciForm').classList.add('hidden');
+  }).catch(function(err) {
+    if (err.status === 404 && err.message === 'Rota não encontrada') showFormError('esqueciError', AVISO_SEM_RECUPERACAO);
+    else if (err instanceof TypeError) showFormError('esqueciError', 'Não foi possível falar com o servidor. Tente de novo em instantes.');
+    else showFormError('esqueciError', err.message);
+  }).finally(function() {
+    btn.disabled = false;
+    btn.textContent = 'Enviar link de recuperação';
+  });
+}
+
+function handleRedefinirSenha(e) {
+  e.preventDefault();
+  hideFormError('redefinirError');
+  var senha = document.getElementById('redSenha').value;
+  var senha2 = document.getElementById('redSenha2').value;
+  if (senha.length < 6) { showFormError('redefinirError', 'A senha deve ter ao menos 6 caracteres.'); return; }
+  if (senha !== senha2) { showFormError('redefinirError', 'As senhas não conferem.'); return; }
+  var token = tokenDaUrl();
+  if (!token) { showFormError('redefinirError', 'Link inválido. Peça um novo link de recuperação.'); return; }
+
+  var btn = document.getElementById('btnRedefinir');
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+  apiFetch('/auth/redefinir-senha', { method: 'POST', body: JSON.stringify({ token: token, novaSenha: senha }) }).then(function() {
+    document.getElementById('redefinirForm').reset();
+    try { history.replaceState(null, '', '#/entrar'); } catch (x) {}
+    showAuth('auth-login');
+    mostrarToast('Senha alterada. Entre com a nova senha.');
+  }).catch(function(err) {
+    showFormError('redefinirError', err instanceof TypeError
+      ? 'Não foi possível falar com o servidor. Tente de novo em instantes.'
+      : err.message);
+  }).finally(function() {
+    btn.disabled = false;
+    btn.textContent = 'Salvar nova senha';
+  });
+}
+
+/* ---------- 15.2 Tabelas viram "cartões" no celular ----------
+   O CSS (max-width:640px) mostra cada linha como um cartão e escreve o nome da coluna
+   antes de cada valor, a partir do atributo data-label. As tabelas são montadas pelo JS
+   em vários lugares, então um observador preenche o data-label sempre que o DOM muda. */
+function rotularTabelas() {
+  var tabelas = document.querySelectorAll('table');
+  for (var t = 0; t < tabelas.length; t++) {
+    var cabecalhos = tabelas[t].querySelectorAll('thead th');
+    if (!cabecalhos.length) continue;
+    var linhas = tabelas[t].querySelectorAll('tbody tr');
+    for (var r = 0; r < linhas.length; r++) {
+      var celulas = linhas[r].children;
+      for (var c = 0; c < celulas.length; c++) {
+        var td = celulas[c];
+        if (td.hasAttribute('data-label') || td.colSpan > 1) continue;
+        td.setAttribute('data-label', cabecalhos[c] ? cabecalhos[c].textContent.trim() : '');
+      }
+    }
+  }
+}
+
+var rotuloAgendado = false;
+if (window.MutationObserver) {
+  new MutationObserver(function() {
+    if (rotuloAgendado) return;
+    rotuloAgendado = true;
+    (window.requestAnimationFrame || setTimeout)(function() { rotuloAgendado = false; rotularTabelas(); });
+  }).observe(document.body, { childList: true, subtree: true });
+}
+rotularTabelas();
+
+/* ---------- ao carregar a página ---------- */
+aplicarConfig(lerConfig());
+restaurarSessao();
