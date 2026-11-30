@@ -1,6 +1,9 @@
 # Gestão UEP - Agropecuária - Animais
 
-![CI/CD](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/ci-cd.yml/badge.svg)
+![CI](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/ci.yml/badge.svg?branch=main)
+![CD](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/cd.yml/badge.svg?branch=main)
+![Cobertura de linhas](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ifpebj-ti/gestao-uep-animais/badges/coverage-lines.json)
+![Cobertura de branches](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ifpebj-ti/gestao-uep-animais/badges/coverage-branches.json)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 
 Link para apresentação de acompanhamento semanal: https://canva.link/3n39oiun5u3gdbf
@@ -33,7 +36,8 @@ gestao-uep-animais/
 ├── frontend/              # Interface web (HTML/CSS/JS + Nginx)
 ├── backend/               # API REST (Node.js/Express), migrations e testes
 ├── data/                  # Serviço de dados e relatórios (Python/Flask)
-├── .github/               # CI/CD, Dependabot, templates de issue e PR
+├── docs/                  # ADRs (docs/adr) e evidências de segurança (docs/seguranca)
+├── .github/               # CI, CD, segurança, Dependabot, templates de issue e PR
 ├── docker-compose.yml     # Ambiente de desenvolvimento (build local)
 └── docker-compose.prod.yml# Ambiente de produção (imagens do GHCR)
 ```
@@ -71,9 +75,10 @@ O navegador carrega as telas pelo domínio principal e chama a API pelo subdomí
 ```mermaid
 flowchart LR
     DEV([Dev]) -->|Pull Request| GH[GitHub]
-    GH --> CI["ci-cd.yml<br/>lint · SAST Semgrep · testes<br/>migrações · Trivy"]
+    GH --> CI["ci.yml<br/>lint · SAST Semgrep · testes<br/>migrações · imagens (PR)"]
     GH --> SEC["security.yml<br/>SCA · Gitleaks · ZAP"]
-    CI -->|imagens amd64 e arm64| GHCR[(GHCR)]
+    GH -->|merge na main| CD["cd.yml<br/>Trivy · publicação · release"]
+    CD -->|imagens amd64 e arm64| GHCR[(GHCR)]
     GHCR -->|docker compose pull| VM[VM Oracle]
 ```
 
@@ -156,7 +161,7 @@ npm test               # unitários (integração é pulada sem banco)
 
 # Backend com Postgres (docker compose up db): unitários + integração + cobertura
 DB_HOST=localhost DB_PASSWORD=changeme npm run migrate
-DB_HOST=localhost DB_PASSWORD=changeme npm run test:coverage   # falha abaixo de 70%
+DB_HOST=localhost DB_PASSWORD=changeme npm run test:coverage   # falha abaixo de 70%; gera coverage/coverage-summary.json
 
 # Dados
 cd data
@@ -176,20 +181,27 @@ npm run lint:css
 
 ## Esteira de CI/CD
 
-O workflow [`ci-cd.yml`](./.github/workflows/ci-cd.yml) roda em todo push e pull request para a `main`:
+A esteira tem dois workflows, cada um com o seu badge no topo deste README.
+
+**CI** — [`ci.yml`](./.github/workflows/ci.yml): valida o código em todo push e pull request para a `main`:
 
 1. **Lint** — ESLint (backend), flake8 (dados), HTMLHint e Stylelint (frontend)
-2. **Build** — validação de sintaxe e compilação de cada serviço
-3. **Testes** — testes automatizados do backend e do serviço de dados
-4. **Migrações** — executa as migrations contra um PostgreSQL real, checa idempotência, roda o smoke test da API e os testes de integração com cobertura mínima de 70% (relatório publicado como artefato `cobertura-backend`)
-5. **Build da imagem** — imagem Docker de cada serviço
-6. **Análise da imagem** — Trivy bloqueia o pipeline se houver vulnerabilidade crítica
-7. **Publicação** — imagens enviadas ao GHCR (`ghcr.io/ifpebj-ti/gestao-uep-animais/<serviço>`)
+2. **SAST** — Semgrep bloqueia achados de severidade ERROR
+3. **Build** — validação de sintaxe e compilação de cada serviço
+4. **Testes** — testes automatizados do backend e do serviço de dados
+5. **Migrações** — executa as migrations contra um PostgreSQL real, checa idempotência, roda o smoke test da API e os testes de integração com cobertura mínima de 70% (relatório publicado como artefato `cobertura-backend`)
+6. **Imagens (só em pull request)** — build de cada serviço, análise Trivy e build multiplataforma (amd64 e arm64), sem publicar
+7. **Badges de cobertura (só na `main`)** — gera `coverage-lines` e `coverage-branches` a partir do relatório do c8 e publica na branch `badges`, lida pelos badges do topo
+
+**CD** — [`cd.yml`](./.github/workflows/cd.yml): roda a cada push na `main` e em tags `vX.Y.Z`:
+
+1. **Publicar** — build da imagem, Trivy (bloqueia vulnerabilidade crítica) e envio ao GHCR (`ghcr.io/ifpebj-ti/gestao-uep-animais/<serviço>`), em amd64 e arm64
+2. **Release** — cria a tag e a Release automaticamente e versiona as imagens
 
 O workflow [`security.yml`](./.github/workflows/security.yml) roda em PRs e na `main`, e toda segunda-feira:
 **SCA** (`npm audit` e `pip-audit`), **dependency-review**, **Gitleaks** (histórico do Git) e **OWASP ZAP baseline** (DAST passivo).
 
-Tags publicadas: `main` e `sha-<commit>` a cada push na main; `X.Y.Z`, `X.Y` e `latest` em releases (`vX.Y.Z`).
+Tags de imagem publicadas: `main` e `sha-<commit>` a cada push na `main`; `X.Y.Z`, `X.Y` e `latest` em cada release (`vX.Y.Z`).
 
 ## Segurança
 
@@ -200,6 +212,7 @@ Tags publicadas: `main` e `sha-<commit>` a cada push na main; `X.Y.Z`, `X.Y` e `
 - HTTPS com certificado Let's Encrypt emitido e renovado automaticamente pelo proxy Caddy; só as portas 22, 80 e 443 ficam abertas no firewall
 - Segredos fora do repositório (`.env` com `chmod 600`) e varredura de segredos (Secret Scanning) ativa no GitHub
 - SAST (Semgrep), SCA, varredura de segredos no histórico (Gitleaks) e DAST (ZAP) rodando no CI
+- Testes de autenticação, autorização e injeção na API com Bruno e relatórios do ZAP em [`docs/seguranca`](./docs/seguranca)
 
 Veja a Modelagem de Ameaças e o Guia de Boas Práticas na [Wiki](../../wiki).
 
