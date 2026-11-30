@@ -5,7 +5,41 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+> **Sobre as versões:** as releases `v0.x.0` (minor) são marcos de entrega e estão descritas neste arquivo. As versões patch (`v0.x.1`, `v0.x.2`, …) são geradas automaticamente pelo pipeline de CD a cada merge na `main`, com imagens publicadas no GHCR com a mesma versão e notas geradas na página de [Releases](https://github.com/ifpebj-ti/gestao-uep-animais/releases). Por isso, elas não são listadas individualmente aqui.
+
 ## [Não lançado]
+
+### Segurança
+- CI: Trivy passa a barrar vulnerabilidades HIGH com correção disponível e a action fica fixada por commit
+- CI: SAST com Semgrep bloqueante no backend e no serviço de dados
+- CI: gate de SCA, varredura de segredos (Gitleaks) e DAST (OWASP ZAP) em `security.yml`
+- DAST: ZAP baseline no frontend e na API, com relatórios publicados em `docs/seguranca`
+- Testes de segurança com coleção Bruno (autenticação, autorização e injeção)
+- Token JWT expirado do histórico (`loadtest/resultado.json`) registrado em `.gitleaksignore`
+- Backend: `DB_PASSWORD` obrigatório em produção, e valores de parâmetros SQL não são mais gravados no log de erro
+- Seed: em produção não cria nem mantém contas demo com senha padrão
+- Imagem do backend sem npm, yarn e corepack, e container executado sem root
+- Frontend: imagem base atualizada para `nginx:1.29-alpine` (libxml2 HIGH; Alpine 3.21 sem suporte)
+- Dependências: alertas moderate do `minimatch`/`glob` corrigidos via `overrides` (frontend e backend)
+
+### Adicionado
+- CI/CD: imagens multiplataforma (amd64 e arm64) publicadas no GHCR
+- CD: tag, release e imagens versionadas geradas a cada merge na `main`
+- CI: badges de cobertura (linhas e branches) gerados automaticamente, e CI e CD separados em workflows distintos
+- Backend: comando para redefinir a senha de uma conta no servidor
+- Backend: acompanhamento da agenda do calendário de atividades
+- Frontend: melhorias de navegação, sessão, calendário, confirmações, recuperação de senha e layout mobile
+- Docs: decisões de arquitetura em `docs/adr`, DoD no template de PR e diagrama de arquitetura no README
+
+### Corrigido
+- Frontend: painel mostra alertas reais de estoque
+- Frontend: removido bloco de CSS duplicado que quebrava o lint
+- Compose: backend e data aguardam o Postgres ficar saudável (TCP) antes de iniciar
+- CI: Trivy analisa as três imagens mesmo se uma falhar, e o cache do buildx só é gravado no push
+- CI: checkout com histórico completo no job de segredos, e relatório baixável no job de SCA
+
+### Alterado
+- Backend: passada de clean code (comentários e nomes)
 
 ## [0.4.0] - 2026-11-18
 
