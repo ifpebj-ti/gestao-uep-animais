@@ -2,7 +2,12 @@
 <html lang="pt-br">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- O site tem tema próprio, sempre claro (não tem um tema escuro definido
+     em CSS nenhum). Sem isso, o Chrome/Edge com "escurecer sites
+     automaticamente" ligado reescreve as cores sozinho e destrói contraste
+     de elementos pequenos (como os chips de UEP do Controle de Acesso). -->
+<meta name="color-scheme" content="light">
 <title>SISGEP</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E %3Cg transform='translate(7,1)'%3E %3Ccircle cx='5' cy='5' r='5' fill='%23cd191e'/%3E %3Crect x='12' y='0' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='24' y='0' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='0' y='12' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='12' y='12' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='0' y='24' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='12' y='24' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='24' y='24' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='0' y='36' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='12' y='36' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3C/g%3E %3C/svg%3E">
 <link rel="stylesheet" href="https://cdngovbr-ds.estaleiro.serpro.gov.br/design-system/fonts/rawline/css/rawline.css">
@@ -60,6 +65,7 @@
           <label for="loginSenha">Senha</label>
           <input id="loginSenha" name="senha" type="password" placeholder="••••••••" required>
         </div>
+        <div class="auth-forgot"><button type="button" onclick="abrirEsqueciSenha()">Esqueci minha senha</button></div>
         <button type="submit" class="auth-submit">Entrar</button>
       </form>
       <div class="auth-switch">Ainda não tem conta? <a onclick="showAuth('auth-cadastro')">Cadastre-se</a></div>
@@ -98,10 +104,42 @@
     </div>
   </div>
 
+  <!-- Esqueci minha senha — BACKEND: POST /api/auth/esqueci-senha {email}. Resposta sempre genérica (não revela se o e-mail existe) -->
+  <div class="auth-screen" id="auth-esqueci">
+    <div class="back-row"><button type="button" class="auth-back" onclick="showAuth('auth-login')"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Voltar</button></div>
+    <div class="auth-card">
+      <h2>Esqueceu a senha?</h2>
+      <p class="sub">Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.</p>
+      <div class="auth-error hidden" id="esqueciError" role="alert"></div>
+      <div class="auth-ok hidden" id="esqueciOk" role="status"></div>
+      <form id="esqueciForm" onsubmit="handleEsqueciSenha(event);">
+        <div class="auth-field">
+          <label for="esqueciEmail">E-mail</label>
+          <input id="esqueciEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="seuemail@exemplo.com" required>
+        </div>
+        <button type="submit" class="auth-submit" id="btnEsqueci">Enviar link de recuperação</button>
+      </form>
+      <div class="auth-switch">Lembrou a senha? <a onclick="showAuth('auth-login')">Entrar</a></div>
+    </div>
+  </div>
+
+  <!-- Redefinir senha — aberta pelo link do e-mail (#/redefinir-senha?token=...). BACKEND: POST /api/auth/redefinir-senha {token, novaSenha} -->
+  <div class="auth-screen" id="auth-redefinir">
+    <div class="auth-card">
+      <h2>Criar nova senha</h2>
+      <p class="sub">Escolha uma senha com pelo menos 6 caracteres.</p>
+      <div class="auth-error hidden" id="redefinirError" role="alert"></div>
+      <form id="redefinirForm" onsubmit="handleRedefinirSenha(event);">
+        <div class="auth-field"><label for="redSenha">Nova senha</label><input id="redSenha" type="password" autocomplete="new-password" placeholder="••••••••" required></div>
+        <div class="auth-field"><label for="redSenha2">Confirmar nova senha</label><input id="redSenha2" type="password" autocomplete="new-password" placeholder="••••••••" required></div>
+        <button type="submit" class="auth-submit" id="btnRedefinir">Salvar nova senha</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Seleção de UEP / Setor -->
   <!-- BACKEND: setores vêm de GET /api/setores (vinculados ao usuário autenticado) -->
   <div class="auth-screen" id="auth-setor">
-    <div class="back-row wide"><button type="button" class="auth-back" onclick="showAuth('auth-login')"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Voltar</button></div>
     <h2 style="margin-bottom:4px;">Selecione o setor</h2>
     <p class="sub" style="margin-bottom:24px;color:var(--gray-text);font-size:13px;">Escolha a UEP que deseja acessar</p>
     <div class="setor-grid" id="setorGrid"></div>
@@ -124,7 +162,7 @@
         <div class="system-sign">
           <div>
             <div class="name">SISGEP</div>
-            <div class="campus">Setor: <b id="setorAtual">—</b> <a onclick="trocarSetor()">trocar</a></div>
+            <div class="campus">Setor: <b id="setorAtual">—</b> <button type="button" class="btn-trocar" onclick="trocarSetor()" aria-label="Trocar de setor"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg> Trocar</button></div>
           </div>
         </div>
       </div>
@@ -136,10 +174,10 @@
           </button>
           <div class="user-menu" id="userMenu">
             <div class="user-menu-head"><div class="n" id="menuUserName">Usuário</div><div class="r" id="menuUserRole">—</div></div>
-            <div class="user-menu-item" onclick="alert('Ação: abrir Meu perfil')">
+            <div class="user-menu-item" onclick="abrirModalPerfil()">
               <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 14 0v1"/></svg> Meu perfil
             </div>
-            <div class="user-menu-item" onclick="alert('Ação: abrir Configurações')">
+            <div class="user-menu-item" onclick="abrirModalConfig()">
               <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82"/></svg> Configurações
             </div>
             <div class="user-menu-divider"></div>
@@ -162,11 +200,14 @@
       <!-- .op-only = visível para todo mundo, MENOS a Diretoria -->
       <div class="tab op-only active" id="tab-painel" onclick="go('painel', event)"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg> Painel</div>
       <div class="tab op-only" id="tab-rebanho" onclick="go('rebanho', event)"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11"/></svg> Gestão do Rebanho</div>
-      <div class="tab op-only" id="tab-estoque" onclick="go('estoque', event)"><svg class="icon" viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><path d="M1 3h22v5H1z"/></svg> Estoque de Ração</div>
+      <div class="tab op-only" id="tab-estoque" onclick="go('estoque', event)"><svg class="icon" viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><path d="M1 3h22v5H1z"/></svg> Estoque de Insumos</div>
+      <!-- Calendário (Sprint 14): atividades dos animais da UEP. Mesma regra das outras abas operacionais
+           (.op-only = todos os perfis, menos a Diretoria). Recarrega a cada visita para mostrar o que os outros marcaram. -->
+      <div class="tab op-only" id="tab-calendario" onclick="go('calendario', event); renderCalendario(true);"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Calendário</div>
       <!-- Notas Fiscais: visível para TODOS os perfis (sem classe de restrição) -->
-      <div class="tab" id="tab-notas" onclick="go('notas', event)"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg> Notas Fiscais</div>
+      <div class="tab" id="tab-notas" onclick="go('notas', event); renderDocumentos();"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg> Notas Fiscais</div>
       <!-- .admin-only = visível SOMENTE para a Diretoria -->
-      <div class="tab admin-only" id="tab-relatorios" onclick="go('relatorios', event)"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M9 13h6M9 17h6"/></svg> Relatórios (PDF)</div>
+      <div class="tab admin-only" id="tab-relatorios" onclick="go('relatorios', event); renderDocumentos();"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M9 13h6M9 17h6"/></svg> Relatórios</div>
       <div class="tab admin-only" id="tab-acessos" onclick="go('acessos', event)"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 10-6.32"/><path d="M17 14v3M17 21v.01"/><circle cx="17" cy="17.5" r="4"/></svg> Controle de Acesso</div>
       <!-- .professor-only = visível SOMENTE para o Professor -->
       <div class="tab professor-only" id="tab-equipe" onclick="go('equipe', event)"><svg class="icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Minha Equipe</div>
@@ -184,7 +225,7 @@
     </div>
     <div class="kpi-row">
       <div class="kpi-card"><div class="kpi-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11"/></svg></div><div><div class="kpi-num" id="kpiTotal">—</div><div class="kpi-label">Animais no setor</div></div></div>
-      <div class="kpi-card"><div class="kpi-icon warn"><svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div><div><div class="kpi-num">1</div><div class="kpi-label">Alerta de estoque</div></div></div>
+      <div class="kpi-card"><div class="kpi-icon" id="kpiAlertasEstoqueIcon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div><div><div class="kpi-num" id="kpiAlertasEstoque">—</div><div class="kpi-label">Alertas de estoque</div></div></div>
       <div class="kpi-card"><div class="kpi-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div><div><div class="kpi-num">3</div><div class="kpi-label">Notas fiscais recentes</div></div></div>
       <div class="kpi-card"><div class="kpi-icon"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div><div><div class="kpi-num" id="kpiQuarentena">—</div><div class="kpi-label">Quarentena / atenção</div></div></div>
     </div>
@@ -197,7 +238,8 @@
       </div>
       <div class="panel-box">
         <h2>Alertas</h2>
-        <div class="feed-item"><div class="feed-dot warn"></div><div><div><b>Estoque abaixo do nível crítico</b></div><div class="feed-time">verificar entrada de insumos</div></div></div>
+        <!-- Preenchido por renderAlertasPainel() com GET /ueps/:uepId/estoque/alertas -->
+        <div id="painelAlertas" aria-live="polite"><div class="feed-item"><div class="feed-dot"></div><div><div>Carregando alertas…</div></div></div></div>
         <div class="quick-actions">
           <button class="btn" onclick="go('rebanho', {currentTarget:document.querySelectorAll('.tab')[1]})">Novo Cadastro</button>
           <button class="btn outline" onclick="go('estoque', {currentTarget:document.querySelectorAll('.tab')[2]})">Ver Estoque</button>
@@ -244,7 +286,7 @@
     </form>
 
     <table>
-      <thead><tr><th>ID</th><th>Raça</th><th>Categoria</th><th>Fase</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>ID</th><th>Raça</th><th>Categoria</th><th>Fase</th><th>Status</th><th>Ações</th></tr></thead>
       <tbody id="tabelaAnimais"></tbody>
     </table>
     <div class="pagination">
@@ -253,65 +295,194 @@
     </div>
   </div>
 
-  <!-- ESTOQUE -->
-  <!-- BACKEND: GET /api/setores/{setor}/estoque | POST /api/setores/{setor}/estoque/movimentacao -->
+  <!-- ESTOQUE DE INSUMOS E RAÇÃO (Sprint 10) -->
+  <!-- BACKEND: contrato completo em frontend/js/script.js, seção 8B (renderEstoque
+       e funções abaixo dela) — resumo:
+       GET    /ueps/:uepId/insumos
+       POST   /ueps/:uepId/insumos                      {nome, unidade, saldoInicial, estoqueMinimo, consumoMedioDiario}
+       GET    /ueps/:uepId/estoque/movimentacoes?tipo=&insumoId=
+       POST   /ueps/:uepId/estoque/movimentacoes        {insumoId, tipo, quantidade, data, observacao} -->
   <div class="screen" id="estoque">
-    <div class="page-head"><div><h1>Estoque de Ração</h1><p>Controle de entradas, saídas e nível de estoque do setor</p></div></div>
-    <div class="alert-banner warn">
+    <div class="page-head"><div><h1>Estoque de Insumos e Ração</h1><p>Entradas, saídas e saldo atual de cada insumo da UEP</p></div></div>
+
+    <div class="alert-banner warn hidden" id="estoqueAlertBanner">
       <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
-      <div><strong id="estoqueInsumo">Nível crítico</strong>Estoque atual cobre poucos dias de consumo. Recomenda-se registrar entrada.</div>
+      <div><strong>Nível crítico</strong><span id="estoqueAlertTexto">—</span></div>
     </div>
+
     <div class="kpi-row">
-      <div class="kpi-card"><div class="kpi-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><path d="M1 3h22v5H1z"/></svg></div><div><div class="kpi-num" id="estoqueNivel">—</div><div class="kpi-label" id="estoqueLabel">Nível atual</div></div></div>
-      <div class="kpi-card"><div class="kpi-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg></div><div><div class="kpi-num" id="estoqueConsumo">—</div><div class="kpi-label">Consumo médio diário</div></div></div>
-      <div class="kpi-card"><div class="kpi-icon warn"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div><div><div class="kpi-num">4 dias</div><div class="kpi-label">Previsão de duração</div></div></div>
-      <div class="kpi-card"><div class="kpi-icon warn"><svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/></svg></div><div><div class="kpi-num">Alerta</div><div class="kpi-label">Status</div></div></div>
+      <div class="kpi-card"><div class="kpi-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><path d="M1 3h22v5H1z"/></svg></div><div><div class="kpi-num" id="kpiInsumosTotal">—</div><div class="kpi-label">Insumos cadastrados</div></div></div>
+      <div class="kpi-card"><div class="kpi-icon warn" id="kpiInsumosAlertaIcon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div><div><div class="kpi-num" id="kpiInsumosAlerta">—</div><div class="kpi-label">Em nível crítico</div></div></div>
+      <div class="kpi-card"><div class="kpi-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg></div><div><div class="kpi-num" id="kpiMovimentacoes">—</div><div class="kpi-label">Movimentações no histórico</div></div></div>
+      <div class="kpi-card"><div class="kpi-icon" id="kpiStatusIcon"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div><div><div class="kpi-num" id="kpiStatusGeral">—</div><div class="kpi-label">Status do estoque</div></div></div>
     </div>
-    <div class="toolbar-row"><div class="section-label" style="margin:0;">Movimentações</div><button class="btn" onclick="alert('Ação: abrir formulário de Registrar Entrada/Saída')">Registrar Entrada / Saída</button></div>
+
+    <div class="toolbar-row">
+      <div class="section-label" style="margin:0;">Saldo por insumo</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn outline" type="button" onclick="abrirModalInsumo()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Cadastrar insumo</button>
+        <button class="btn" type="button" onclick="abrirModalMovimentacao()"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Registrar Entrada / Saída</button>
+      </div>
+    </div>
+    <table style="margin-bottom:30px;">
+      <thead><tr><th>Insumo</th><th>Saldo atual</th><th>Estoque mínimo</th><th>Consumo médio/dia</th><th>Previsão</th><th>Status</th><th>Observação</th><th>Ações</th></tr></thead>
+      <tbody id="tabelaInsumos"><tr><td colspan="8">Carregando…</td></tr></tbody>
+    </table>
+
+    <div class="toolbar-row"><div class="section-label" style="margin:0;">Histórico de movimentações</div></div>
+    <form class="toolbar" onsubmit="return false;">
+      <select class="fake-select" id="filtroTipoMov" onchange="renderMovimentacoes()">
+        <option value="">Tipo</option>
+        <option value="ENTRADA">Entrada</option>
+        <option value="SAIDA">Saída</option>
+      </select>
+      <select class="fake-select" id="filtroInsumoMov" onchange="renderMovimentacoes()"><option value="">Insumo</option></select>
+    </form>
     <table>
-      <thead><tr><th>Data</th><th>Tipo</th><th>Insumo</th><th>Quantidade</th><th>Responsável</th></tr></thead>
-      <tbody id="tabelaEstoque"></tbody>
+      <thead><tr><th>Data</th><th>Tipo</th><th>Insumo</th><th>Quantidade</th><th>Responsável</th><th>Observação</th></tr></thead>
+      <tbody id="tabelaEstoque"><tr><td colspan="6">Carregando…</td></tr></tbody>
     </table>
   </div>
 
-  <!-- NOTAS FISCAIS (somente Diretoria) -->
-  <!-- BACKEND: GET /api/notas-fiscais | POST /api/notas-fiscais -->
-  <div class="screen" id="notas">
-    <div class="page-head"><div><h1>Notas Fiscais</h1><p>Notas vinculadas a compras de ração e entradas de animais</p></div></div>
-    <div class="counters" style="margin-bottom:22px;">
-      <div class="counter"><div class="n">3</div><div class="l">Total de notas</div></div>
-      <div class="counter sub"><div class="n">1</div><div class="l">Vinculadas a ração</div></div>
-      <div class="counter sub"><div class="n">1</div><div class="l">Vinculadas a animais</div></div>
-      <div class="counter sub"><div class="n">1</div><div class="l">Insumos veterinários</div></div>
+  <!-- CALENDÁRIO (Sprint 14) — agenda de atividades dos animais da UEP
+       Lista só os dias que têm atividade (estilo "agenda" do Google Agenda); "+" cria uma nova.
+       BACKEND: GET/POST/PATCH/DELETE /api/ueps/:uepId/atividades — contrato em js/script.js, seção 8F. -->
+  <div class="screen" id="calendario">
+    <div class="page-head"><div><h1>Calendário</h1><p>Gestações, vermífugos, vacinas e aulas de manejo dos animais da UEP</p></div></div>
+
+    <div class="alert-banner warn hidden" id="calErro" role="alert">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+      <div><strong>Atenção</strong><span id="calErroTexto">—</span></div>
     </div>
-    <div class="nf-list">
-      <div class="nf-row"><span>NF-e 000482 · Compra de ração — Cooperativa Agro Sul</span><span class="meta">12/08/2026</span></div>
-      <div class="nf-row"><span>NF-e 000411 · Entrada de animais — Fazenda Boa Vista</span><span class="meta">03/08/2026</span></div>
-      <div class="nf-row"><span>NF-e 000397 · Compra de insumos veterinários</span><span class="meta">28/07/2026</span></div>
+
+    <div class="agenda">
+      <div class="agenda-barra">
+        <div class="cal-ano-nav">
+          <button type="button" class="btn outline" style="padding:6px 14px;" aria-label="Mês anterior" onclick="calMudarMes(-1)">‹</button>
+          <h2 id="calMesTitulo" aria-live="polite">—</h2>
+          <button type="button" class="btn outline" style="padding:6px 14px;" aria-label="Próximo mês" onclick="calMudarMes(1)">›</button>
+          <button type="button" class="btn outline" style="padding:6px 16px;" onclick="calIrParaHoje()">Hoje</button>
+        </div>
+        <form class="agenda-filtros" onsubmit="return false;" aria-label="Filtros da agenda">
+          <select class="fake-select" id="calFiltroTipo" aria-label="Filtrar por tipo de atividade" onchange="calAplicarFiltros()">
+            <option value="">Todos os tipos</option>
+            <option value="GESTACAO">Gestação</option>
+            <option value="VERMIFUGO">Vermífugo</option>
+            <option value="VACINA">Vacina</option>
+            <option value="AULA_MANEJO">Aula de manejo</option>
+            <option value="OUTRO">Outro</option>
+          </select>
+          <select class="fake-select" id="calFiltroAnimal" aria-label="Filtrar por animal" onchange="calAplicarFiltros()">
+            <option value="">Todos os animais</option>
+          </select>
+        </form>
+      </div>
+      <p class="texto-apoio" id="calStatus" role="status" style="margin:0 2px 10px;"></p>
+      <div class="agenda-lista" id="calAgenda"></div>
     </div>
-    <div class="nf-empty" onclick="alert('Ação: abrir seletor de arquivo para anexar NF-e')"><div class="big">+ Anexar nota fiscal</div><div>vincular NF a uma compra de ração ou entrada de animal</div></div>
+
+    <button type="button" class="agenda-fab" aria-label="Nova atividade" title="Nova atividade" onclick="abrirModalAtividade()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
   </div>
 
-  <!-- RELATÓRIOS (somente Diretoria) -->
-  <!-- BACKEND: POST /api/relatorios/{tipo}/gerar -> retorna PDF -->
+  <!-- NOTAS FISCAIS / DOCUMENTOS (Sprint 13)
+       Professor: envia PDFs (notas fiscais e outros) para a Diretoria e vê os próprios envios.
+       Diretoria: vê tudo o que foi enviado (e une os PDFs na aba Relatórios).
+       BACKEND: POST/GET/DELETE /api/documentos — contrato em js/script.js, seção 8E. -->
+  <div class="screen" id="notas">
+    <div class="page-head"><div><h1>Notas Fiscais</h1><p id="notasSubtitulo">Documentos enviados à Diretoria</p></div></div>
+
+    <div class="alert-banner warn hidden" id="documentosErro">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+      <div><strong id="documentosErroTitulo">Algo deu errado</strong><span id="documentosErroTexto">—</span></div>
+    </div>
+
+    <!-- Professor e Diretoria enviam; os demais perfis não veem este bloco (ver renderDocumentos) -->
+    <div id="blocoEnvioDoc">
+      <div class="section-label" id="envioTitulo">Enviar para a Diretoria</div>
+      <form class="toolbar" onsubmit="enviarDocumento(event)">
+        <input type="file" id="docArquivo" accept="application/pdf,.pdf" class="fake-select" style="flex:1;min-width:220px;" aria-label="Arquivo PDF" required>
+        <select class="fake-select" id="docTipo" aria-label="Tipo do documento">
+          <option value="NOTA_FISCAL">Nota fiscal</option>
+          <option value="OUTRO">Outro PDF</option>
+        </select>
+        <input type="text" id="docDescricao" class="fake-select" maxlength="120" placeholder="Descrição (opcional) — ex.: NF ração outubro" style="flex:2;min-width:220px;" aria-label="Descrição">
+        <button type="submit" class="btn" id="btnEnviarDoc">Enviar</button>
+      </form>
+      <p class="texto-apoio" style="margin-top:-8px;">Somente arquivos PDF, de até 10 MB.</p>
+    </div>
+
+    <div class="section-label" id="documentosTitulo">Documentos</div>
+    <div class="nf-list" id="listaDocumentos"><div class="nf-row"><span>Carregando…</span></div></div>
+  </div>
+
+  <!-- RELATÓRIOS (somente Diretoria) — Sprint 13 -->
+  <!-- BACKEND: POST /api/relatorios/:tipo/gerar -> arquivo PDF (contrato completo em
+       js/script.js, seção 8D). Os cartões são desenhados por renderRelatorios() a partir da
+       lista RELATORIOS_TIPOS, então para criar um relatório novo basta incluir um item lá. -->
   <div class="screen" id="relatorios">
-    <div class="page-head"><div><h1>Relatórios</h1><p>Gere relatórios em PDF a partir dos dados do setor</p></div></div>
-    <div class="report-grid">
-      <div class="report-card"><div class="r-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div><h3>Censo geral</h3><p>Distribuição por categoria, raça e disponibilidade.</p><button class="btn" onclick="alert('Ação: gerar PDF — Censo geral')">Gerar PDF</button></div>
-      <div class="report-card"><div class="r-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div><h3>Status reprodutivo</h3><p>Fase reprodutiva de cada animal, agrupado por categoria.</p><button class="btn" onclick="alert('Ação: gerar PDF — Status reprodutivo')">Gerar PDF</button></div>
-      <div class="report-card"><div class="r-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><path d="M1 3h22v5H1z"/></svg></div><h3>Movimentação de estoque</h3><p>Entradas e saídas de ração no período.</p><button class="btn" onclick="alert('Ação: gerar PDF — Movimentação de estoque')">Gerar PDF</button></div>
+    <div class="page-head"><div><h1>Relatórios</h1><p>Exporte os dados das UEPs em PDF e una os documentos enviados pelos professores</p></div></div>
+
+    <div class="alert-banner warn hidden" id="relatoriosErro">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+      <div><strong>Não foi possível gerar o relatório</strong><span id="relatoriosErroTexto">—</span></div>
+    </div>
+
+    <div class="section-label">Filtros</div>
+    <form class="toolbar" onsubmit="return false;">
+      <select class="fake-select" id="relSetor" title="Setor (UEP)"><option value="">Todos os setores</option></select>
+      <select class="fake-select" id="relPeriodo" onchange="atualizarPeriodoPersonalizado()" title="Período (vale para relatórios de movimentação)">
+        <option value="30">Últimos 30 dias</option>
+        <option value="90">Últimos 90 dias</option>
+        <option value="365">Últimos 12 meses</option>
+        <option value="personalizado">Personalizado</option>
+      </select>
+      <span id="relPeriodoPersonalizado" style="display:none;gap:8px;align-items:center;">
+        <input type="date" class="fake-select" id="relDataInicio" aria-label="Data inicial" style="min-width:0;">
+        <span style="color:var(--gray-text);font-size:13px;">até</span>
+        <input type="date" class="fake-select" id="relDataFim" aria-label="Data final" style="min-width:0;">
+      </span>
+    </form>
+
+    <div class="section-label">Relatórios disponíveis</div>
+    <div class="report-grid" id="relatoriosGrid"><p style="color:var(--gray-text);">Carregando…</p></div>
+
+    <!-- UNIR PDFs: a Diretoria junta os documentos que os professores enviaram (e PDFs do próprio computador) -->
+    <div class="section-label" style="margin-top:30px;">Unir PDFs</div>
+    <p class="texto-apoio" style="margin:-2px 0 12px;">Una notas fiscais, PDFs que você adicionar e relatórios gerados na hora. Marque na ordem em que devem aparecer no arquivo final; o PDF unido é gerado pelo servidor e baixado no seu computador.</p>
+    <div class="alert-banner warn hidden" id="uniaoErro">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+      <div><strong>Atenção</strong><span id="uniaoErroTexto">—</span></div>
     </div>
     <form class="toolbar" onsubmit="return false;">
-      <select class="fake-select"><option>Últimos 30 dias</option><option>Últimos 90 dias</option><option>Personalizado</option></select>
-      <select class="fake-select"><option>Todos os setores</option><option>Somente setor atual</option></select>
-      <button class="btn" style="margin-left:auto;" onclick="alert('Ação: gerar PDF personalizado')">Gerar relatório personalizado</button>
+      <select class="fake-select" id="uniaoFiltroTipo" onchange="renderTabelaUniao()" aria-label="Filtrar por tipo">
+        <option value="">Todos os tipos</option>
+        <option value="NOTA_FISCAL">Notas fiscais</option>
+        <option value="OUTRO">Outros PDFs</option>
+      </select>
+      <button type="button" class="btn outline" onclick="document.getElementById('uniaoArquivosLocais').click()" id="btnAddPdfLocal">+ Adicionar PDF do computador</button>
+      <input type="file" id="uniaoArquivosLocais" accept="application/pdf,.pdf" multiple style="display:none;" onchange="adicionarPdfsLocais(this)">
     </form>
+    <div class="section-label">Incluir relatório gerado agora <span style="text-transform:none;letter-spacing:0;font-weight:400;">(usa o setor e o período dos filtros acima)</span></div>
+    <div id="uniaoRelatorios" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;"></div>
+
+    <div class="section-label">Documentos enviados e adicionados</div>
+    <table style="margin-bottom:18px;">
+      <thead><tr><th style="width:44px;"></th><th>Documento</th><th>Enviado por</th><th>UEP</th><th>Data</th><th></th></tr></thead>
+      <tbody id="tabelaUniao"><tr><td colspan="6">Carregando…</td></tr></tbody>
+    </table>
+
+    <div class="section-label">Ordem da junção</div>
+    <div class="nf-list" id="uniaoOrdem"><div class="nf-row"><span style="color:var(--gray-text);">Nenhum documento selecionado.</span></div></div>
+    <button type="button" class="btn" id="btnUnirPdfs" onclick="unirPdfsSelecionados()" disabled style="padding:13px 26px;font-size:14.5px;">Unir e baixar PDF</button>
   </div>
 
   <!-- CONTROLE DE ACESSO (somente Diretoria) — só gerencia contas de Professor.
        Cada Professor cuida da própria equipe (Aluno/Técnico/Estagiário) na
-       aba "Minha Equipe" logo abaixo, não aqui. -->
-  <!-- BACKEND: GET/POST/PATCH/DELETE /users?role=PROFESSOR — gerenciar quem é Professor e em qual UEP -->
+       aba "Minha Equipe" logo abaixo, não aqui. A coluna/campo de UEP é um
+       <select multiple>: um Professor pode ter acesso a mais de uma UEP ao
+       mesmo tempo (ver professor_ueps no backend, migration 007). -->
   <div class="screen" id="acessos">
     <div class="page-head"><div><h1>Controle de Acesso</h1><p>Gerencie quais professores têm acesso ao sistema e a qual UEP cada um está vinculado</p></div></div>
 
@@ -325,7 +496,7 @@
     <form class="toolbar" id="novoAcessoForm" onsubmit="event.preventDefault(); concederAcesso();">
       <div class="fake-input"><input id="naNome" type="text" placeholder="Nome completo" required></div>
       <div class="fake-input"><input id="naEmail" type="email" placeholder="E-mail institucional" required></div>
-      <select class="fake-select" id="naSetor"><option value="">Sem UEP definida</option></select>
+      <div class="uep-chips" id="naSetorChips" title="UEPs (opcional, dá pra conceder depois)"></div>
       <div class="fake-input"><input id="naSenha" type="password" placeholder="Senha temporária" required></div>
       <button type="submit" class="btn"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Conceder acesso</button>
     </form>
@@ -333,16 +504,18 @@
   </div>
 
   <!-- MINHA EQUIPE (somente Professor) — cada Professor cadastra e gerencia
-       só os próprios Alunos/Técnicos/Estagiários. UEP e vínculo com o
-       Professor são implícitos (o próprio Professor logado), não dá pra
-       escolher aqui — ver comentário BACKEND na seção 13 do script.js. -->
+       só os próprios Alunos/Técnicos/Estagiários. O vínculo com o Professor
+       (professor_id) é sempre implícito (o próprio Professor logado, vem
+       do token). A UEP (eqSetor) já não é implícita: se o Professor tem
+       mais de uma UEP liberada pela Diretoria, ele escolhe em qual delas
+       cada pessoa entra — ver seção 13 do script.js. -->
   <!-- BACKEND: GET/POST/PATCH/DELETE /users?professorId=<eu mesmo> — escopado ao Professor autenticado -->
   <div class="screen" id="equipe">
     <div class="page-head"><div><h1>Minha Equipe</h1><p>Gerencie os alunos, técnicos e estagiários vinculados a você</p></div></div>
 
     <div class="section-label">Integrantes da equipe</div>
     <table style="margin-bottom:22px;">
-      <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Alterar perfil</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Alterar perfil</th><th>Status</th><th>Ações</th></tr></thead>
       <tbody id="tabelaEquipe"></tbody>
     </table>
 
@@ -351,6 +524,7 @@
       <div class="fake-input"><input id="eqNome" type="text" placeholder="Nome completo" required></div>
       <div class="fake-input"><input id="eqEmail" type="email" placeholder="E-mail" required></div>
       <select class="fake-select" id="eqRole"></select>
+      <select class="fake-select" id="eqSetor" title="Em qual das suas UEPs essa pessoa vai entrar"></select>
       <div class="fake-input"><input id="eqSenha" type="password" placeholder="Senha temporária" required></div>
       <button type="submit" class="btn"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Adicionar à equipe</button>
     </form>
@@ -360,22 +534,173 @@
 </main>
 </div>
 
+<!-- MODAL: ATIVIDADE DO CALENDÁRIO (Sprint 14) — criar / editar / ver / remover
+     Layout inspirado no "novo evento" do Google Agenda: X e Salvar no topo, tipo como título grande. -->
+<div id="modalAtividade" class="atv-fundo" role="dialog" aria-modal="true" aria-labelledby="modalAtividadeTitulo">
+  <div class="atv-folha">
+    <form id="formAtividade" onsubmit="event.preventDefault(); salvarAtividade();">
+      <div class="atv-topo">
+        <button type="button" class="atv-fechar" aria-label="Fechar" onclick="fecharModalAtividade(true)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <h2 id="modalAtividadeTitulo" class="sr-only">Nova atividade</h2>
+        <button type="submit" id="btnSalvarAtividade" class="atv-salvar">Salvar</button>
+      </div>
+      <div class="auth-error hidden" id="atividadeError" role="alert" style="max-width:none;margin:0 16px 8px;"></div>
+
+      <select id="atvTipo" class="atv-titulo" required aria-label="Tipo de atividade" onchange="atualizarCamposAtividade()">
+        <option value="">Selecione o tipo</option>
+        <option value="GESTACAO">Gestação</option>
+        <option value="VERMIFUGO">Vermífugo</option>
+        <option value="VACINA">Vacina</option>
+        <option value="AULA_MANEJO">Aula de manejo</option>
+        <option value="OUTRO">Outro</option>
+      </select>
+      <p id="atvDica" class="atv-dica"></p>
+
+      <div class="atv-linha">
+        <svg class="atv-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <div class="atv-corpo">
+          <label for="atvAnimal" id="atvAnimalRotulo" class="atv-rotulo">Animal</label>
+          <select id="atvAnimal" class="atv-campo"><option value="">Nenhum animal específico</option></select>
+        </div>
+      </div>
+
+      <div class="atv-linha">
+        <svg class="atv-icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <div class="atv-corpo">
+          <div class="atv-linha-topo" id="atvDiaTodoWrap">
+            <label for="atvDiaTodo" class="atv-rotulo" style="margin:0;">O dia todo</label>
+            <span class="atv-switch"><input type="checkbox" id="atvDiaTodo" checked onchange="atualizarCamposAtividade()"><span class="trilho" aria-hidden="true"></span></span>
+          </div>
+          <div class="atv-datahora">
+            <div>
+              <label for="atvData" class="atv-rotulo">Data</label>
+              <input id="atvData" class="atv-campo" type="date" required>
+            </div>
+            <div id="atvHoraWrap">
+              <label for="atvHora" class="atv-rotulo">Horário</label>
+              <input id="atvHora" class="atv-campo" type="time">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="atv-linha">
+        <svg class="atv-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <div class="atv-corpo">
+          <label for="atvObs" class="atv-rotulo">Observação (opcional)</label>
+          <textarea id="atvObs" class="atv-campo" rows="3" maxlength="300" placeholder="Ex.: Vacina contra aftosa, 2ª dose" style="resize:vertical;"></textarea>
+          <p id="atvMeta" class="atv-meta"></p>
+        </div>
+      </div>
+
+      <div class="atv-rodape">
+        <button type="button" id="btnRemoverAtividade" class="atv-remover" onclick="removerAtividade(calEditandoId)" style="display:none;">Remover atividade</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ Janelas da Sprint 17 (confirmação, perfil, configurações, editar integrante) ============ -->
+<div id="modalConfirmar" class="dlg-fundo" role="alertdialog" aria-modal="true" aria-labelledby="confirmarTitulo" aria-describedby="confirmarTexto">
+  <div class="dlg dlg-estreito">
+    <div class="dlg-icone" id="confirmarIcone" aria-hidden="true">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+    </div>
+    <h2 class="dlg-titulo" id="confirmarTitulo">Confirmar</h2>
+    <p class="dlg-texto" id="confirmarTexto"></p>
+    <div class="dlg-acoes">
+      <button type="button" class="dlg-btn" id="confirmarCancelar">Cancelar</button>
+      <button type="button" class="dlg-btn perigo" id="confirmarOk">Excluir</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalPerfil" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="perfilTitulo">
+  <div class="dlg">
+    <h2 class="dlg-titulo" id="perfilTitulo">Meu perfil</h2>
+    <dl class="dlg-dados">
+      <dt>Nome</dt><dd id="perfilNome">—</dd>
+      <dt>E-mail</dt><dd id="perfilEmail">—</dd>
+      <dt>Perfil</dt><dd id="perfilPerfil">—</dd>
+      <dt>Setor atual</dt><dd id="perfilSetor">—</dd>
+      <dt>Minhas UEPs</dt><dd><div class="dlg-chips" id="perfilUeps">—</div></dd>
+    </dl>
+    <div class="dlg-acoes"><button type="button" class="dlg-btn principal" onclick="fecharModalPerfil()">Fechar</button></div>
+  </div>
+</div>
+
+<div id="modalConfig" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="configTitulo">
+  <div class="dlg">
+    <h2 class="dlg-titulo" id="configTitulo">Configurações</h2>
+    <form id="formConfig" onsubmit="event.preventDefault(); salvarConfig();">
+      <div class="dlg-campos">
+        <label class="dlg-campo">ANIMAIS POR PÁGINA
+          <select id="cfgPorPagina">
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+          </select>
+          <small>Quantas linhas aparecem de uma vez na Gestão do Rebanho.</small>
+        </label>
+        <label class="dlg-check"><input type="checkbox" id="cfgTextoGrande"> Texto maior (facilita a leitura)</label>
+      </div>
+      <p class="dlg-texto" style="margin:14px 0 0;font-size:12.5px;">As configurações ficam salvas neste navegador.</p>
+      <div class="dlg-acoes">
+        <button type="button" class="dlg-btn" onclick="fecharModalConfig()">Cancelar</button>
+        <button type="submit" class="dlg-btn principal">Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="modalEquipe" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="equipeEditTitulo">
+  <div class="dlg">
+    <h2 class="dlg-titulo" id="equipeEditTitulo">Editar integrante</h2>
+    <div class="auth-error hidden" id="equipeEditError" style="max-width:none;margin-bottom:12px;"></div>
+    <form id="formEquipeEdit" onsubmit="event.preventDefault(); salvarMembroEquipe();">
+      <div class="dlg-campos">
+        <label class="dlg-campo">NOME
+          <input id="eqeNome" type="text" required maxlength="120">
+        </label>
+        <div class="dlg-campo">E-MAIL
+          <div id="eqeEmail" style="margin-top:6px;font-size:14.5px;font-weight:400;letter-spacing:0;color:#1c1c1c;">—</div>
+          <small>O e-mail não pode ser alterado por aqui.</small>
+        </div>
+        <label class="dlg-campo">PERFIL
+          <select id="eqeRole"></select>
+        </label>
+        <label class="dlg-campo">NOVA SENHA (opcional)
+          <input id="eqeSenha" type="password" autocomplete="new-password" placeholder="Deixe em branco para manter a atual">
+          <small>Mínimo de 6 caracteres. Avise a pessoa da nova senha.</small>
+        </label>
+        <label class="dlg-check"><input type="checkbox" id="eqeAtivo"> Acesso ativo</label>
+      </div>
+      <div class="dlg-acoes">
+        <button type="button" class="dlg-btn" onclick="fecharModalEquipe()">Cancelar</button>
+        <button type="submit" class="dlg-btn principal" id="btnSalvarMembro">Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script src="js/config.js"></script>
 <script src="js/script.js"></script>
 
 <!-- Modal: Cadastro de Animal -->
 <div id="modalAnimal" role="dialog" aria-modal="true" aria-labelledby="modalAnimalTitulo" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.6);align-items:center;justify-content:center;">
-  <div style="background:#1a1a1a;border-radius:12px;padding:2rem;width:min(480px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
-    <h2 id="modalAnimalTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#fff;">Novo Animal</h2>
+  <div style="background:#fff;border:1px solid #c8ead0;box-shadow:0 20px 50px rgba(0,0,0,.25);border-radius:12px;padding:2rem;width:min(480px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
+    <h2 id="modalAnimalTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#1c1c1c;">Novo Animal</h2>
     <form id="formAnimal" onsubmit="event.preventDefault(); salvarAnimal();">
       <div style="display:grid;gap:.9rem;">
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#aaa;">BRINCO / ID
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">BRINCO / ID
           <input id="anBrinco" type="text" placeholder="BV-0002" required
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #333;background:#111;color:#fff;font-size:.95rem;">
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
         </label>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.9rem;">
-          <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#aaa;">CATEGORIA
-            <select id="anCategoria" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #333;background:#111;color:#fff;font-size:.95rem;">
+          <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">CATEGORIA
+            <select id="anCategoria" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
               <option value="">Selecione</option>
               <option>VACA</option><option>NOVILHA</option><option>BEZERRO</option>
               <option>BEZERRA</option><option>TOURO</option><option>DESMAMADO</option>
@@ -384,23 +709,23 @@
               <option>CABRITO</option><option>OUTRO</option>
             </select>
           </label>
-          <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#aaa;">SEXO
-            <select id="anSexo" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #333;background:#111;color:#fff;font-size:.95rem;">
+          <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">SEXO
+            <select id="anSexo" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
               <option value="">Selecione</option>
               <option>MACHO</option><option>FEMEA</option>
             </select>
           </label>
         </div>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#aaa;">RAÇA
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">RAÇA
           <input id="anRaca" type="text" placeholder="Nelore"
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #333;background:#111;color:#fff;font-size:.95rem;">
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#aaa;">DATA DE NASCIMENTO
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">DATA DE NASCIMENTO
           <input id="anNasc" type="date"
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #333;background:#111;color:#fff;font-size:.95rem;">
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#aaa;">STATUS REPRODUTIVO
-          <select id="anStatus" style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #333;background:#111;color:#fff;font-size:.95rem;">
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">STATUS REPRODUTIVO
+          <select id="anStatus" style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
             <option value="NAO_APLICAVEL">Não aplicável</option>
             <option value="PRENHE">Prenhe</option>
             <option value="VAZIA">Vazia</option>
@@ -409,19 +734,104 @@
             <option value="DESCARTE">Descarte</option>
           </select>
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#aaa;">OBSERVAÇÕES
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">OBSERVAÇÕES
           <textarea id="anObs" rows="2" placeholder="Opcional..."
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #333;background:#111;color:#fff;font-size:.95rem;resize:vertical;"></textarea>
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;resize:vertical;"></textarea>
         </label>
       </div>
       <div style="display:flex;gap:.75rem;margin-top:1.5rem;justify-content:space-between;align-items:center;">
         <button type="button" id="btnRemoverAnimal" onclick="confirmarRemoverAnimal()" style="display:none;padding:.55rem 1rem;border-radius:7px;border:1px solid var(--if-red);background:transparent;color:var(--if-red);cursor:pointer;font-weight:600;">Remover animal</button>
         <div style="display:flex;gap:.75rem;margin-left:auto;">
           <button type="button" onclick="fecharModalAnimal()"
-            style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #444;background:transparent;color:#ccc;cursor:pointer;">Cancelar</button>
+            style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #c8ead0;background:#fff;color:#3a4a3f;cursor:pointer;">Cancelar</button>
           <button type="submit" id="btnSalvarAnimal"
             style="padding:.55rem 1.4rem;border-radius:7px;border:none;background:#2f9e41;color:#fff;font-weight:600;cursor:pointer;">Salvar</button>
         </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Registrar Entrada/Saída de insumo (Sprint 10) -->
+<!-- BACKEND: POST /ueps/:uepId/estoque/movimentacoes -->
+<div id="modalMovimentacao" role="dialog" aria-modal="true" aria-labelledby="modalMovimentacaoTitulo" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.6);align-items:center;justify-content:center;">
+  <div style="background:#fff;border:1px solid #c8ead0;box-shadow:0 20px 50px rgba(0,0,0,.25);border-radius:12px;padding:2rem;width:min(460px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
+    <h2 id="modalMovimentacaoTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#1c1c1c;">Registrar Entrada / Saída</h2>
+    <div class="auth-error hidden" id="movError" style="max-width:none;"></div>
+    <form id="formMovimentacao" onsubmit="event.preventDefault(); confirmarMovimentacao();">
+      <div style="display:grid;gap:.9rem;">
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">TIPO DE MOVIMENTAÇÃO
+          <select id="movTipo" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+            <option value="ENTRADA">Entrada (compra, doação, reposição)</option>
+            <option value="SAIDA">Saída (consumo, perda, transferência)</option>
+          </select>
+        </label>
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">INSUMO
+          <select id="movInsumo" required onchange="atualizarUnidadeMovimentacao()" style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;"></select>
+        </label>
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">QUANTIDADE <span id="movUnidadeLabel"></span>
+          <input id="movQuantidade" type="number" min="0.01" step="0.01" placeholder="0" required
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        </label>
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">DATA
+          <input id="movData" type="date" required
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        </label>
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">OBSERVAÇÃO (OPCIONAL)
+          <input id="movObs" type="text" placeholder="Ex.: NF-e 000482, lote 12..."
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        </label>
+      </div>
+      <div style="display:flex;gap:.75rem;margin-top:1.5rem;justify-content:flex-end;">
+        <button type="button" onclick="fecharModalMovimentacao()"
+          style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #c8ead0;background:#fff;color:#3a4a3f;cursor:pointer;">Cancelar</button>
+        <button type="submit" id="btnSalvarMovimentacao"
+          style="padding:.55rem 1.4rem;border-radius:7px;border:none;background:#2f9e41;color:#fff;font-weight:600;cursor:pointer;">Confirmar movimentação</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Cadastrar novo insumo (Sprint 10) -->
+<!-- BACKEND: POST /ueps/:uepId/insumos -->
+<div id="modalInsumo" role="dialog" aria-modal="true" aria-labelledby="modalInsumoTitulo" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.6);align-items:center;justify-content:center;">
+  <div style="background:#fff;border:1px solid #c8ead0;box-shadow:0 20px 50px rgba(0,0,0,.25);border-radius:12px;padding:2rem;width:min(460px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
+    <h2 id="modalInsumoTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#1c1c1c;">Cadastrar insumo</h2>
+    <div class="auth-error hidden" id="insumoError" style="max-width:none;"></div>
+    <form id="formInsumo" onsubmit="event.preventDefault(); confirmarInsumo();">
+      <div style="display:grid;gap:.9rem;">
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">NOME DO INSUMO
+          <input id="insNome" type="text" placeholder="Ex.: Ração bovina adulto" required
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.9rem;">
+          <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">UNIDADE
+            <select id="insUnidade" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+              <option value="kg">kg</option>
+              <option value="sc">saca</option>
+              <option value="L">litro</option>
+              <option value="un">unidade</option>
+            </select>
+          </label>
+          <label id="insSaldoWrap" style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">SALDO INICIAL
+            <input id="insSaldoInicial" type="number" min="0" step="0.01" placeholder="0" required
+              style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+          </label>
+        </div>
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">ESTOQUE MÍNIMO (dispara alerta)
+          <input id="insMinimo" type="number" min="0" step="0.01" placeholder="0" required
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        </label>
+        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">CONSUMO MÉDIO DIÁRIO
+          <input id="insConsumo" type="number" min="0" step="0.01" placeholder="0" required
+            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        </label>
+      </div>
+      <div style="display:flex;gap:.75rem;margin-top:1.5rem;justify-content:flex-end;">
+        <button type="button" onclick="fecharModalInsumo()"
+          style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #c8ead0;background:#fff;color:#3a4a3f;cursor:pointer;">Cancelar</button>
+        <button type="submit" id="btnSalvarInsumo"
+          style="padding:.55rem 1.4rem;border-radius:7px;border:none;background:#2f9e41;color:#fff;font-weight:600;cursor:pointer;">Cadastrar insumo</button>
       </div>
     </form>
   </div>

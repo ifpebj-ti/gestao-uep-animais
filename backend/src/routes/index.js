@@ -3,17 +3,25 @@ import authRoutes from "../modules/auth/auth.routes.js";
 import usersRoutes from "../modules/users/users.routes.js";
 import uepsRoutes from "../modules/ueps/ueps.routes.js";
 import animaisRoutes from "../modules/animais/animais.routes.js";
+import { estoqueRaizRouter } from "../modules/estoque/estoque.routes.js";
+import relatoriosRoutes from "../modules/relatorios/relatorios.routes.js";
+import documentosRoutes from "../modules/documentos/documentos.routes.js";
 
 const router = Router();
 
-// Sprint 3
 router.use("/auth", authRoutes);
 router.use("/users", usersRoutes);
 
-// Sprint 4 (inclui rotas aninhadas de animais por UEP)
+// As rotas de dentro de uma UEP (animais, estoque, compras, atividades)
+// ficam aninhadas em /ueps/:uepId para passar pelo isolamento por setor.
 router.use("/ueps", uepsRoutes);
 
-// Sprint 5: também exposto no nível raiz para censo/busca entre todas as UEPs
+// Na raiz, censo e busca consideram todas as UEPs que o usuário enxerga.
 router.use("/animais", animaisRoutes);
+
+router.use("/estoque", estoqueRaizRouter);
+
+router.use("/relatorios", relatoriosRoutes);
+router.use("/documentos", documentosRoutes);
 
 export default router;
