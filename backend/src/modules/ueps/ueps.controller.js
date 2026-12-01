@@ -42,6 +42,6 @@ export const uepsController = {
   }),
 
   restaurar: asyncHandler(async (req, res) => {
-    res.json(await uepsService.restaurar(req.params.id));
+    res.json(await uepsService.restaurar(req.params.id, req.user));
   }),
 };

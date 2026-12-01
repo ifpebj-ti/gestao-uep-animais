@@ -5,6 +5,7 @@ import { parseId, parseEnumOpcional, parseTexto, parseBooleanoOpcional } from ".
 import { ROLES } from "../../config/roles.js";
 import { usersRepository } from "../users/users.repository.js";
 import { uepsAcessiveis } from "./ueps.acesso.js";
+import { avisarDiretoria } from "../../utils/avisos.js";
 
 function assertValidTipo(tipo) {
   if (!UEP_TIPOS.includes(tipo)) {
@@ -121,13 +122,15 @@ export const uepsService = {
       throw ApiError.badRequest("Informe o motivo da exclusão (de 5 a 500 caracteres).");
     }
     await uepsRepository.excluir(uep.id, { porUserId: actor.id ?? null, motivo: motivoLimpo });
+    await avisarDiretoria(actor, `UEP "${uep.nome}" excluída`, `A UEP "${uep.nome}" (id ${uep.id}) foi excluída. Motivo: ${motivoLimpo}`);
   },
 
-  async restaurar(idRaw) {
+  async restaurar(idRaw, actor = {}) {
     const id = parseId(idRaw, "id");
     const existente = await uepsRepository.findById(id, { incluirExcluida: true });
     if (!existente || !existente.excluida_em) throw ApiError.notFound("UEP excluída não encontrada");
     const restaurada = await uepsRepository.restaurar(id);
+    await avisarDiretoria(actor, `UEP "${restaurada.nome}" restaurada`, `A UEP "${restaurada.nome}" (id ${id}) foi restaurada.`);
     return restaurada;
   },
 };
