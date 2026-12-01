@@ -36,7 +36,7 @@ export const usersController = {
   }),
 
   changePassword: asyncHandler(async (req, res) => {
-    await usersService.changePassword(req.user, req.params.id, req.body.novaSenha);
+    await usersService.changePassword(req.user, req.params.id, req.body);
     res.status(204).send();
   }),
 
