@@ -70,7 +70,7 @@ describe("Integração: UEPs, isolamento por setor e animais", { skip: MOTIVO_SK
     const raiz = await api("/animais", { metodo: "POST", token: c.tokenAdmin, body: { uepId: c.uep.id, brinco: "R1", categoria: "VACA", sexo: "FEMEA" } });
     assert.equal(raiz.status, 201);
     ids.raiz = raiz.dados.id;
-    assert.equal((await api("/animais", { metodo: "POST", token: c.tokenAdmin, body: { uepId: 99999999, categoria: "VACA", sexo: "FEMEA" } })).status, 404);
+    assert.equal((await api("/animais", { metodo: "POST", token: c.tokenAdmin, body: { uepId: 99999999, categoria: "VACA", sexo: "FEMEA" } })).status, 403, "UEP inexistente ou excluída fica fora do escopo da Diretoria");
   });
 
   it("listagem, paginacao, filtros, busca e censo", async () => {

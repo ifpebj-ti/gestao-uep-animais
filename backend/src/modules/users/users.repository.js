@@ -19,7 +19,7 @@ async function anexarUepsDosProfessores(rows) {
   const { rows: uepRows } = await query(
     `SELECT pu.professor_id, ue.id, ue.nome, ue.tipo
      FROM professor_ueps pu
-     JOIN ueps ue ON ue.id = pu.uep_id
+     JOIN ueps ue ON ue.id = pu.uep_id AND ue.excluida_em IS NULL
      WHERE pu.professor_id = ANY($1::int[])
      ORDER BY ue.nome`,
     [professorIds]
@@ -155,7 +155,7 @@ export const usersRepository = {
     const { rows } = await query(
       `SELECT ue.id, ue.nome, ue.tipo, ue.descricao
        FROM professor_ueps pu
-       JOIN ueps ue ON ue.id = pu.uep_id
+       JOIN ueps ue ON ue.id = pu.uep_id AND ue.excluida_em IS NULL
        WHERE pu.professor_id = $1
        ORDER BY ue.nome`,
       [professorId]

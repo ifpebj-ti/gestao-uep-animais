@@ -27,8 +27,21 @@ export const uepsController = {
     res.json(uep);
   }),
 
+  listarExcluidas: asyncHandler(async (_req, res) => {
+    res.json(await uepsService.listarExcluidas());
+  }),
+
+  impacto: asyncHandler(async (req, res) => {
+    res.json(await uepsService.impacto(req.params.id));
+  }),
+
   remove: asyncHandler(async (req, res) => {
-    await uepsService.remove(req.params.id);
+    const confirmacao = { ...req.query, ...(req.body ?? {}) };
+    await uepsService.remove(req.params.id, confirmacao, req.user);
     res.status(204).send();
+  }),
+
+  restaurar: asyncHandler(async (req, res) => {
+    res.json(await uepsService.restaurar(req.params.id));
   }),
 };

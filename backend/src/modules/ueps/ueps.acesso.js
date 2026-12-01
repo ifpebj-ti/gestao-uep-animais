@@ -2,15 +2,17 @@ import { ROLES } from "../../config/roles.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { parseId } from "../../utils/validacao.js";
 import { usersRepository } from "../users/users.repository.js";
+import { uepsRepository } from "./ueps.repository.js";
 import { podeAcessarUep } from "./ueps.policy.js";
 
 /**
- * UEPs que o usuário pode ver. `null` significa "todas" (Diretoria); para os
- * demais devolve a lista de ids (pode ser vazia).
+ * Ids das UEPs que o usuário pode ver (pode ser vazia). Para a Diretoria são
+ * todas as UEPs não excluídas: a lista explícita (e não "sem filtro") é o que
+ * tira das consultas os dados de uma UEP excluída.
  */
 export async function uepsAcessiveis(user) {
   if (!user) return [];
-  if (user.role === ROLES.ADMIN) return null;
+  if (user.role === ROLES.ADMIN) return (await uepsRepository.findAll({})).map((u) => u.id);
   if (user.role === ROLES.PROFESSOR) {
     return (await usersRepository.findProfessorUeps(user.id)).map((u) => u.id);
   }
@@ -30,8 +32,8 @@ export async function temAcessoAUep(user, uepId) {
 /**
  * Escopo de UEPs de uma consulta "entre setores" (rotas na raiz, ex.
  * GET /api/animais). Se veio um uepId explícito, ele precisa ser uma das UEPs
- * do usuário (senão 403) e vira o único escopo. Sem uepId: Diretoria -> null
- * (todas), demais -> só as próprias UEPs.
+ * do usuário (senão 403) e vira o único escopo. Sem uepId: as UEPs do usuário
+ * (para a Diretoria, todas as não excluídas).
  */
 export async function resolverEscopo(user, uepIdPedido) {
   const acessiveis = await uepsAcessiveis(user);
@@ -39,7 +41,7 @@ export async function resolverEscopo(user, uepIdPedido) {
     return acessiveis;
   }
   const uepId = parseId(uepIdPedido, "uepId");
-  if (acessiveis !== null && !acessiveis.includes(uepId)) {
+  if (!acessiveis.includes(uepId)) {
     throw ApiError.forbidden("Você não tem acesso a esta UEP.");
   }
   return [uepId];
