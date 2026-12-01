@@ -24,3 +24,17 @@ test("resolverContaSemente: definir a senha igual a padrao continua contando com
 test("DEMO_USERS: uma conta por perfil", () => {
   assert.deepEqual(DEMO_USERS.map((c) => c.role).sort(), ["ADMIN", "ALUNO", "ESTAGIARIO", "PROFESSOR", "TECNICO"]);
 });
+
+test("usaSenhaPadraoPublica: só em produção, só para a conta semente com a senha padrão dela", async () => {
+  const { usaSenhaPadraoPublica } = await import("../src/db/contasSemente.js");
+  const prod = { NODE_ENV: "production" };
+  assert.equal(usaSenhaPadraoPublica("admin@ifpe.edu.br", "admin123", prod), true);
+  assert.equal(usaSenhaPadraoPublica(" Admin@IFPE.edu.br ", "admin123", prod), true);
+  assert.equal(usaSenhaPadraoPublica("admin@ifpe.edu.br", "admin123", {}), false, "fora de produção libera");
+  assert.equal(usaSenhaPadraoPublica("admin@ifpe.edu.br", "outra-senha", prod), false);
+  assert.equal(usaSenhaPadraoPublica("admin@ifpe.edu.br", "professor123", prod), false, "senha de outra conta semente");
+  assert.equal(usaSenhaPadraoPublica("qualquer@ifpe.edu.br", "admin123", prod), false);
+  const comEmail = { ...prod, SEED_ADMIN_EMAIL: "diretoria@ifpe.edu.br" };
+  assert.equal(usaSenhaPadraoPublica("diretoria@ifpe.edu.br", "admin123", comEmail), true);
+  assert.equal(usaSenhaPadraoPublica(undefined, "admin123", prod), false);
+});
