@@ -73,7 +73,7 @@ export const usersRepository = {
      requisição, se a conta do token ainda existe e está ativa. */
   async findAuthById(id) {
     const { rows } = await query(
-      `SELECT id, email, role, ativo, uep_id FROM users WHERE id = $1`,
+      `SELECT id, email, role, ativo, uep_id, sessao_versao FROM users WHERE id = $1`,
       [id]
     );
     return rows[0] ?? null;
@@ -81,7 +81,7 @@ export const usersRepository = {
 
   async findByEmail(email) {
     const { rows } = await query(
-      `SELECT id, nome, email, password_hash, google_id, role, ativo, uep_id, professor_id
+      `SELECT id, nome, email, password_hash, google_id, role, ativo, uep_id, professor_id, sessao_versao
        FROM users WHERE email = $1`,
       [email]
     );
@@ -106,7 +106,7 @@ export const usersRepository = {
     const { rows } = await query(
       `INSERT INTO users (nome, email, password_hash, google_id, role, ativo)
        VALUES ($1, $2, NULL, $3, $4, $5)
-       RETURNING ${PUBLIC_COLUMNS}, google_id`,
+       RETURNING ${PUBLIC_COLUMNS}, google_id, sessao_versao`,
       [nome, email, googleId, role, ativo]
     );
     return rows[0];
@@ -183,11 +183,20 @@ export const usersRepository = {
     );
   },
 
+  /* Trocar a senha encerra todas as sessões abertas da conta (quem tinha o
+     token antigo, inclusive um invasor, é deslogado na próxima requisição). */
   async updatePassword(id, passwordHash) {
     await query(
-      `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`,
+      `UPDATE users
+       SET password_hash = $2, sessao_versao = sessao_versao + 1,
+           senha_alterada_em = now(), updated_at = now()
+       WHERE id = $1`,
       [id, passwordHash]
     );
+  },
+
+  async encerrarSessoes(id) {
+    await query(`UPDATE users SET sessao_versao = sessao_versao + 1 WHERE id = $1`, [id]);
   },
 
   async remove(id) {
