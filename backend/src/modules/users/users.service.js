@@ -2,6 +2,8 @@ import bcrypt from "bcryptjs";
 import { usersRepository } from "./users.repository.js";
 import { uepsRepository } from "../ueps/ueps.repository.js";
 import { ApiError } from "../../utils/ApiError.js";
+import { tokenDeSessao } from "../../utils/jwt.js";
+import { limites } from "../../utils/limiteTentativas.js";
 import { ALL_ROLES, ROLES } from "../../config/roles.js";
 import {
   assertCanManage,
@@ -65,6 +67,37 @@ async function carregarNoEscopo(actor, id) {
   const target = await usersRepository.findById(Number(id));
   assertCanManage(actor, target);
   return target;
+}
+
+function validarNovaSenha(novaSenha) {
+  if (typeof novaSenha !== "string" || novaSenha.length < SENHA_MINIMA) {
+    throw ApiError.badRequest(`A nova senha deve ter ao menos ${SENHA_MINIMA} caracteres`);
+  }
+}
+
+/* Confere a senha de quem está agindo. Errar conta como falha de login da
+   conta, então não vira atalho para adivinhar a senha com um token roubado. */
+async function conferirSenhaAtual(conta, senhaAtual) {
+  if (!conta.password_hash) {
+    throw ApiError.badRequest(
+      "Esta conta entra pelo Google e não tem senha. Use \"Esqueci minha senha\" para criar uma."
+    );
+  }
+  if (typeof senhaAtual !== "string" || !senhaAtual) {
+    throw ApiError.badRequest("Informe a sua senha atual para confirmar.");
+  }
+  const segundos = limites.loginPorConta.segundosBloqueado(conta.email);
+  if (segundos > 0) {
+    throw ApiError.tooManyRequests("Muitas tentativas seguidas. Aguarde alguns minutos.", segundos);
+  }
+  if (!(await bcrypt.compare(senhaAtual, conta.password_hash))) {
+    const bloqueio = limites.loginPorConta.registrarFalha(conta.email);
+    if (bloqueio > 0) {
+      throw ApiError.tooManyRequests("Muitas tentativas seguidas. Aguarde alguns minutos.", bloqueio);
+    }
+    throw ApiError.forbidden("Senha atual incorreta.");
+  }
+  limites.loginPorConta.limpar(conta.email);
 }
 
 export const usersService = {
@@ -222,11 +255,26 @@ export const usersService = {
 
   async changePassword(actor, id, novaSenha) {
     const target = await carregarNoEscopo(actor, id);
-    if (typeof novaSenha !== "string" || novaSenha.length < SENHA_MINIMA) {
-      throw ApiError.badRequest(`A nova senha deve ter ao menos ${SENHA_MINIMA} caracteres`);
-    }
+    validarNovaSenha(novaSenha);
     const passwordHash = await bcrypt.hash(novaSenha, SALT_ROUNDS);
     await usersRepository.updatePassword(target.id, passwordHash);
+  },
+
+  /* PATCH /users/me/senha — qualquer perfil troca a própria senha, inclusive
+     a Diretoria, que antes só conseguia pelo comando no servidor (CONS-16).
+     Exige a senha atual (errar conta para o limite de tentativas da conta).
+     Trocar a senha derruba as outras sessões; esta recebe um token novo. */
+  async changeOwnPassword(actorId, { senhaAtual, novaSenha } = {}) {
+    const conta = await usersRepository.findCredenciaisById(actorId);
+    if (!conta) throw ApiError.unauthorized("Sessão encerrada. Entre novamente.");
+    await conferirSenhaAtual(conta, senhaAtual);
+    validarNovaSenha(novaSenha);
+    if (await bcrypt.compare(novaSenha, conta.password_hash)) {
+      throw ApiError.badRequest("A nova senha precisa ser diferente da atual.");
+    }
+    await usersRepository.updatePassword(conta.id, await bcrypt.hash(novaSenha, SALT_ROUNDS));
+    const atualizada = await usersRepository.findCredenciaisById(conta.id);
+    return { token: tokenDeSessao(atualizada) };
   },
 
   async remove(actor, id) {

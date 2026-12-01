@@ -40,6 +40,10 @@ export const usersController = {
     res.status(204).send();
   }),
 
+  changeOwnPassword: asyncHandler(async (req, res) => {
+    res.json(await usersService.changeOwnPassword(req.user.id, req.body));
+  }),
+
   remove: asyncHandler(async (req, res) => {
     await usersService.remove(req.user, req.params.id);
     res.status(204).send();

@@ -79,6 +79,15 @@ export const usersRepository = {
     return rows[0] ?? null;
   },
 
+  /* Com hash e versão de sessão: só para conferir senha (nunca vai para a resposta). */
+  async findCredenciaisById(id) {
+    const { rows } = await query(
+      `SELECT id, nome, email, password_hash, role, ativo, sessao_versao FROM users WHERE id = $1`,
+      [id]
+    );
+    return rows[0] ?? null;
+  },
+
   async findByEmail(email) {
     const { rows } = await query(
       `SELECT id, nome, email, password_hash, google_id, role, ativo, uep_id, professor_id, sessao_versao
