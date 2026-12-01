@@ -134,6 +134,46 @@ jobs:
           pip install -r requirements-dev.txt --break-system-packages
           pytest test/ -v --cov=scripts --cov-report=term-missing --cov-fail-under=70
 
+  # 3b. TESTES DO FRONTEND — Playwright + Chromium com a API simulada (nao precisa de
+  #     banco nem de backend). Job proprio em ubuntu-24.04 porque o Playwright ainda nao
+  #     suporta Chromium no ubuntu-latest (26.04), e as ferramentas de teste exigem Node 22.
+  #     Falha se a cobertura de linhas do js/script.js ficar abaixo de 55%.
+  test-frontend:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Instalar o Chromium do Playwright
+        working-directory: ./frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Testes do frontend (cobertura minima 55%)
+        working-directory: ./frontend
+        run: npm run test:coverage
+        env:
+          CI: "true"
+
+      - name: Publicar relatorio do frontend
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-frontend
+          path: |
+            frontend/coverage
+            frontend/playwright-report
+          if-no-files-found: ignore
+
   # 4. AUTOMACAO DE MIGRACOES — roda as migrations reais contra um Postgres
   #    de servico e valida com o smoke test ja existente (auth, RBAC, UEPs,
   #    censo de animais). Pega migration quebrada ANTES do merge, nao so
