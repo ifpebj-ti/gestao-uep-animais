@@ -4,6 +4,7 @@ import cors from "cors";
 import morgan from "morgan";
 import apiRoutes from "./routes/index.js";
 import { notFoundHandler, errorHandler } from "./middlewares/errorHandler.js";
+import { cabecalhosDeSeguranca, rotasCanonicas, resolverOrigensCors, securityTxt } from "./middlewares/seguranca.js";
 
 /*
  * Monta a aplicação Express sem abrir porta. O index.js é quem chama
@@ -27,19 +28,19 @@ export function resolverTrustProxy(env = process.env) {
 }
 app.set("trust proxy", resolverTrustProxy());
 
-const corsOrigins = (
-  process.env.CORS_ORIGINS || "http://localhost:8080,http://127.0.0.1:5500"
-)
-  .split(",")
-  .map((origem) => origem.trim())
-  .filter(Boolean);
+const corsOrigins = resolverOrigensCors();
+
+app.use(cabecalhosDeSeguranca());
+app.use(rotasCanonicas);
 
 app.use(
   cors({
     origin: corsOrigins,
     credentials: true,
     // O front lê o nome do arquivo baixado (relatórios/PDFs) deste header.
-    exposedHeaders: ["Content-Disposition"],
+    exposedHeaders: ["Content-Disposition", "Retry-After"],
+    // O navegador guarda o preflight por 10 min em vez de repetir a cada chamada.
+    maxAge: 600,
   })
 );
 
@@ -49,9 +50,17 @@ if (process.env.NODE_ENV !== "test") {
   app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 }
 
+// Só o estado: o nome e a versão do serviço não precisam ser públicos (CONS-34).
 function health(_req, res) {
-  res.json({ status: "ok", service: "gestao-uep-backend" });
+  res.json({ status: "ok" });
 }
+
+// A API não tem nada para indexar; security.txt diz onde reportar falhas.
+app.get("/robots.txt", (_req, res) => res.type("text/plain").send("User-agent: *\nDisallow: /\n"));
+const SECURITY_TXT = securityTxt(
+  process.env.SECURITY_CONTACT || "https://github.com/ifpebj-ti/gestao-uep-animais/security"
+);
+app.get("/.well-known/security.txt", (_req, res) => res.type("text/plain").send(SECURITY_TXT));
 
 // /health é usado pelo healthcheck do Docker; /api/health é o mesmo check
 // atrás do prefixo da API (útil quando o proxy reverso só repassa /api).
