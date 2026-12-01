@@ -45,13 +45,16 @@ test("validarEstadoFinal: tipos de animal exigem animal; gestacao so em femea", 
   assert.doesNotThrow(() => validarEstadoFinal({ tipo: "AULA_MANEJO", animal_id: null }, null));
 });
 
-test("podeAlterar: Diretoria, Professor ou o autor", () => {
-  const atividade = { criado_por: 7 };
-  assert.equal(podeAlterar({ role: "ADMIN", id: 1 }, atividade), true);
-  assert.equal(podeAlterar({ role: "PROFESSOR", id: 2 }, atividade), true);
-  assert.equal(podeAlterar({ role: "ALUNO", id: 7 }, atividade), true);
-  assert.equal(podeAlterar({ role: "TECNICO", id: 8 }, atividade), false);
+test("podeAlterar: Diretoria, autor, professor do autor ou responsável pela UEP", () => {
+  const doAluno7 = { criado_por: 7, criado_por_professor_id: 2 };
+  assert.equal(podeAlterar({ role: "ADMIN", id: 1 }, doAluno7), true);
+  assert.equal(podeAlterar({ role: "ALUNO", id: 7 }, doAluno7), true, "autor");
+  assert.equal(podeAlterar({ role: "PROFESSOR", id: 2 }, doAluno7), true, "professor do autor");
+  assert.equal(podeAlterar({ role: "PROFESSOR", id: 3 }, doAluno7), false, "outro professor da mesma UEP");
+  assert.equal(podeAlterar({ role: "PROFESSOR", id: 3 }, doAluno7, { responsavel_id: 3 }), true, "responsável pela UEP");
+  assert.equal(podeAlterar({ role: "TECNICO", id: 8 }, doAluno7, { responsavel_id: 8 }), false);
   assert.equal(podeAlterar({ role: "ALUNO", id: 7 }, { criado_por: null }), false);
+  assert.equal(podeAlterar({ role: "PROFESSOR", id: 2 }, { criado_por: null, criado_por_professor_id: null }), false);
 });
 
 test("observacao: limite de 300 caracteres, igual ao campo do front", () => {
