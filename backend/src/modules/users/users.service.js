@@ -7,6 +7,7 @@ import { parseTexto } from "../../utils/validacao.js";
 import { tokenDeSessao } from "../../utils/jwt.js";
 import { limites } from "../../utils/limiteTentativas.js";
 import { enviarEmailEmSegundoPlano } from "../../utils/email.js";
+import { avisarDiretoria } from "../../utils/avisos.js";
 import { ALL_ROLES, ROLES } from "../../config/roles.js";
 import {
   assertCanManage,
@@ -290,6 +291,9 @@ export const usersService = {
         `Olá, ${target.nome}.\n\nA senha da sua conta no SISGEP foi redefinida por ${actor.email}. ` +
         "As sessões abertas foram encerradas.\nSe você não esperava isso, procure a Diretoria.",
     });
+    if (actor.role === ROLES.ADMIN) {
+      await avisarDiretoria(actor, "senha de Professor redefinida", `A senha de ${target.nome} (${target.email}) foi redefinida pela Diretoria.`);
+    }
   },
 
   /* PATCH /users/me/senha — qualquer perfil troca a própria senha, inclusive
