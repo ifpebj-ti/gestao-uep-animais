@@ -72,7 +72,13 @@ describe("Integração: relatórios e documentos", { skip: MOTIVO_SKIP }, () => 
     assert.equal((await api("/documentos", { metodo: "POST", token: c.tokenProf, body: formulario(Buffer.from("texto")) })).status, 400);
     assert.equal((await api("/documentos", { metodo: "POST", token: c.tokenProf, body: formulario(pdf, { tipo: "XPTO" }) })).status, 400);
     assert.equal((await api("/documentos", { metodo: "POST", token: c.tokenProf, body: formulario(pdf, { uepId: c.outra.id }) })).status, 403);
-    assert.equal((await api("/documentos", { metodo: "POST", token: c.tokenProf, body: formulario(pdf, { uepId: 99999999 }) })).status, 404);
+    // UEP inexistente e UEP alheia: mesma resposta para quem não é da Diretoria
+    assert.equal((await api("/documentos", { metodo: "POST", token: c.tokenProf, body: formulario(pdf, { uepId: 99999999 }) })).status, 403);
+    assert.equal((await api("/documentos", { metodo: "POST", token: c.tokenAdmin, body: formulario(pdf, { uepId: 99999999 }) })).status, 404);
+    // CONS-31: o mesmo PDF de novo pela mesma pessoa
+    const repetido = await api("/documentos", { metodo: "POST", token: c.tokenProf, body: formulario(pdf, { tipo: "OUTRO" }) });
+    assert.equal(repetido.status, 409);
+    assert.match(repetido.dados.error, new RegExp(`documento ${docId}`));
     assert.equal((await api("/documentos", { metodo: "POST", token: c.tokenAluno, body: formulario(pdf) })).status, 403);
     const doisArquivos = formulario(pdf);
     doisArquivos.append("arquivo", new Blob([pdf], { type: "application/pdf" }), "b.pdf");

@@ -60,10 +60,19 @@ export const documentosService = {
     if (campos.uepId !== undefined && campos.uepId !== null && campos.uepId !== "") {
       uepId = parseId(campos.uepId, "uepId");
       const uep = await uepsRepository.findById(uepId);
-      if (!uep) throw ApiError.notFound(`UEP ${uepId} não encontrada`);
-      if (!(await temAcessoAUep(user, uepId))) {
+      // fora da Diretoria, UEP alheia e inexistente dão a mesma resposta
+      if (!(await temAcessoAUep(user, uepId)) || (!uep && user.role !== ROLES.ADMIN)) {
         throw ApiError.forbidden("Você só pode vincular o documento a uma UEP sua.");
       }
+      if (!uep) throw ApiError.notFound(`UEP ${uepId} não encontrada`);
+    }
+
+    // O mesmo PDF enviado de novo pela mesma pessoa (CONS-31): o hash já era
+    // calculado, mas ninguém olhava para ele.
+    const sha256 = crypto.createHash("sha256").update(arquivo.buffer).digest("hex");
+    const repetido = await documentosRepository.findPorHash(user.id, sha256);
+    if (repetido) {
+      throw ApiError.conflict(`Este PDF já foi enviado por você (documento ${repetido.id}, "${repetido.nome_original}").`);
     }
 
     return documentosRepository.create({
@@ -71,7 +80,7 @@ export const documentosService = {
       tipo,
       descricao,
       tamanhoBytes: arquivo.buffer.length,
-      sha256: crypto.createHash("sha256").update(arquivo.buffer).digest("hex"),
+      sha256,
       conteudo: arquivo.buffer,
       uepId,
       enviadoPor: user.id,

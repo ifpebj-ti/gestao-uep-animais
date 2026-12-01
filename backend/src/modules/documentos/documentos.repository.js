@@ -50,6 +50,14 @@ export const documentosRepository = {
     return rows;
   },
 
+  async findPorHash(enviadoPor, sha256) {
+    const { rows } = await query(
+      `SELECT id, nome_original FROM documentos WHERE enviado_por = $1 AND sha256 = $2 LIMIT 1`,
+      [enviadoPor, sha256]
+    );
+    return rows[0] ?? null;
+  },
+
   async create({ nomeOriginal, tipo, descricao, tamanhoBytes, sha256, conteudo, uepId, enviadoPor }) {
     const { rows } = await query(
       `INSERT INTO documentos
