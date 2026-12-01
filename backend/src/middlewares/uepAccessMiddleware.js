@@ -22,7 +22,8 @@ export const requireUepAccess = asyncHandler(async (req, _res, next) => {
   if (user.role === ROLES.ADMIN) {
     const uep = await uepsRepository.findById(uepId);
     if (!uep) throw ApiError.notFound(`UEP ${uepId} não encontrada`);
-  } else if (!(await temAcessoAUep(user, uepId))) {
+  } else if (!(await temAcessoAUep(user, uepId)) || !(await uepsRepository.findById(uepId))) {
+    // UEP excluída (exclusão lógica) também fecha para quem tinha acesso
     throw ApiError.forbidden("Você não tem acesso a esta UEP.");
   }
 

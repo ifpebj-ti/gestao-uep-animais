@@ -16,13 +16,17 @@ router.use(authenticate);
 // CRUD de setores/UEPs (Sprint 4)
 // A lista e o detalhe são liberados a todo usuário autenticado (a tela de
 // Controle de Acesso e a seleção de setor precisam dos nomes). Criar,
-// editar e excluir uma UEP é só da Diretoria (ADMIN): excluir apaga em
-// cascata todos os animais e o estoque do setor.
+// editar e excluir uma UEP é só da Diretoria (ADMIN). A exclusão é lógica.
 router.get("/", uepsController.list);
+router.get("/excluidas", authorize(ROLES.ADMIN), uepsController.listarExcluidas);
 router.get("/:id", uepsController.getById);
 router.post("/", authorize(ROLES.ADMIN), uepsController.create);
 router.patch("/:id", authorize(ROLES.ADMIN), uepsController.update);
+// Exclusão lógica com confirmação: GET .../impacto mostra o que será
+// afetado; DELETE exige { confirmar: "<nome exato>", motivo }; restaurar desfaz.
+router.get("/:id/impacto", authorize(ROLES.ADMIN), uepsController.impacto);
 router.delete("/:id", authorize(ROLES.ADMIN), uepsController.remove);
+router.post("/:id/restaurar", authorize(ROLES.ADMIN), uepsController.restaurar);
 
 // Tudo que fica DENTRO de uma UEP passa pelo isolamento por setor: o
 // usuário só chega aqui se a UEP for uma das dele (ver uepAccessMiddleware).

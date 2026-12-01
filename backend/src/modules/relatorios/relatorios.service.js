@@ -333,7 +333,8 @@ export async function gerarRelatorio(tipo, corpo = {}, opcoes = {}) {
     if (!uep) throw ApiError.notFound(`UEP ${pedido.uepId} não encontrada`);
     nomeUep = uep.nome;
   }
-  const uepIds = pedido.uepId === null ? null : [pedido.uepId];
+  // "Todas" = todas as UEPs não excluídas (exclusão lógica, migration 018)
+  const uepIds = pedido.uepId === null ? (await uepsRepository.findAll({})).map((u) => u.id) : [pedido.uepId];
 
   const dados = await TIPOS[tipo].montar({ ...pedido, uepIds });
   const filtros = [`Setor: ${nomeUep}`];

@@ -1244,7 +1244,15 @@ async function postCru(caminho, corpoTexto) {
     for (const id of animaisCriados) {
       await api(`/animais/${id}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
     }
-    await api(`/ueps/${uepId}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
+    const { dados: uepSmoke } = await api(`/ueps/${uepId}`, { token: tokenAdmin, esperado: 200 });
+    await api(`/ueps/${uepId}/impacto`, { token: tokenAdmin, esperado: 200 });
+    await api(`/ueps/${uepId}`, { metodo: "DELETE", token: tokenAdmin, esperado: 400 });
+    await api(`/ueps/${uepId}`, {
+      metodo: "DELETE",
+      token: tokenAdmin,
+      body: { confirmar: uepSmoke.nome, motivo: "limpeza do smoke test" },
+      esperado: 204,
+    });
     if (alunoId) await api(`/users/${alunoId}`, { metodo: "DELETE", token: tokenProfBase, esperado: 204 });
     if (profBase) await api(`/users/${profBase.id}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
     if (alunoUepId) {

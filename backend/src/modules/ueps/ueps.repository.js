@@ -2,14 +2,16 @@ import { query } from "../../config/db.js";
 
 const BASE_SELECT = `
   SELECT u.id, u.nome, u.tipo, u.descricao, u.responsavel_id, u.ativo,
-         u.created_at, u.updated_at,
+         u.created_at, u.updated_at, u.excluida_em, u.excluida_por, u.motivo_exclusao,
          (SELECT COUNT(*) FROM animais a WHERE a.uep_id = u.id) AS total_animais
   FROM ueps u
 `;
 
 export const uepsRepository = {
-  async findAll({ tipo, ativo } = {}) {
-    const conditions = [];
+  /* UEP excluída (exclusão lógica, migration 018) não aparece em lugar
+     nenhum; só a lista de excluídas da Diretoria (excluidas: true). */
+  async findAll({ tipo, ativo, excluidas = false } = {}) {
+    const conditions = [excluidas ? "u.excluida_em IS NOT NULL" : "u.excluida_em IS NULL"];
     const params = [];
 
     if (tipo) {
@@ -26,9 +28,47 @@ export const uepsRepository = {
     return rows;
   },
 
-  async findById(id) {
-    const { rows } = await query(`${BASE_SELECT} WHERE u.id = $1`, [id]);
+  async findById(id, { incluirExcluida = false } = {}) {
+    const { rows } = await query(
+      `${BASE_SELECT} WHERE u.id = $1 ${incluirExcluida ? "" : "AND u.excluida_em IS NULL"}`,
+      [id]
+    );
     return rows[0] ?? null;
+  },
+
+  /* Quanto some junto com a UEP: a Diretoria vê isso antes de confirmar. */
+  async impacto(id) {
+    const { rows } = await query(
+      `SELECT
+         (SELECT COUNT(*) FROM animais WHERE uep_id = $1)::int AS animais,
+         (SELECT COUNT(*) FROM insumos WHERE uep_id = $1)::int AS insumos,
+         (SELECT COUNT(*) FROM estoque_movimentacoes m JOIN insumos i ON i.id = m.insumo_id WHERE i.uep_id = $1)::int AS movimentacoes,
+         (SELECT COUNT(*) FROM atividades WHERE uep_id = $1)::int AS atividades,
+         (SELECT COUNT(*) FROM documentos WHERE uep_id = $1)::int AS documentos,
+         (SELECT COUNT(*) FROM professor_ueps WHERE uep_id = $1)::int AS professores,
+         (SELECT COUNT(*) FROM users WHERE uep_id = $1)::int AS equipe`,
+      [id]
+    );
+    return rows[0];
+  },
+
+  async excluir(id, { porUserId, motivo }) {
+    const { rowCount } = await query(
+      `UPDATE ueps SET excluida_em = now(), excluida_por = $2, motivo_exclusao = $3, ativo = false, updated_at = now()
+       WHERE id = $1 AND excluida_em IS NULL`,
+      [id, porUserId, motivo]
+    );
+    return rowCount > 0;
+  },
+
+  async restaurar(id) {
+    const { rows } = await query(
+      `UPDATE ueps SET excluida_em = NULL, excluida_por = NULL, motivo_exclusao = NULL, ativo = true, updated_at = now()
+       WHERE id = $1 AND excluida_em IS NOT NULL
+       RETURNING id`,
+      [id]
+    );
+    return rows[0] ? this.findById(id) : null;
   },
 
   async create({ nome, tipo, descricao, responsavelId }) {
@@ -50,15 +90,10 @@ export const uepsRepository = {
            responsavel_id = COALESCE($5, responsavel_id),
            ativo = COALESCE($6, ativo),
            updated_at = now()
-       WHERE id = $1
+       WHERE id = $1 AND excluida_em IS NULL
        RETURNING id, nome, tipo, descricao, responsavel_id, ativo, created_at, updated_at`,
       [id, nome ?? null, tipo ?? null, descricao ?? null, responsavelId ?? null, ativo ?? null]
     );
     return rows[0] ?? null;
-  },
-
-  async remove(id) {
-    const { rowCount } = await query(`DELETE FROM ueps WHERE id = $1`, [id]);
-    return rowCount > 0;
   },
 };
