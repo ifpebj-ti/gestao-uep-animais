@@ -250,8 +250,8 @@ jobs:
 
       # Sprint 14: testes unitarios + de integracao (API real contra este
       # Postgres) com cobertura medida pelo c8. Falha se a cobertura de
-      # linhas/funcoes de backend/src ficar abaixo de 70% (ver .c8rc.json).
-      - name: Testes de integracao e cobertura (minimo 70%)
+      # linhas/funcoes de backend/src ficar abaixo de 90% (branches 85%) (ver .c8rc.json).
+      - name: Testes de integracao e cobertura (minimo 90%)
         working-directory: ./backend
         env:
           DB_HOST: localhost
