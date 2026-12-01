@@ -253,8 +253,17 @@ export const usersService = {
     return updated;
   },
 
-  async changePassword(actor, id, novaSenha) {
+  /* PATCH /users/:id/senha — senha de outra pessoa (CONS-02). A Diretoria
+     precisa confirmar com a própria senha: assim um token de ADMIN roubado
+     não basta para tomar a conta de um Professor. Para o Professor, que
+     redefine a senha da equipe pela tela Minha Equipe, a confirmação é
+     conferida quando vem. Em qualquer caso as sessões abertas da pessoa
+     caem na hora (updatePassword incrementa a versão de sessão). */
+  async changePassword(actor, id, { novaSenha, senhaAtual } = {}) {
     const target = await carregarNoEscopo(actor, id);
+    if (actor.role === ROLES.ADMIN || senhaAtual !== undefined) {
+      await conferirSenhaAtual(await usersRepository.findCredenciaisById(actor.id), senhaAtual);
+    }
     validarNovaSenha(novaSenha);
     const passwordHash = await bcrypt.hash(novaSenha, SALT_ROUNDS);
     await usersRepository.updatePassword(target.id, passwordHash);
