@@ -1,36 +1,86 @@
 version: 2
+
 updates:
+  # ---------- npm ----------
   - package-ecosystem: "npm"
     directory: "/backend"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # majors (ex.: express 5, dotenv 18) exigem migração: tratar em PR próprio
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"
-      
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # majors (ex.: eslint 10) exigem migração: tratar em PR próprio
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # ---------- pip ----------
   - package-ecosystem: "pip"
     directory: "/data"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
+  # ---------- docker (imagens base) ----------
+  # majors de imagem base (node, python) ficam liberados: avaliar um a um
   - package-ecosystem: "docker"
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(docker)"
 
   - package-ecosystem: "docker"
     directory: "/backend"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(docker)"
 
   - package-ecosystem: "docker"
     directory: "/data"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(docker)"
 
+  # ---------- GitHub Actions ----------
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]
