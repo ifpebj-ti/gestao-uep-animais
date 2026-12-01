@@ -83,6 +83,7 @@ function inteiroDaEnv(nome, padrao) {
 }
 
 const QUINZE_MIN = 15 * 60 * 1000;
+const UMA_HORA = 60 * 60 * 1000;
 
 /* Valores padrão: 5 falhas por conta ou 20 por IP em 15 minutos bloqueiam
    por 15 minutos (30, 60... no próximo). Só falhas contam: uma turma inteira
@@ -98,8 +99,13 @@ export const limites = {
     janelaMs: QUINZE_MIN,
     bloqueioMs: QUINZE_MIN,
   }),
+  // "Esqueci minha senha": até 5 pedidos por IP e 3 por e-mail por hora.
+  recuperacaoPorIp: new JanelaDeFalhas({ maximo: 6, janelaMs: UMA_HORA, bloqueioMs: UMA_HORA }),
+  recuperacaoPorConta: new JanelaDeFalhas({ maximo: 4, janelaMs: UMA_HORA, bloqueioMs: UMA_HORA }),
   reiniciar() {
     this.loginPorConta.reiniciar();
     this.loginPorIp.reiniciar();
+    this.recuperacaoPorIp.reiniciar();
+    this.recuperacaoPorConta.reiniciar();
   },
 };

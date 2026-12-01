@@ -4,6 +4,7 @@ import { uepsRepository } from "../ueps/ueps.repository.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { tokenDeSessao } from "../../utils/jwt.js";
 import { limites } from "../../utils/limiteTentativas.js";
+import { enviarEmailEmSegundoPlano } from "../../utils/email.js";
 import { ALL_ROLES, ROLES } from "../../config/roles.js";
 import {
   assertCanManage,
@@ -69,7 +70,7 @@ async function carregarNoEscopo(actor, id) {
   return target;
 }
 
-function validarNovaSenha(novaSenha) {
+export function validarNovaSenha(novaSenha) {
   if (typeof novaSenha !== "string" || novaSenha.length < SENHA_MINIMA) {
     throw ApiError.badRequest(`A nova senha deve ter ao menos ${SENHA_MINIMA} caracteres`);
   }
@@ -267,6 +268,14 @@ export const usersService = {
     validarNovaSenha(novaSenha);
     const passwordHash = await bcrypt.hash(novaSenha, SALT_ROUNDS);
     await usersRepository.updatePassword(target.id, passwordHash);
+    // o titular fica sabendo (quando há SMTP configurado)
+    enviarEmailEmSegundoPlano({
+      para: target.email,
+      assunto: "SISGEP: sua senha foi alterada",
+      texto:
+        `Olá, ${target.nome}.\n\nA senha da sua conta no SISGEP foi redefinida por ${actor.email}. ` +
+        "As sessões abertas foram encerradas.\nSe você não esperava isso, procure a Diretoria.",
+    });
   },
 
   /* PATCH /users/me/senha — qualquer perfil troca a própria senha, inclusive

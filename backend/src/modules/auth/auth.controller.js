@@ -1,4 +1,5 @@
 import { authService } from "./auth.service.js";
+import { recuperacaoService } from "./recuperacao.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { registrarEvento, ipDe } from "../auditoria/auditoria.service.js";
 
@@ -39,6 +40,26 @@ export const authController = {
 
   logout: asyncHandler(async (req, res) => {
     await authService.logout(req.user.id);
+    res.status(204).send();
+  }),
+
+  esqueciSenha: asyncHandler(async (req, res) => {
+    const { message, usuario } = await recuperacaoService.pedir(req.body?.email, { ip: ipDe(req) });
+    if (usuario) {
+      await registrarEvento({
+        usuarioId: usuario.id, usuarioEmail: usuario.email, usuarioRole: usuario.role,
+        acao: "auth.recuperacao_pedida", alvoTipo: "users", alvoId: usuario.id, ip: ipDe(req), statusHttp: 202,
+      });
+    }
+    res.status(202).json({ message });
+  }),
+
+  redefinirSenha: asyncHandler(async (req, res) => {
+    const usuario = await recuperacaoService.redefinir(req.body);
+    await registrarEvento({
+      usuarioId: usuario.id, usuarioEmail: usuario.email,
+      acao: "auth.senha_redefinida_por_link", alvoTipo: "users", alvoId: usuario.id, ip: ipDe(req), statusHttp: 204,
+    });
     res.status(204).send();
   }),
 
