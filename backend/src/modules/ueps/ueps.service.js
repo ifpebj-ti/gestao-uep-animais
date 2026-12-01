@@ -39,12 +39,17 @@ function validarCorpo(body, { parcial }) {
 }
 
 /* Responsável pelo setor só pode ser um Professor ativo (CONS-30); antes
-   qualquer id de usuário era aceito, inclusive de Aluno. */
-async function validarResponsavel(responsavelId) {
+   qualquer id de usuário era aceito, inclusive de Aluno. Numa UEP que já
+   existe, ele também precisa ter acesso a ela (vínculo concedido pela
+   Diretoria em Controle de Acesso). */
+async function validarResponsavel(responsavelId, uepId = null) {
   if (responsavelId === undefined) return;
   const user = await usersRepository.findById(responsavelId);
   if (!user || user.role !== ROLES.PROFESSOR || !user.ativo) {
     throw ApiError.badRequest("O responsável pela UEP precisa ser um Professor ativo.");
+  }
+  if (uepId !== null && !(user.ueps || []).some((u) => Number(u.id) === Number(uepId))) {
+    throw ApiError.badRequest("O responsável precisa ter acesso a esta UEP. Conceda o acesso em Controle de Acesso antes.");
   }
 }
 
@@ -73,16 +78,20 @@ export const uepsService = {
     return uep;
   },
 
+  /* Na criação a UEP ainda não existe: o responsável indicado recebe o
+     acesso a ela junto, para o vínculo existir desde o começo. */
   async create(body) {
     const dados = validarCorpo(body, { parcial: false });
     await validarResponsavel(dados.responsavelId);
-    return uepsRepository.create(dados);
+    const criada = await uepsRepository.create(dados);
+    if (dados.responsavelId) await usersRepository.concederUep(dados.responsavelId, criada.id);
+    return criada;
   },
 
   async update(idRaw, body = {}) {
     const id = parseId(idRaw, "id");
     const dados = validarCorpo(body, { parcial: true });
-    await validarResponsavel(dados.responsavelId);
+    await validarResponsavel(dados.responsavelId, id);
     const updated = await uepsRepository.update(id, dados);
     if (!updated) throw ApiError.notFound("UEP não encontrada");
     return updated;
