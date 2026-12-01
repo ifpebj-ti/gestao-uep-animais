@@ -59,22 +59,20 @@ function contarFalha(ip, email) {
   if (segundos > 0) throw ApiError.tooManyRequests(MSG_MUITAS_TENTATIVAS, segundos);
 }
 
+/* Mesma resposta e mesmo tempo para qualquer falha (CONS-11): sem isso o
+   bcrypt só rodava quando a conta existia, e medir o tempo da resposta
+   revelava quais e-mails têm cadastro. Contas sem senha (Google) também
+   caem na mensagem única, que já orienta quem usa o Google. */
+const MSG_CREDENCIAIS =
+  'E-mail ou senha incorretos. Se você entra com o Google, use o botão "Continuar com o Google".';
+const HASH_FICTICIO = bcrypt.hashSync("senha-ficticia-para-igualar-o-tempo", 10);
+
 async function conferirCredenciais(email, senha) {
   const user = await usersRepository.findByEmail(email);
-  if (!user || !user.ativo) {
-    throw ApiError.unauthorized("Credenciais inválidas");
-  }
-
-  if (!user.password_hash) {
-    // conta criada via login com Google — nunca teve senha
-    throw ApiError.unauthorized(
-      'Esta conta usa login com Google. Clique em "Continuar com Google" para entrar.'
-    );
-  }
-
-  const senhaOk = await bcrypt.compare(senha, user.password_hash);
-  if (!senhaOk) {
-    throw ApiError.unauthorized("Credenciais inválidas");
+  const hash = user?.ativo && user.password_hash ? user.password_hash : HASH_FICTICIO;
+  const senhaOk = await bcrypt.compare(senha, hash);
+  if (!senhaOk || hash === HASH_FICTICIO) {
+    throw ApiError.unauthorized(MSG_CREDENCIAIS);
   }
   return user;
 }
