@@ -9,7 +9,7 @@ import { uepsAcessiveis } from "./ueps.acesso.js";
 function assertValidTipo(tipo) {
   if (!UEP_TIPOS.includes(tipo)) {
     throw ApiError.badRequest(
-      `Tipo de UEP inválido: ${tipo}. Valores aceitos: ${UEP_TIPOS.join(", ")}`
+      "Tipo de UEP inválido."
     );
   }
 }
