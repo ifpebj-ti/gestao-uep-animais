@@ -161,7 +161,7 @@ npm test               # unitários (integração é pulada sem banco)
 
 # Backend com Postgres (docker compose up db): unitários + integração + cobertura
 DB_HOST=localhost DB_PASSWORD=changeme npm run migrate
-DB_HOST=localhost DB_PASSWORD=changeme npm run test:coverage   # falha abaixo de 70%; gera coverage/coverage-summary.json
+DB_HOST=localhost DB_PASSWORD=changeme npm run test:coverage   # falha abaixo de 90% (branches 85%); gera coverage/coverage-summary.json
 
 # Dados
 cd data
@@ -189,7 +189,7 @@ A esteira tem dois workflows, cada um com o seu badge no topo deste README.
 2. **SAST** — Semgrep bloqueia achados de severidade ERROR
 3. **Build** — validação de sintaxe e compilação de cada serviço
 4. **Testes** — testes automatizados do backend e do serviço de dados
-5. **Migrações** — executa as migrations contra um PostgreSQL real, checa idempotência, roda o smoke test da API e os testes de integração com cobertura mínima de 70% (relatório publicado como artefato `cobertura-backend`)
+5. **Migrações** — executa as migrations contra um PostgreSQL real, checa idempotência, roda o smoke test da API e os testes de integração com cobertura mínima de 90% (branches 85%) (relatório publicado como artefato `cobertura-backend`)
 6. **Imagens (só em pull request)** — build de cada serviço, análise Trivy e build multiplataforma (amd64 e arm64), sem publicar
 7. **Badges de cobertura (só na `main`)** — gera `coverage-lines` e `coverage-branches` a partir do relatório do c8 e publica na branch `badges`, lida pelos badges do topo
 

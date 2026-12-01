@@ -17,13 +17,26 @@ const MSG_PENDENTE =
   "Sua conta foi criada e está aguardando aprovação da Diretoria. " +
   "Você recebe acesso assim que ela liberar seu perfil.";
 
-// Só é instanciado se GOOGLE_CLIENT_ID estiver configurado — em ambientes
-// sem essa env (ex.: alguém rodando só com login por e-mail/senha),
-// loginWithGoogle() abaixo já falha com uma mensagem clara em vez de
-// quebrar a inicialização do servidor.
-const googleClient = process.env.GOOGLE_CLIENT_ID
-  ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID)
-  : null;
+// Confere a assinatura e a audience do ID token do Google e devolve o
+// payload. Só existe se GOOGLE_CLIENT_ID estiver configurado: sem essa env
+// (ex.: alguém rodando só com login por e-mail/senha), loginWithGoogle()
+// falha com uma mensagem clara em vez de quebrar a subida do servidor.
+export function criarVerificadorGoogle(clientId = process.env.GOOGLE_CLIENT_ID) {
+  if (!clientId) return null;
+  const client = new OAuth2Client(clientId);
+  return async (credential) => {
+    const ticket = await client.verifyIdToken({ idToken: credential, audience: clientId });
+    return ticket.getPayload();
+  };
+}
+
+let verificarCredencialGoogle = criarVerificadorGoogle();
+
+/* Os testes trocam o verificador por um falso (não há como gerar um ID token
+   real do Google no CI). Sem argumento, volta ao verificador da env. */
+export function definirVerificadorGoogle(verificador) {
+  verificarCredencialGoogle = verificador === undefined ? criarVerificadorGoogle() : verificador;
+}
 
 export const authService = {
   async login({ email, senha }) {
@@ -76,7 +89,7 @@ export const authService = {
     if (!credential) {
       throw ApiError.badRequest("credential (token do Google) é obrigatório");
     }
-    if (!googleClient) {
+    if (!verificarCredencialGoogle) {
       throw ApiError.badRequest(
         "Login com Google não está configurado neste ambiente (falta GOOGLE_CLIENT_ID)."
       );
@@ -84,12 +97,8 @@ export const authService = {
 
     let payload;
     try {
-      const ticket = await googleClient.verifyIdToken({
-        idToken: credential,
-        audience: process.env.GOOGLE_CLIENT_ID,
-      });
-      payload = ticket.getPayload();
-    } catch (err) {
+      payload = await verificarCredencialGoogle(credential);
+    } catch {
       throw ApiError.unauthorized("Token do Google inválido ou expirado");
     }
 
