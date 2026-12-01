@@ -23,3 +23,6 @@ loadtest/resultado*.json
 # Cobertura de testes (c8 e pytest-cov)
 coverage/
 .coverage
+# Testes do frontend (Playwright)
+test-results/
+playwright-report/

@@ -1,0 +1,301 @@
+// Fluxos principais do app: sessão, histórico do navegador, confirmações, CRUD de animais/insumos/equipe,
+// recuperação de senha e layout no celular. API simulada (apoio/api-completa.js).
+const { test, expect } = require('./apoio/fixtures');
+const { mockarApiCompleta, novoEstado, PROF, ALUNO } = require('./apoio/api-completa');
+
+async function preparar(page, usuario) {
+  const estado = novoEstado();
+  await mockarApiCompleta(page, estado, usuario || PROF);
+  return estado;
+}
+async function logar(page, email) {
+  await page.goto('/');
+  await page.fill('#loginEmail', email);
+  await page.fill('#loginSenha', 'senha123');
+  await page.click('#loginForm button[type=submit]');
+}
+async function entrarNoSetor(page, nome) {
+  await page.locator('#setorGrid .setor-tile', { hasText: nome }).click();
+  await expect(page.locator('#app')).toBeVisible();
+}
+async function comoProfessor(page) {
+  const estado = await preparar(page, PROF);
+  await logar(page, PROF.email);
+  await entrarNoSetor(page, 'Bovinocultura');
+  return estado;
+}
+const telaAtiva = function (page) { return page.evaluate(function () { return document.querySelector('.screen.active').id; }); };
+
+test.describe('sessão e navegação', function () {
+  test('setores mostram a sigla CN para a Cunicultura e o setor escolhido abre o painel', async function ({ page }) {
+    await preparar(page);
+    await logar(page, PROF.email);
+    await expect(page.locator('#setorGrid .setor-badge')).toHaveText(['BO', 'CN']);
+    await expect(page).toHaveURL(/#\/setores$/);
+    await entrarNoSetor(page, 'Bovinocultura');
+    await expect(page).toHaveURL(/#\/painel$/);
+    await expect(page.locator('.btn-trocar')).toHaveText('Trocar');
+  });
+
+  test('botão Voltar/Avançar do navegador percorre as abas e a seleção de setor', async function ({ page }) {
+    await comoProfessor(page);
+    await page.locator('#tab-rebanho').click();
+    await page.locator('#tab-estoque').click();
+    await page.locator('#tab-calendario').click();
+    await page.goBack();
+    await expect(page.locator('#estoque')).toHaveClass(/active/);
+    await expect(page.locator('#tab-estoque')).toHaveClass(/active/);
+    await page.goBack();
+    await expect(page.locator('#rebanho')).toHaveClass(/active/);
+    await page.goForward();
+    await expect(page.locator('#estoque')).toHaveClass(/active/);
+    await page.locator('.btn-trocar').click();
+    await expect(page.locator('#auth-setor')).toHaveClass(/active/);
+    await page.goBack();
+    await expect(page.locator('#estoque')).toHaveClass(/active/);
+  });
+
+  test('F5 não desloga: volta ao mesmo setor e à mesma aba', async function ({ page }) {
+    await comoProfessor(page);
+    await page.locator('#tab-estoque').click();
+    await page.reload();
+    await expect(page.locator('#app')).toBeVisible();
+    await expect(page.locator('#estoque')).toHaveClass(/active/);
+    await expect(page.locator('#setorAtual')).toHaveText('Bovinocultura');
+    await expect(page).toHaveURL(/#\/estoque$/);
+  });
+
+  test('sair da conta: Voltar do navegador não reabre o app e o F5 continua no login', async function ({ page }) {
+    await comoProfessor(page);
+    await page.locator('.icon-btn').click();
+    await page.locator('.user-menu-item.danger').click();
+    await expect(page.locator('#auth-login')).toHaveClass(/active/);
+    await expect(page).toHaveURL(/#\/entrar$/);
+    await page.goBack();
+    await expect(page.locator('#app')).toBeHidden();
+    await expect(page.locator('#auth-login')).toHaveClass(/active/);
+    await page.reload();
+    await expect(page.locator('#auth-login')).toHaveClass(/active/);
+  });
+
+  test('token vencido: o F5 leva ao login com aviso', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    estado.tokenVencido = true;
+    await page.reload();
+    await expect(page.locator('#auth-login')).toHaveClass(/active/);
+    await expect(page.locator('#loginError')).toContainText('sessão expirou');
+    expect(await page.evaluate(function () { return localStorage.getItem('sisgep_token'); })).toBeNull();
+  });
+
+  test('Meu perfil mostra os dados e Configurações são salvas e sobrevivem ao F5', async function ({ page }) {
+    await comoProfessor(page);
+    await page.locator('.icon-btn').click();
+    await page.locator('.user-menu-item', { hasText: 'Meu perfil' }).click();
+    await expect(page.locator('#perfilNome')).toHaveText('Profa Ana');
+    await expect(page.locator('#perfilEmail')).toHaveText('prof@ifpe.test');
+    await expect(page.locator('#perfilUeps')).toContainText('Cunicultura');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#modalPerfil')).toBeHidden();
+
+    await page.locator('.icon-btn').click();
+    await page.locator('.user-menu-item', { hasText: 'Configurações' }).click();
+    await page.check('#cfgTextoGrande');
+    await page.click('#formConfig button[type=submit]');
+    await expect(page.locator('body')).toHaveClass(/texto-grande/);
+    await page.reload();
+    await expect(page.locator('body')).toHaveClass(/texto-grande/);
+  });
+});
+
+test.describe('animais, insumos e equipe', function () {
+  test('excluir animal: confirmação própria; Cancelar e Esc mantêm, Excluir remove', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    let dialogos = 0;
+    page.on('dialog', function (d) { dialogos++; d.accept(); });
+    await page.locator('#tab-rebanho').click();
+    const linha = page.locator('#tabelaAnimais tr', { hasText: 'B-101' });
+    await linha.getByRole('button', { name: 'excluir' }).click();
+    await expect(page.locator('#modalConfirmar')).toBeVisible();
+    await expect(page.locator('#confirmarTexto')).toContainText('B-101');
+    await expect(page.locator('#confirmarCancelar')).toBeFocused();
+    await page.click('#confirmarCancelar');
+    await expect(linha).toBeVisible();
+    await linha.getByRole('button', { name: 'excluir' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#modalConfirmar')).toBeHidden();
+    await expect(linha).toBeVisible();
+    await linha.getByRole('button', { name: 'excluir' }).click();
+    await page.click('#confirmarOk');
+    await expect(linha).toHaveCount(0);
+    expect(estado.chamadas.some(function (c) { return c.m === 'DELETE' && c.p === '/ueps/1/animais/101'; })).toBe(true);
+    expect(dialogos).toBe(0); // nenhuma janela do navegador
+  });
+
+  test('editar animal abre o formulário preenchido; Esc na confirmação não fecha o formulário', async function ({ page }) {
+    await comoProfessor(page);
+    await page.locator('#tab-rebanho').click();
+    await page.locator('#tabelaAnimais tr', { hasText: 'B-102' }).getByRole('button', { name: 'editar' }).click();
+    await expect(page.locator('#modalAnimal')).toBeVisible();
+    await expect(page.locator('#anBrinco')).toHaveValue('B-102');
+    await page.click('#btnRemoverAnimal');
+    await expect(page.locator('#modalConfirmar')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#modalConfirmar')).toBeHidden();
+    await expect(page.locator('#modalAnimal')).toBeVisible();
+  });
+
+  test('editar insumo envia PATCH sem saldo; excluir avisa que o servidor ainda não tem a rota', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    const avisos = [];
+    page.on('dialog', function (d) { avisos.push(d.message()); d.accept(); });
+    await page.locator('#tab-estoque').click();
+    const linha = page.locator('#tabelaInsumos tr', { hasText: 'Ração bovina' });
+    await linha.getByRole('button', { name: 'editar' }).click();
+    await expect(page.locator('#modalInsumoTitulo')).toHaveText('Editar insumo');
+    await expect(page.locator('#insSaldoWrap')).toBeHidden();
+    await page.fill('#insNome', 'Ração bovina premium');
+    await page.fill('#insMinimo', '150');
+    await page.click('#btnSalvarInsumo');
+    await expect(page.locator('#modalInsumo')).toBeHidden();
+    const patch = estado.chamadas.filter(function (c) { return c.m === 'PATCH' && c.p === '/ueps/1/insumos/1'; })[0];
+    expect(patch.corpo.nome).toBe('Ração bovina premium');
+    expect(patch.corpo.estoqueMinimo).toBe(150);
+    expect('saldoInicial' in patch.corpo).toBe(false);
+
+    const editada = page.locator('#tabelaInsumos tr', { hasText: 'premium' });
+    await editada.getByRole('button', { name: 'excluir' }).click();
+    await page.click('#confirmarOk');
+    await expect.poll(function () { return avisos.join(' '); }).toContain('DELETE /ueps/:uepId/insumos/:id');
+    estado.deleteInsumoExiste = true;
+    await editada.getByRole('button', { name: 'excluir' }).click();
+    await page.click('#confirmarOk');
+    await expect(editada).toHaveCount(0);
+  });
+
+  test('Minha Equipe: editar integrante (nome, perfil, senha) e remover com confirmação própria', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    await page.locator('#tab-equipe').click();
+    const linha = page.locator('#tabelaEquipe tr', { hasText: 'Aluno Um' });
+    await linha.getByRole('button', { name: 'editar' }).click();
+    await expect(page.locator('#eqeEmail')).toHaveText('aluno1@ifpe.test');
+    await page.fill('#eqeNome', 'Aluno Um Silva');
+    await page.selectOption('#eqeRole', 'tecnico');
+    await page.fill('#eqeSenha', '12');
+    await page.click('#btnSalvarMembro');
+    await expect(page.locator('#equipeEditError')).toContainText('6 caracteres');
+    await page.fill('#eqeSenha', 'nova1234');
+    await page.click('#btnSalvarMembro');
+    await expect(page.locator('#modalEquipe')).toBeHidden();
+    const patch = estado.chamadas.filter(function (c) { return c.m === 'PATCH' && c.p === '/users/21'; })[0];
+    expect(patch.corpo).toEqual({ nome: 'Aluno Um Silva', role: 'TECNICO', ativo: true });
+    const senha = estado.chamadas.filter(function (c) { return c.p === '/users/21/senha'; })[0];
+    expect(senha.corpo.novaSenha).toBe('nova1234');
+    const editada = page.locator('#tabelaEquipe tr', { hasText: 'Aluno Um Silva' });
+    await editada.getByRole('button', { name: 'remover' }).click();
+    await page.click('#confirmarOk');
+    await expect(editada).toHaveCount(0);
+  });
+
+  test('aluno só vê "ver" e "movimentar" e não tem a aba Equipe', async function ({ page }) {
+    await preparar(page, ALUNO);
+    await logar(page, ALUNO.email);
+    await entrarNoSetor(page, 'Bovinocultura');
+    await page.locator('#tab-rebanho').click();
+    await expect(page.locator('#tabelaAnimais tr', { hasText: 'B-101' }).getByRole('button')).toHaveText(['ver']);
+    await page.locator('#tab-estoque').click();
+    await expect(page.locator('#tabelaInsumos tr', { hasText: 'Ração' }).getByRole('button')).toHaveText(['movimentar']);
+    await expect(page.locator('#tab-equipe')).toBeHidden();
+  });
+});
+
+test.describe('esqueci minha senha', function () {
+  test('leva o e-mail digitado, avisa se o servidor não tem a rota e confirma quando tem', async function ({ page }) {
+    const estado = await preparar(page);
+    await page.goto('/');
+    await page.fill('#loginEmail', 'fulano@ifpe.test');
+    await page.click('.auth-forgot button');
+    await expect(page.locator('#auth-esqueci')).toHaveClass(/active/);
+    await expect(page).toHaveURL(/#\/esqueci-senha$/);
+    await expect(page.locator('#esqueciEmail')).toHaveValue('fulano@ifpe.test');
+    await page.click('#btnEsqueci');
+    await expect(page.locator('#esqueciError')).toContainText('professor');
+    await page.reload();
+    await expect(page.locator('#auth-esqueci')).toHaveClass(/active/); // o F5 não perde a tela
+
+    estado.recuperacao = true;
+    await page.fill('#esqueciEmail', 'fulano@ifpe.test');
+    await page.click('#btnEsqueci');
+    await expect(page.locator('#esqueciOk')).toContainText('Se existir uma conta');
+    await expect(page.locator('#esqueciForm')).toBeHidden();
+  });
+
+  test('link do e-mail: valida a senha, rejeita token ruim e aceita o certo', async function ({ page }) {
+    const estado = await preparar(page);
+    await page.goto('/#/redefinir-senha?token=ruim');
+    await expect(page.locator('#auth-redefinir')).toHaveClass(/active/);
+    await page.fill('#redSenha', '123');
+    await page.fill('#redSenha2', '123');
+    await page.click('#btnRedefinir');
+    await expect(page.locator('#redefinirError')).toContainText('6 caracteres');
+    await page.fill('#redSenha', 'abcdef');
+    await page.fill('#redSenha2', 'abcdeX');
+    await page.click('#btnRedefinir');
+    await expect(page.locator('#redefinirError')).toContainText('não conferem');
+    await page.fill('#redSenha2', 'abcdef');
+    await page.click('#btnRedefinir');
+    await expect(page.locator('#redefinirError')).toContainText('expirado');
+
+    await page.goto('/#/redefinir-senha?token=tok123');
+    await page.reload();
+    await page.fill('#redSenha', 'abcdef');
+    await page.fill('#redSenha2', 'abcdef');
+    await page.click('#btnRedefinir');
+    await expect(page.locator('#auth-login')).toHaveClass(/active/);
+    await expect(page).toHaveURL(/#\/entrar$/);
+    const envio = estado.chamadas.filter(function (c) { return c.p === '/auth/redefinir-senha'; }).pop();
+    expect(envio.corpo).toEqual({ token: 'tok123', novaSenha: 'abcdef' });
+  });
+
+  test('sem token, #/redefinir-senha cai no login', async function ({ page }) {
+    await preparar(page);
+    await page.goto('/#/redefinir-senha');
+    await expect(page.locator('#auth-login')).toHaveClass(/active/);
+  });
+});
+
+test.describe('celular (375 px)', function () {
+  test.use({ viewport: { width: 375, height: 760 } });
+
+  test('nenhuma aba estoura a largura da tela', async function ({ page }) {
+    await comoProfessor(page);
+    for (const aba of ['painel', 'rebanho', 'estoque', 'calendario', 'equipe']) {
+      await page.locator('#tab-' + aba).click();
+      await expect(page.locator('#' + aba)).toHaveClass(/active/);
+      const estouro = await page.evaluate(function () { return document.documentElement.scrollWidth - document.documentElement.clientWidth; });
+      expect(estouro, 'estouro horizontal na aba ' + aba).toBe(0);
+    }
+  });
+
+  test('tabela vira cartão com rótulos e botões fáceis de tocar', async function ({ page }) {
+    await comoProfessor(page);
+    await page.locator('#tab-rebanho').click();
+    const linha = page.locator('#tabelaAnimais tr', { hasText: 'B-101' });
+    await expect(linha).toBeVisible();
+    expect(await linha.evaluate(function (tr) { return getComputedStyle(tr).display; })).toBe('block');
+    expect(await linha.locator('td').evaluateAll(function (tds) { return tds.map(function (td) { return td.getAttribute('data-label'); }); }))
+      .toEqual(['ID', 'Raça', 'Categoria', 'Fase', 'Status', 'Ações']);
+    const caixa = await linha.getByRole('button', { name: 'editar' }).boundingBox();
+    expect(caixa.height).toBeGreaterThanOrEqual(38);
+  });
+
+  test('aba ativa fica visível na faixa de abas e o menu do usuário cabe na tela', async function ({ page }) {
+    await comoProfessor(page);
+    await page.locator('#tab-equipe').click();
+    await expect.poll(function () {
+      return page.evaluate(function () { const r = document.getElementById('tab-equipe').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; });
+    }).toBe(true);
+    await page.locator('.icon-btn').click();
+    const cabe = await page.evaluate(function () { const r = document.getElementById('userMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; });
+    expect(cabe).toBe(true);
+  });
+});

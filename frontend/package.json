@@ -5,11 +5,17 @@
   "description": "Frontend estático (HTML/CSS/JS) da Gestão UEP",
   "scripts": {
     "lint:css": "stylelint \"src/**/*.css\"",
-    "lint:html": "htmlhint \"src/**/*.html\""
+    "lint:html": "htmlhint \"src/**/*.html\"",
+    "test:e2e": "cross-env COVERAGE=0 playwright test",
+    "test:coverage": "playwright test"
   },
   "license": "Apache-2.0",
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "1.60",
+    "cross-env": "^10.1.0",
     "htmlhint": "^1.1.4",
+    "monocart-coverage-reports": "^3.2.1",
     "stylelint": "^16.26.1",
     "stylelint-config-recommended": "^14.0.1"
   },
