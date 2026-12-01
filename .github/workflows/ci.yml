@@ -134,22 +134,33 @@ jobs:
           pip install -r requirements-dev.txt --break-system-packages
           pytest test/ -v --cov=scripts --cov-report=term-missing --cov-fail-under=70
 
-      # As ferramentas de teste do frontend (axe-core, monocart) exigem Node 22 ou superior;
-      # o backend continua no Node 20 (os testes dele ja rodaram acima).
+  # 3b. TESTES DO FRONTEND — Playwright + Chromium com a API simulada (nao precisa de
+  #     banco nem de backend). Job proprio em ubuntu-24.04 porque o Playwright ainda nao
+  #     suporta Chromium no ubuntu-latest (26.04), e as ferramentas de teste exigem Node 22.
+  #     Falha se a cobertura de linhas do js/script.js ficar abaixo de 55%.
+  test-frontend:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
-      # Testes de interface (Playwright + Chromium) com a API simulada: nao precisam de
-      # banco nem de backend. Falha se a cobertura de linhas do js/script.js ficar < 55%.
-      - name: Testes do frontend (Playwright, cobertura minima 55%)
+      - name: Instalar dependencias
         working-directory: ./frontend
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npm run test:coverage
+        run: npm ci
+
+      - name: Instalar o Chromium do Playwright
+        working-directory: ./frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Testes do frontend (cobertura minima 55%)
+        working-directory: ./frontend
+        run: npm run test:coverage
         env:
           CI: "true"
 
