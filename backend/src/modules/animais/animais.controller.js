@@ -2,6 +2,7 @@ import { animaisService } from "./animais.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { resolverEscopo } from "../ueps/ueps.acesso.js";
 import { validarFiltros } from "./animais.validators.js";
+import { registrarEvento, eventoDaRequisicao } from "../auditoria/auditoria.service.js";
 
 const MAX_LIMIT = 100;
 
@@ -72,7 +73,28 @@ export const animaisController = {
   }),
 
   update: asyncHandler(async (req, res) => {
-    const animal = await animaisService.update(await escopoDe(req, null), req.params.id, req.body);
+    const { animal, justificativa, anterior } = await animaisService.update(
+      await escopoDe(req, null),
+      req.params.id,
+      req.body,
+      req.user
+    );
+    if (justificativa) {
+      // correção fora das transições normais: quem, de quê para quê e por quê
+      await registrarEvento(
+        eventoDaRequisicao(req, "animais.correcao_de_estado", {
+          alvoTipo: "animais",
+          alvoId: animal.id,
+          uepId: animal.uep_id,
+          statusHttp: 200,
+          detalhes: {
+            justificativa,
+            de: { status: anterior.status_reprodutivo, motivo: anterior.motivo_indisponibilidade },
+            para: { status: animal.status_reprodutivo, motivo: animal.motivo_indisponibilidade },
+          },
+        })
+      );
+    }
     res.json(animal);
   }),
 

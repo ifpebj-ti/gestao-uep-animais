@@ -1,3 +1,4 @@
+import { mesesEntre, IDADE_MINIMA_REPRODUTIVA_MESES } from "../animais/animais.estados.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { parseId, parseEnumOpcional, parseTexto, parseData } from "../../utils/validacao.js";
 
@@ -82,6 +83,26 @@ export function validarEstadoFinal(final, animal) {
   }
   if (final.tipo === "GESTACAO" && animal && animal.sexo !== "FEMEA") {
     throw ApiError.badRequest("Gestação só pode ser registrada para uma fêmea.");
+  }
+  // CONS-18: nada acontece com um animal depois do óbito ou da venda...
+  if (animal && ["OBITO", "VENDIDO"].includes(animal.motivo_indisponibilidade)) {
+    const desde = animal.indisponivel_desde;
+    if (!desde || final.data > desde) {
+      throw ApiError.badRequest(
+        `O animal está registrado como ${animal.motivo_indisponibilidade === "OBITO" ? "óbito" : "vendido"}` +
+          (desde ? ` desde ${desde}` : "") + ": não recebe atividades depois disso."
+      );
+    }
+  }
+  // ...nem antes de ele nascer, e gestação só com idade reprodutiva
+  if (animal?.data_nascimento && final.data < animal.data_nascimento) {
+    throw ApiError.badRequest("A data da atividade é anterior ao nascimento do animal.");
+  }
+  if (final.tipo === "GESTACAO" && animal?.data_nascimento &&
+      mesesEntre(animal.data_nascimento, final.data) < IDADE_MINIMA_REPRODUTIVA_MESES) {
+    throw ApiError.badRequest(
+      `Gestação exige pelo menos ${IDADE_MINIMA_REPRODUTIVA_MESES} meses de idade do animal na data informada.`
+    );
   }
 }
 
