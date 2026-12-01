@@ -1,7 +1,10 @@
 import { uepsRepository } from "./ueps.repository.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { UEP_TIPOS } from "../../config/enums.js";
-import { parseId, parseEnumOpcional } from "../../utils/validacao.js";
+import { parseId, parseEnumOpcional, parseTexto, parseBooleanoOpcional } from "../../utils/validacao.js";
+import { ROLES } from "../../config/roles.js";
+import { usersRepository } from "../users/users.repository.js";
+import { uepsAcessiveis } from "./ueps.acesso.js";
 
 function assertValidTipo(tipo) {
   if (!UEP_TIPOS.includes(tipo)) {
@@ -11,31 +14,76 @@ function assertValidTipo(tipo) {
   }
 }
 
+/* Corpo de criação/edição (CONS-19): tipos e tamanhos conferidos aqui, para
+   um nome em forma de objeto ou longo demais virar 400, não 500. */
+function validarCorpo(body, { parcial }) {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    throw ApiError.badRequest("Corpo da requisição inválido.");
+  }
+  const dados = {};
+  if (!parcial || body.nome !== undefined) {
+    dados.nome = parseTexto(body.nome, "nome", { max: 150, obrigatorio: true });
+  }
+  if (!parcial || body.tipo !== undefined) {
+    if (!body.tipo) throw ApiError.badRequest("nome e tipo são obrigatórios");
+    if (typeof body.tipo !== "string") throw ApiError.badRequest("tipo inválido.");
+    assertValidTipo(body.tipo);
+    dados.tipo = body.tipo;
+  }
+  if (body.descricao !== undefined) dados.descricao = parseTexto(body.descricao, "descricao", { max: 1000 });
+  if (body.responsavelId !== undefined && body.responsavelId !== null && body.responsavelId !== "") {
+    dados.responsavelId = parseId(body.responsavelId, "responsavelId");
+  }
+  if (parcial && body.ativo !== undefined) dados.ativo = parseBooleanoOpcional(body.ativo, "ativo");
+  return dados;
+}
+
+/* Responsável pelo setor só pode ser um Professor ativo (CONS-30); antes
+   qualquer id de usuário era aceito, inclusive de Aluno. */
+async function validarResponsavel(responsavelId) {
+  if (responsavelId === undefined) return;
+  const user = await usersRepository.findById(responsavelId);
+  if (!user || user.role !== ROLES.PROFESSOR || !user.ativo) {
+    throw ApiError.badRequest("O responsável pela UEP precisa ser um Professor ativo.");
+  }
+}
+
 export const uepsService = {
-  async list(filters = {}) {
-    return uepsRepository.findAll({
+  /* Diretoria vê todas; os demais, só as UEPs a que têm acesso (CONS-14).
+     Antes qualquer conta logada listava todos os setores com responsável e
+     total de animais. */
+  async list(filters = {}, user) {
+    const ueps = await uepsRepository.findAll({
       ...filters,
       tipo: parseEnumOpcional(filters.tipo, UEP_TIPOS, "tipo"),
     });
+    if (!user || user.role === ROLES.ADMIN) return ueps;
+    const acessiveis = await uepsAcessiveis(user);
+    return ueps.filter((u) => acessiveis.includes(u.id));
   },
 
-  async getById(idRaw) {
+  /* UEP fora do alcance responde 404, igual a inexistente. */
+  async getById(idRaw, user) {
     const id = parseId(idRaw, "id");
     const uep = await uepsRepository.findById(id);
     if (!uep) throw ApiError.notFound("UEP não encontrada");
+    if (user && user.role !== ROLES.ADMIN && !(await uepsAcessiveis(user)).includes(uep.id)) {
+      throw ApiError.notFound("UEP não encontrada");
+    }
     return uep;
   },
 
-  async create({ nome, tipo, descricao, responsavelId }) {
-    if (!nome || !tipo) throw ApiError.badRequest("nome e tipo são obrigatórios");
-    assertValidTipo(tipo);
-    return uepsRepository.create({ nome, tipo, descricao, responsavelId });
+  async create(body) {
+    const dados = validarCorpo(body, { parcial: false });
+    await validarResponsavel(dados.responsavelId);
+    return uepsRepository.create(dados);
   },
 
-  async update(idRaw, data = {}) {
+  async update(idRaw, body = {}) {
     const id = parseId(idRaw, "id");
-    if (data.tipo) assertValidTipo(data.tipo);
-    const updated = await uepsRepository.update(id, data);
+    const dados = validarCorpo(body, { parcial: true });
+    await validarResponsavel(dados.responsavelId);
+    const updated = await uepsRepository.update(id, dados);
     if (!updated) throw ApiError.notFound("UEP não encontrada");
     return updated;
   },

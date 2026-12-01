@@ -5,15 +5,15 @@ import { parseBooleanoOpcional } from "../../utils/validacao.js";
 export const uepsController = {
   list: asyncHandler(async (req, res) => {
     const { tipo, ativo } = req.query;
-    const ueps = await uepsService.list({
-      tipo,
-      ativo: parseBooleanoOpcional(ativo, "ativo"),
-    });
+    const ueps = await uepsService.list(
+      { tipo, ativo: parseBooleanoOpcional(ativo, "ativo") },
+      req.user
+    );
     res.json(ueps);
   }),
 
   getById: asyncHandler(async (req, res) => {
-    const uep = await uepsService.getById(req.params.id);
+    const uep = await uepsService.getById(req.params.id, req.user);
     res.json(uep);
   }),
 
