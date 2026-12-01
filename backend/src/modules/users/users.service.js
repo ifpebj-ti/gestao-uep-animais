@@ -257,6 +257,7 @@ export const usersService = {
       }
     }
 
+    if (nome !== undefined) nome = parseTexto(nome, "nome", { max: 150, obrigatorio: true });
     const updated = await usersRepository.update(target.id, { nome, role, ativo });
 
     if (mudaUeps) {

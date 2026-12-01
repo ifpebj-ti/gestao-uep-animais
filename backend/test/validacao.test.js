@@ -28,3 +28,12 @@ test("parseBooleanoOpcional entende true/false e recusa o resto", () => {
   assert.equal(parseBooleanoOpcional("false", "ativo"), false);
   assert.throws(() => parseBooleanoOpcional("sim", "ativo"), (e) => e.statusCode === 400);
 });
+
+test("parseTexto recusa marcação HTML, mas aceita < comum (CONS-05)", async () => {
+  const { parseTexto } = await import("../src/utils/validacao.js");
+  for (const v of ["<b>x</b>", "<img src=x onerror=alert(5)>", "a < script>", "</div>", "<!-- x -->", "<svg/onload=1>"]) {
+    assert.throws(() => parseTexto(v, "brinco"), (e) => e.statusCode === 400 && /marcação HTML/.test(e.message), v);
+  }
+  assert.equal(parseTexto("peso < 300 kg", "obs"), "peso < 300 kg");
+  assert.equal(parseTexto("3 > 2 e 1 <2", "obs"), "3 > 2 e 1 <2");
+});
