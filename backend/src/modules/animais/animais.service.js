@@ -4,6 +4,7 @@ import { ApiError } from "../../utils/ApiError.js";
 import { parseId, parseTexto } from "../../utils/validacao.js";
 import { validarAnimal } from "./animais.validators.js";
 import { validarCoerencia, validarGenealogia } from "./animais.genetica.js";
+import { validarTransicao } from "./animais.estados.js";
 import { resolverDisponibilidade } from "./animais.disponibilidade.js";
 import { hojeISO } from "../../utils/validacao.js";
 
@@ -118,6 +119,7 @@ export const animaisService = {
     if (!uep) throw ApiError.notFound(`UEP ${uepId} não encontrada`);
 
     await validarRegrasGeneticas({ ...dados, uep_id: uepId }, dados);
+    validarTransicao({}, dados, { hoje: hojeISO() });
     const disponibilidade = resolverDisponibilidade({}, dados, hojeISO());
     return animaisRepository.create({
       ...dados,
@@ -127,12 +129,21 @@ export const animaisService = {
     });
   },
 
-  async update(escopo, id, body) {
+  /* Devolve { animal, justificativa }: justificativa != null quando a
+     mudança foi uma correção fora das transições normais (vai para a
+     trilha de auditoria pelo controller). */
+  async update(escopo, id, body, ator = {}) {
     const atual = await carregarNoEscopo(escopo, id);
     const dados = validarAnimal(body, { parcial: true });
     await validarRegrasGeneticas({ ...atual, ...dados }, dados);
+    const justificativa = validarTransicao(atual, dados, {
+      role: ator.role,
+      justificativa: body?.justificativa,
+      hoje: hojeISO(),
+    });
     const disponibilidade = resolverDisponibilidade(atual, dados, hojeISO());
-    return animaisRepository.update(atual.id, { ...dados, ...disponibilidade });
+    const animal = await animaisRepository.update(atual.id, { ...dados, ...disponibilidade });
+    return { animal, justificativa, anterior: atual };
   },
 
   async disponibilidade(escopo, filtros = {}) {

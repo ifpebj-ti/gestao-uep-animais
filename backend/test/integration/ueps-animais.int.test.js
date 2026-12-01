@@ -124,7 +124,11 @@ describe("Integração: UEPs, isolamento por setor e animais", { skip: MOTIVO_SK
     assert.equal(disp.indisponiveis, 2);
     assert.equal((await api(`${base}?motivoIndisponibilidade=VENDIDO`, { token: c.tokenAluno })).dados.length, 1);
     assert.equal((await api(`/animais/disponibilidade?uepId=${c.uep.id}`, { token: c.tokenAdmin })).dados.total, 5);
-    r = await api(`${base}/${ids.vaca}`, { metodo: "PATCH", token: c.tokenProf, body: { statusReprodutivo: "VAZIA" } });
+    // sair do descarte é correção: exige justificativa (CONS-18)
+    assert.equal((await api(`${base}/${ids.vaca}`, { metodo: "PATCH", token: c.tokenProf, body: { statusReprodutivo: "VAZIA" } })).status, 400);
+    r = await api(`${base}/${ids.vaca}`, {
+      metodo: "PATCH", token: c.tokenProf, body: { statusReprodutivo: "VAZIA", justificativa: "descarte lançado por engano" },
+    });
     assert.equal(r.dados.disponivel, true, "saiu do descarte volta a ficar disponivel");
   });
 
