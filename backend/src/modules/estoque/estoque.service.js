@@ -104,6 +104,20 @@ export const estoqueService = {
     return avaliarNivel(atualizado);
   },
 
+  /* DELETE /ueps/:uepId/insumos/:id — a tela de estoque já tinha o botão
+     "excluir" (com confirmação), mas a rota não existia. O histórico de
+     movimentações do insumo vai junto; a exclusão fica na trilha de
+     auditoria. Devolve o insumo removido e quantas movimentações saíram. */
+  async removeInsumo(uepIdRaw, insumoIdRaw) {
+    const uepId = parseId(uepIdRaw, "uepId");
+    const insumoId = parseId(insumoIdRaw, "insumoId");
+    const insumo = await estoqueRepository.findInsumo(uepId, insumoId);
+    if (!insumo) throw ApiError.notFound("Insumo não encontrado nesta UEP.");
+    const removido = await estoqueRepository.removeInsumo(uepId, insumoId);
+    if (!removido) throw ApiError.notFound("Insumo não encontrado nesta UEP.");
+    return { insumo, ...removido };
+  },
+
   async listMovimentacoes(uepIdRaw, query = {}) {
     const uepId = parseId(uepIdRaw, "uepId");
     const filtros = {};
