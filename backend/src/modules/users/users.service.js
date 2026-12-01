@@ -295,6 +295,18 @@ export const usersService = {
     return { token: tokenDeSessao(atualizada) };
   },
 
+  async removeSelf(actorId, { senhaAtual } = {}) {
+    const conta = await usersRepository.findCredenciaisById(actorId);
+    if (!conta) throw ApiError.unauthorized("Sessão encerrada. Entre novamente.");
+    await conferirSenhaAtual(conta, senhaAtual);
+    if (conta.role === ROLES.ADMIN && (await usersRepository.contarDiretoriaAtiva()) <= 1) {
+      throw ApiError.conflict(
+        "Você é a única conta ativa da Diretoria. Crie ou reative outra antes de apagar esta."
+      );
+    }
+    await usersRepository.remove(conta.id);
+  },
+
   async remove(actor, id) {
     const target = await carregarNoEscopo(actor, id);
     await usersRepository.remove(target.id);

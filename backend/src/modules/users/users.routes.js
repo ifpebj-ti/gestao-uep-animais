@@ -15,6 +15,10 @@ router.get("/me", usersController.me);
 // token novo; as outras sessões da conta são encerradas.
 router.patch("/me/senha", usersController.changeOwnPassword);
 
+// Autoexclusão (LGPD): apaga a própria conta, confirmando a senha. A última
+// conta ativa da Diretoria não pode se apagar.
+router.delete("/me", usersController.removeSelf);
+
 // Gestão de usuários: ADMIN (só Professores) e PROFESSOR (só a própria
 // equipe). O escopo de cada um é aplicado no service (users.policy.js).
 router.get("/", authorize(...USER_MANAGEMENT_ROLES), usersController.list);

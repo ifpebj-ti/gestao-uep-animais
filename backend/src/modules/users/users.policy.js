@@ -1,4 +1,4 @@
-import { ROLES, MANAGEABLE_ROLES_BY } from "../../config/roles.js";
+import { ROLES, MANAGEABLE_ROLES_BY, TEAM_ROLES } from "../../config/roles.js";
 import { ApiError } from "../../utils/ApiError.js";
 
 /*
@@ -18,16 +18,24 @@ function isProfessor(actor) {
   return actor?.role === ROLES.PROFESSOR;
 }
 
+/* Conta de equipe sem professor (o professor foi removido, ou veio do
+   antigo autocadastro): sem a Diretoria, ninguém alcançava essas contas
+   para desativar ou remover (CONS-09). */
+export function isContaSemVinculo(target) {
+  return Boolean(target) && TEAM_ROLES.includes(target.role) && target.professor_id == null;
+}
+
 /* Alvo fora do escopo de quem está logado responde 404 (e não 403) de
    propósito: um Professor não deve nem conseguir descobrir se existe um
    usuário com aquele id na equipe de outro colega. */
 export function assertCanManage(actor, target) {
-  const foraDoEscopo =
-    !target ||
-    !manageableRoles(actor).includes(target.role) ||
-    (isProfessor(actor) && Number(target.professor_id) !== Number(actor.id));
+  const noEscopoNormal =
+    Boolean(target) &&
+    manageableRoles(actor).includes(target.role) &&
+    !(isProfessor(actor) && Number(target.professor_id) !== Number(actor.id));
+  const semVinculoParaDiretoria = actor?.role === ROLES.ADMIN && isContaSemVinculo(target);
 
-  if (foraDoEscopo) {
+  if (!noEscopoNormal && !semVinculoParaDiretoria) {
     throw ApiError.notFound("Usuário não encontrado");
   }
 }
@@ -43,11 +51,17 @@ export function assertCanAssignRole(actor, role) {
 }
 
 /* Filtros de GET /users. Nunca devolve "todo mundo":
-   - ADMIN: sempre role = PROFESSOR (pedir outro role é 403)
+   - ADMIN: Professores; com ?semVinculo=true, as contas de equipe sem
+     professor; com ?role=ADMIN, a lista da Diretoria (só leitura)
    - PROFESSOR: sempre professorId = ele mesmo, vindo do token. Um
      ?professorId= de outra pessoa é 403; sem o parâmetro, filtra sozinho. */
-export function scopeListFilters(actor, { role, ativo, professorId } = {}) {
+export function scopeListFilters(actor, { role, ativo, professorId, semVinculo } = {}) {
   const permitidos = manageableRoles(actor);
+
+  if (actor?.role === ROLES.ADMIN) {
+    if (semVinculo) return { roles: TEAM_ROLES, ativo, semVinculo: true };
+    if (role === ROLES.ADMIN) return { roles: [ROLES.ADMIN], ativo };
+  }
 
   if (role && !permitidos.includes(role)) {
     throw ApiError.forbidden(`Seu perfil só pode listar: ${permitidos.join(", ")}.`);
