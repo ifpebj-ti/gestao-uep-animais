@@ -154,40 +154,49 @@ async function postCru(caminho, corpoTexto) {
     assert(dados.status === "ok", `status esperado ok, veio ${JSON.stringify(dados)}`);
   });
 
-  await checa(3, "POST /auth/register exige senha com 6+ caracteres (400)", async () => {
-    await api("/auth/register", {
-      metodo: "POST",
-      body: { nome: "Senha Curta", email: `curta.${Date.now()}@teste.com`, senha: "123", role: "ALUNO" },
-      esperado: 400,
-    });
-  });
-
-  await checa(3, "POST /auth/register cria um ALUNO", async () => {
-    const { dados } = await api("/auth/register", {
+  await checa(3, "POST /auth/register esta desligado: 403 igual para qualquer corpo", async () => {
+    const a = await api("/auth/register", {
       metodo: "POST",
       body: { nome: "Aluno Smoke", email: emailAluno, senha: "senha123", role: "ALUNO" },
-      esperado: 201,
+      esperado: 403,
     });
-    assert(dados.token, "resposta sem token");
-    assert(dados.user?.role === "ALUNO", `role esperado ALUNO, veio ${dados.user?.role}`);
-    tokenAluno = dados.token;
-    alunoId = dados.user.id;
+    const b = await api("/auth/register", { metodo: "POST", body: { role: "ADMIN" }, esperado: 403 });
+    assert(a.dados.error === b.dados.error, "as respostas deveriam ser iguais");
   });
 
-  await checa(3, "POST /auth/register barra autocadastro como ADMIN", async () => {
-    await api("/auth/register", {
+  await checa(3, "Senha fraca e recusada (400)", async () => {
+    await api("/users", {
       metodo: "POST",
-      body: { nome: "Invasor", email: `x.${Date.now()}@teste.com`, senha: "senha123", role: "ADMIN" },
+      token: tokenAdmin,
+      body: { nome: "Senha Fraca", email: `fraca.${Date.now()}@ifpe.edu.br`, senha: "123", role: "PROFESSOR" },
       esperado: 400,
     });
   });
 
-  await checa(3, "POST /auth/register barra e-mail duplicado", async () => {
-    await api("/auth/register", {
+  // Conta de equipe SEM UEP para os testes de isolamento: o professor dela
+  // perde a UEP e a equipe fica "solta" (mesmo efeito do antigo autocadastro).
+  let profBase = null;
+  let tokenProfBase = null;
+  await checa(3, "Prepara uma conta de ALUNO sem UEP (professor perdeu a UEP)", async () => {
+    const { dados: ueps } = await api("/ueps", { token: tokenAdmin, esperado: 200 });
+    const emailProf = `smoke.profbase.${Date.now()}@ifpe.edu.br`;
+    profBase = (await api("/users", {
       metodo: "POST",
-      body: { nome: "Duplicado", email: emailAluno, senha: "senha123", role: "ALUNO" },
-      esperado: 409,
-    });
+      token: tokenAdmin,
+      body: { nome: "Prof Base Smoke", email: emailProf, senha: "senha123", role: "PROFESSOR", uepIds: [ueps[0].id] },
+      esperado: 201,
+    })).dados;
+    tokenProfBase = (await api("/auth/login", { metodo: "POST", body: { email: emailProf, senha: "senha123" }, esperado: 200 })).dados.token;
+    alunoId = (await api("/users", {
+      metodo: "POST",
+      token: tokenProfBase,
+      body: { nome: "Aluno Smoke", email: emailAluno, senha: "senha123", role: "ALUNO" },
+      esperado: 201,
+    })).dados.id;
+    await api(`/users/${profBase.id}`, { metodo: "PATCH", token: tokenAdmin, body: { uepIds: [] }, esperado: 200 });
+    tokenAluno = (await api("/auth/login", { metodo: "POST", body: { email: emailAluno, senha: "senha123" }, esperado: 200 })).dados.token;
+    const { dados: me } = await api("/users/me", { token: tokenAluno, esperado: 200 });
+    assert(me.uep_id === null && me.ueps.length === 0, "o aluno deveria ficar sem UEP");
   });
 
   await checa(3, "GET /users/me devolve o proprio perfil", async () => {
@@ -290,7 +299,7 @@ async function postCru(caminho, corpoTexto) {
   // ─────────────────────────────────────────────────────────────
   // Professor com acesso SO a UEP do smoke e um ALUNO da equipe dele nessa
   // UEP. As leituras de "perfil somente-leitura" dos blocos seguintes usam
-  // esse aluno (tokenAlunoUep); o aluno do autocadastro (tokenAluno) nao
+  // esse aluno (tokenAlunoUep); o aluno sem UEP (tokenAluno) nao
   // tem UEP nenhuma e passa a receber 403 nos dados de qualquer setor.
   let profUep = null;
   let tokenProfUep = null;
@@ -338,7 +347,7 @@ async function postCru(caminho, corpoTexto) {
     });
   });
 
-  await checa(4, "Conta sem UEP (autocadastro) nao acessa dados de setor nenhum (403)", async () => {
+  await checa(4, "Conta sem UEP nao acessa dados de setor nenhum (403)", async () => {
     await api(`/ueps/${uepId}/animais`, { token: tokenAluno, esperado: 403 });
   });
 
@@ -1236,6 +1245,8 @@ async function postCru(caminho, corpoTexto) {
       await api(`/animais/${id}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
     }
     await api(`/ueps/${uepId}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
+    if (alunoId) await api(`/users/${alunoId}`, { metodo: "DELETE", token: tokenProfBase, esperado: 204 });
+    if (profBase) await api(`/users/${profBase.id}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
     if (alunoUepId) {
       await api(`/users/${alunoUepId}`, { metodo: "DELETE", token: tokenProfUep, esperado: 204 });
     }
@@ -1251,9 +1262,6 @@ async function postCru(caminho, corpoTexto) {
     }
     // Token de uma conta removida deixa de valer na hora (nao espera expirar)
     if (tokenProfA) await api("/users/me", { token: tokenProfA, esperado: 401 });
-    // O ALUNO do autocadastro (alunoId) fica no banco: pela hierarquia nova a
-    // Diretoria so remove Professores e ele nao tem professor responsavel.
-    // Cada execucao usa um e-mail unico, entao isso nao quebra rodadas seguintes.
   });
 
   // ─────────────────────────────────────────────────────────────

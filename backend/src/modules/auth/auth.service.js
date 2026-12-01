@@ -1,19 +1,21 @@
 import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import { usersRepository } from "../users/users.repository.js";
-import { usersService } from "../users/users.service.js";
 import { tokenDeSessao } from "../../utils/jwt.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { isEmailInstitucional } from "../../utils/emailInstitucional.js";
 import { limites } from "../../utils/limiteTentativas.js";
 import { usaSenhaPadraoPublica } from "../../db/contasSemente.js";
 
-// Papéis que permitem autocadastro público (POST /auth/register).
-// PROFESSOR saiu daqui: com a hierarquia nova, Professor gerencia equipe,
-// então virar Professor exige avaliação da Diretoria — ou ela concede o
-// acesso pelo Controle de Acesso, ou a pessoa entra com o Google (conta
-// nasce pendente e a Diretoria aprova).
-const SELF_REGISTER_ROLES = ["ALUNO", "TECNICO", "ESTAGIARIO"];
+/* Autocadastro público desligado (CONS-09, CONS-10, CONS-32): qualquer
+   pessoa criava conta ativa, com qualquer e-mail, e a resposta 409 revelava
+   quem já tinha cadastro. As contas entram por dois caminhos controlados:
+   o Professor cadastra a equipe (Minha Equipe) e Professores entram pelo
+   Google com e-mail institucional (conta pendente até a Diretoria aprovar). */
+export const MSG_CADASTRO_FECHADO =
+  "O cadastro não é feito por aqui. Alunos, técnicos e estagiários são cadastrados pelo professor " +
+  "responsável, na aba Minha Equipe. Professores entram com o e-mail institucional pelo botão " +
+  '"Continuar com o Google" e aguardam a liberação da Diretoria.';
 
 const MSG_PENDENTE =
   "Sua conta foi criada e está aguardando aprovação da Diretoria. " +
@@ -184,21 +186,9 @@ export const authService = {
     await usersRepository.encerrarSessoes(userId);
   },
 
-  async register({ nome, email, senha, role }) {
-    if (!role || !SELF_REGISTER_ROLES.includes(role)) {
-      throw ApiError.badRequest(
-        `Autocadastro não permitido para o perfil '${role}'. ` +
-        `Perfis aceitos: ${SELF_REGISTER_ROLES.join(", ")}`
-      );
-    }
-
-    // createAccount já valida campos obrigatórios, e-mail duplicado e hash da senha
-    const user = await usersService.createAccount({ nome, email, senha, role });
-    const token = tokenDeSessao(user);
-
-    return {
-      token,
-      user: { id: user.id, nome: user.nome, email: user.email, role: user.role },
-    };
+  /* POST /auth/register: sempre 403 com a orientação acima, sem olhar o
+     corpo, para não revelar nada sobre contas existentes. */
+  register() {
+    throw ApiError.forbidden(MSG_CADASTRO_FECHADO);
   },
 };

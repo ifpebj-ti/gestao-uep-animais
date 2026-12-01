@@ -63,9 +63,8 @@ export const authController = {
     res.status(204).send();
   }),
 
-  register: asyncHandler(async (req, res) => {
-    const result = await authService.register(req.body);
-    res.status(201).json(result);
+  register: asyncHandler(async () => {
+    authService.register();
   }),
 
   loginGoogle: asyncHandler(async (req, res) => {

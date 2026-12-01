@@ -27,15 +27,19 @@ describe("Integração: autenticação, sessão e usuários", { skip: MOTIVO_SKI
     assert.equal((await api("/auth/login", { metodo: "POST", body: { email: "ninguem@x.com", senha: "123456" } })).status, 401);
   });
 
-  it("register: perfis permitidos, senha minima, duplicado 409", async () => {
+  it("register: autocadastro desligado responde 403 igual para qualquer corpo e não cria conta", async () => {
     const email = `int.reg.${sufixo()}@teste.com`;
-    const r = await api("/auth/register", { metodo: "POST", body: { nome: "Reg", email, senha: "senha123", role: "ESTAGIARIO" } });
-    assert.equal(r.status, 201);
-    assert.ok(r.dados.token);
-    assert.equal((await api("/auth/register", { metodo: "POST", body: { nome: "Reg", email, senha: "senha123", role: "ESTAGIARIO" } })).status, 409);
-    assert.equal((await api("/auth/register", { metodo: "POST", body: { nome: "X", email: `x${email}`, senha: "123", role: "ALUNO" } })).status, 400);
-    assert.equal((await api("/auth/register", { metodo: "POST", body: { nome: "X", email: `y${email}`, senha: "senha123", role: "PROFESSOR" } })).status, 400);
-    assert.equal((await api("/auth/register", { metodo: "POST", body: { nome: "X", email: `z${email}`, senha: "senha123" } })).status, 400);
+    const respostas = [
+      await api("/auth/register", { metodo: "POST", body: { nome: "Reg", email, senha: "senha123", role: "ESTAGIARIO" } }),
+      await api("/auth/register", { metodo: "POST", body: { nome: "Reg", email: c.prof.email, senha: "senha123", role: "ALUNO" } }),
+      await api("/auth/register", { metodo: "POST", body: {} }),
+    ];
+    for (const r of respostas) {
+      assert.equal(r.status, 403);
+      assert.equal(r.dados.error, respostas[0].dados.error);
+      assert.match(r.dados.error, /Minha Equipe/);
+    }
+    assert.equal((await api("/auth/login", { metodo: "POST", body: { email, senha: "senha123" } })).status, 401);
   });
 
   it("login com Google sem configuracao responde 400 claro", async () => {

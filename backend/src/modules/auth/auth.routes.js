@@ -7,8 +7,8 @@ const router = Router();
 // POST /api/auth/login    { email, senha }
 router.post("/login", authController.login);
 
-// POST /api/auth/register  { nome, email, senha, role }
-// Roles permitidos para autocadastro: ALUNO, TECNICO, ESTAGIARIO, PROFESSOR
+// POST /api/auth/register -> 403 sempre: o autocadastro público foi desligado.
+// A rota continua existindo para o front mostrar a orientação de como entrar.
 router.post("/register", authController.register);
 
 // POST /api/auth/google  { credential }
