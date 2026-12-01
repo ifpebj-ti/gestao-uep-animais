@@ -207,7 +207,13 @@ Tags de imagem publicadas: `main` e `sha-<commit>` a cada push na `main`; `X.Y.Z
 
 - Dependências monitoradas semanalmente pelo **Dependabot** (npm, pip, Docker e GitHub Actions)
 - Imagens analisadas pelo **Trivy** antes da publicação
-- Autenticação via JWT e login com Google restrito a contas institucionais IFPE
+- Autenticação via JWT (HS256 fixo) e login com Google restrito a contas institucionais IFPE
+- Sessão revogável: trocar a senha ou sair pela API derruba os tokens anteriores da conta
+- Limite de tentativas de login por conta e por IP (429 com `Retry-After`), login com tempo e mensagem constantes, e senha padrão de demonstração bloqueada em produção
+- Recuperação de senha por e-mail com link de uso único, e política de senha (8 a 72 bytes, letras e números, sem senhas conhecidas)
+- Trilha de auditoria somente inserção para logins e toda escrita da API, consultável pela Diretoria em `GET /api/auditoria`
+- Exclusão lógica de UEP com confirmação no backend; autocadastro público desligado
+- Cabeçalhos de segurança na própria API, CORS conferido na subida e limite de relatórios por minuto
 - Controle de acesso por perfil (Diretoria > Professor > Equipe)
 - HTTPS com certificado Let's Encrypt emitido e renovado automaticamente pelo proxy Caddy; só as portas 22, 80 e 443 ficam abertas no firewall
 - Segredos fora do repositório (`.env` com `chmod 600`) e varredura de segredos (Secret Scanning) ativa no GitHub

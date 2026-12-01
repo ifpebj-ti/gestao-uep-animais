@@ -4,11 +4,15 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 
 | Nº | Decisão | Status |
 | --- | --- | --- |
-| [0001](0001-autenticacao-jwt.md) | Autenticação stateless com JWT e conferência da conta a cada requisição | Aceito |
+| [0001](0001-autenticacao-jwt.md) | Autenticação stateless com JWT e conferência da conta a cada requisição | Aceito, complementado pelo 0006 |
 | [0002](0002-postgresql.md) | PostgreSQL 16 como banco único, com migrations SQL próprias | Aceito |
 | [0003](0003-servico-de-dados-flask.md) | Serviço de dados separado em Python/Flask | Aceito, com revisão pendente |
 | [0004](0004-deploy-vm-oracle-caddy.md) | Deploy em VM da Oracle Cloud com Docker Compose e Caddy | Aceito |
 | [0005](0005-observabilidade.md) | Observabilidade por logs em stdout e healthchecks | Proposto |
+| [0006](0006-sessao-revogavel-e-protecao-do-login.md) | Sessão revogável e proteção do login | Aceito |
+| [0007](0007-trilha-de-auditoria.md) | Trilha de auditoria somente inserção | Aceito |
+| [0008](0008-exclusao-logica-de-ueps.md) | Exclusão lógica de UEP com confirmação no backend | Aceito |
+| [0009](0009-entrada-de-contas-e-registro-de-atividades.md) | Entrada de contas sem autocadastro e registro de atividades pela equipe | Aceito |
 
 ## Como escrever um ADR novo
 
