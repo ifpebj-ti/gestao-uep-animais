@@ -6,8 +6,13 @@ import animaisRoutes from "../modules/animais/animais.routes.js";
 import { estoqueRaizRouter } from "../modules/estoque/estoque.routes.js";
 import relatoriosRoutes from "../modules/relatorios/relatorios.routes.js";
 import documentosRoutes from "../modules/documentos/documentos.routes.js";
+import auditoriaRoutes from "../modules/auditoria/auditoria.routes.js";
+import { auditarEscritas } from "../modules/auditoria/auditoria.service.js";
 
 const router = Router();
+
+// Toda escrita autenticada fica registrada na trilha de auditoria.
+router.use(auditarEscritas);
 
 router.use("/auth", authRoutes);
 router.use("/users", usersRoutes);
@@ -23,5 +28,6 @@ router.use("/estoque", estoqueRaizRouter);
 
 router.use("/relatorios", relatoriosRoutes);
 router.use("/documentos", documentosRoutes);
+router.use("/auditoria", auditoriaRoutes);
 
 export default router;
