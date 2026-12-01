@@ -2,6 +2,8 @@ import bcrypt from "bcryptjs";
 import { usersRepository } from "./users.repository.js";
 import { uepsRepository } from "../ueps/ueps.repository.js";
 import { ApiError } from "../../utils/ApiError.js";
+import { validarSenha } from "../../utils/senha.js";
+import { parseTexto } from "../../utils/validacao.js";
 import { tokenDeSessao } from "../../utils/jwt.js";
 import { limites } from "../../utils/limiteTentativas.js";
 import { enviarEmailEmSegundoPlano } from "../../utils/email.js";
@@ -13,7 +15,7 @@ import {
 } from "./users.policy.js";
 
 const SALT_ROUNDS = 10;
-export const SENHA_MINIMA = 6;
+export { SENHA_MINIMA } from "../../utils/senha.js";
 
 function assertValidRole(role) {
   if (!ALL_ROLES.includes(role)) {
@@ -70,10 +72,22 @@ async function carregarNoEscopo(actor, id) {
   return target;
 }
 
-export function validarNovaSenha(novaSenha) {
-  if (typeof novaSenha !== "string" || novaSenha.length < SENHA_MINIMA) {
-    throw ApiError.badRequest(`A nova senha deve ter ao menos ${SENHA_MINIMA} caracteres`);
+export function validarNovaSenha(novaSenha, email) {
+  validarSenha(novaSenha, { email });
+}
+
+const EMAIL_VALIDO = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]{2,}$/;
+
+/* Nome e e-mail com tipo, formato e tamanho conferidos (CONS-21, CONS-32):
+   texto gigante virava 500 e qualquer coisa era aceita como e-mail. */
+function validarIdentidade({ nome, email }) {
+  const nomeLimpo = parseTexto(nome, "nome", { max: 150, obrigatorio: true });
+  if (typeof email !== "string" || !email.trim()) throw ApiError.badRequest("email é obrigatório");
+  const emailLimpo = email.trim().toLowerCase();
+  if (emailLimpo.length > 150 || !EMAIL_VALIDO.test(emailLimpo)) {
+    throw ApiError.badRequest("E-mail inválido.");
   }
+  return { nome: nomeLimpo, email: emailLimpo };
 }
 
 /* Confere a senha de quem está agindo. Errar conta como falha de login da
@@ -108,12 +122,12 @@ export const usersService = {
     if (!nome || !email || !senha) {
       throw ApiError.badRequest("nome, email e senha são obrigatórios");
     }
-    if (typeof senha !== "string" || senha.length < SENHA_MINIMA) {
-      throw ApiError.badRequest(`A senha deve ter ao menos ${SENHA_MINIMA} caracteres`);
-    }
+    const identidade = validarIdentidade({ nome, email });
+    validarSenha(senha, { email: identidade.email });
     assertValidRole(role);
 
-    const emailNormalizado = String(email).trim().toLowerCase();
+    const emailNormalizado = identidade.email;
+    nome = identidade.nome;
     const existing = await usersRepository.findByEmail(emailNormalizado);
     if (existing) throw ApiError.conflict("Já existe um usuário com esse e-mail");
 
@@ -265,7 +279,7 @@ export const usersService = {
     if (actor.role === ROLES.ADMIN || senhaAtual !== undefined) {
       await conferirSenhaAtual(await usersRepository.findCredenciaisById(actor.id), senhaAtual);
     }
-    validarNovaSenha(novaSenha);
+    validarNovaSenha(novaSenha, target.email);
     const passwordHash = await bcrypt.hash(novaSenha, SALT_ROUNDS);
     await usersRepository.updatePassword(target.id, passwordHash);
     // o titular fica sabendo (quando há SMTP configurado)
@@ -286,7 +300,7 @@ export const usersService = {
     const conta = await usersRepository.findCredenciaisById(actorId);
     if (!conta) throw ApiError.unauthorized("Sessão encerrada. Entre novamente.");
     await conferirSenhaAtual(conta, senhaAtual);
-    validarNovaSenha(novaSenha);
+    validarNovaSenha(novaSenha, conta.email);
     if (await bcrypt.compare(novaSenha, conta.password_hash)) {
       throw ApiError.badRequest("A nova senha precisa ser diferente da atual.");
     }

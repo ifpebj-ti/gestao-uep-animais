@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import { query } from "../config/db.js";
-import { SENHA_MINIMA } from "../modules/users/users.service.js";
+import { problemaDaSenha } from "../utils/senha.js";
 
 const SALT_ROUNDS = 10;
 
@@ -8,9 +8,8 @@ export function validarNovaSenha(email, senha) {
   if (typeof email !== "string" || !email.trim()) {
     throw new Error("Informe o e-mail da conta.");
   }
-  if (typeof senha !== "string" || senha.length < SENHA_MINIMA) {
-    throw new Error(`A nova senha deve ter ao menos ${SENHA_MINIMA} caracteres.`);
-  }
+  const problema = problemaDaSenha(senha, { email });
+  if (problema) throw new Error(problema);
 }
 
 /**

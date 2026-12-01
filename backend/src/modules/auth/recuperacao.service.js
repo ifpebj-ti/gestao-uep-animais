@@ -75,6 +75,9 @@ export const recuperacaoService = {
     if (!user) {
       throw ApiError.badRequest("Link inválido ou expirado. Peça um novo em \"Esqueci minha senha\".");
     }
+    // a regra que depende do e-mail só dá para conferir depois de achar a conta;
+    // se falhar aqui, o link já foi gasto e a pessoa pede outro
+    validarNovaSenha(novaSenha, user.email);
     await usersRepository.updatePassword(user.id, await bcrypt.hash(novaSenha, 10));
     limites.loginPorConta.limpar(user.email);
     enviarEmailEmSegundoPlano({
