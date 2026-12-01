@@ -40,7 +40,7 @@ async function anexarUepsDosProfessores(rows) {
 export const usersRepository = {
   /* roles: lista de papéis permitidos (vem já escopada do users.policy.js —
      lista vazia devolve nenhum usuário, nunca "todos"). */
-  async findAll({ roles, ativo, professorId } = {}) {
+  async findAll({ roles, ativo, professorId, semVinculo } = {}) {
     const conditions = [];
     const params = [];
 
@@ -55,6 +55,9 @@ export const usersRepository = {
     if (professorId !== undefined) {
       params.push(professorId);
       conditions.push(`professor_id = $${params.length}`);
+    }
+    if (semVinculo) {
+      conditions.push("professor_id IS NULL");
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -233,6 +236,11 @@ export const usersRepository = {
 
   async encerrarSessoes(id) {
     await query(`UPDATE users SET sessao_versao = sessao_versao + 1 WHERE id = $1`, [id]);
+  },
+
+  async contarDiretoriaAtiva() {
+    const { rows } = await query(`SELECT COUNT(*)::int AS n FROM users WHERE role = 'ADMIN' AND ativo`);
+    return rows[0].n;
   },
 
   async remove(id) {

@@ -61,9 +61,22 @@ test("PROFESSOR nao lista a equipe de outro professor", () => {
   assert.equal(scopeListFilters(profA, { professorId: "10" }).professorId, 10);
 });
 
-test("ADMIN so lista Professores", () => {
+test("ADMIN lista Professores, a Diretoria (leitura) e contas sem vinculo", () => {
   assert.deepEqual(scopeListFilters(admin, {}).roles, ["PROFESSOR"]);
   assert.equal(status(() => scopeListFilters(admin, { role: "ALUNO" })), 403);
+  assert.deepEqual(scopeListFilters(admin, { role: "ADMIN" }).roles, ["ADMIN"]);
+  assert.deepEqual(scopeListFilters(admin, { semVinculo: true }), {
+    roles: ["ALUNO", "TECNICO", "ESTAGIARIO"], ativo: undefined, semVinculo: true,
+  });
+  assert.equal(status(() => scopeListFilters(profA, { role: "ADMIN" })), 403);
+  assert.equal(scopeListFilters(profA, { semVinculo: true }).professorId, 10, "professor ignora semVinculo");
+});
+
+test("ADMIN alcanca conta de equipe sem professor; Professor nao", () => {
+  const solto = { id: 30, role: "ALUNO", professor_id: null };
+  assert.equal(status(() => assertCanManage(admin, solto)), 200);
+  assert.equal(status(() => assertCanManage(profA, solto)), 404);
+  assert.equal(status(() => assertCanManage(admin, { id: 31, role: "ADMIN", professor_id: null })), 404);
 });
 
 test("Perfil sem gestao nao recebe ninguem", () => {

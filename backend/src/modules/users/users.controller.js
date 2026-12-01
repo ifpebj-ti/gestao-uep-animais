@@ -1,16 +1,18 @@
 import { usersService } from "./users.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
+import { parseBooleanoOpcional } from "../../utils/validacao.js";
 
 /* req.user ({ id, role }) vem do token JWT (authenticate) e é passado como
    "actor" pro service, que aplica a hierarquia Diretoria -> Professor ->
    Equipe (ver users.policy.js). */
 export const usersController = {
   list: asyncHandler(async (req, res) => {
-    const { role, ativo, professorId } = req.query;
+    const { role, ativo, professorId, semVinculo } = req.query;
     const users = await usersService.list(req.user, {
       role,
-      ativo: ativo === undefined ? undefined : ativo === "true",
+      ativo: parseBooleanoOpcional(ativo, "ativo"),
       professorId,
+      semVinculo: parseBooleanoOpcional(semVinculo, "semVinculo"),
     });
     res.json(users);
   }),
@@ -42,6 +44,11 @@ export const usersController = {
 
   changeOwnPassword: asyncHandler(async (req, res) => {
     res.json(await usersService.changeOwnPassword(req.user.id, req.body));
+  }),
+
+  removeSelf: asyncHandler(async (req, res) => {
+    await usersService.removeSelf(req.user.id, req.body);
+    res.status(204).send();
   }),
 
   remove: asyncHandler(async (req, res) => {
