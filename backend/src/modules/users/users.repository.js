@@ -204,6 +204,33 @@ export const usersRepository = {
     );
   },
 
+  /* Recuperação de senha (migration 017). Só o hash do token é guardado. */
+  async criarRecuperacao(userId, tokenHash, minutos, ip) {
+    await query(
+      `UPDATE senha_recuperacao SET usado_em = now() WHERE user_id = $1 AND usado_em IS NULL`,
+      [userId]
+    );
+    await query(
+      `INSERT INTO senha_recuperacao (user_id, token_hash, expira_em, ip)
+       VALUES ($1, $2, now() + make_interval(mins => $3), $4)`,
+      [userId, tokenHash, minutos, ip]
+    );
+  },
+
+  /* Consome o token numa tacada só: duas requisições com o mesmo link não
+     conseguem usá-lo duas vezes. */
+  async consumirRecuperacao(tokenHash) {
+    const { rows } = await query(
+      `UPDATE senha_recuperacao r SET usado_em = now()
+       FROM users u
+       WHERE r.token_hash = $1 AND r.usado_em IS NULL AND r.expira_em > now()
+         AND u.id = r.user_id AND u.ativo
+       RETURNING u.id, u.nome, u.email`,
+      [tokenHash]
+    );
+    return rows[0] ?? null;
+  },
+
   async encerrarSessoes(id) {
     await query(`UPDATE users SET sessao_versao = sessao_versao + 1 WHERE id = $1`, [id]);
   },

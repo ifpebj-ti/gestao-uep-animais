@@ -16,6 +16,12 @@ router.post("/register", authController.register);
 // Cria a conta automaticamente no primeiro login (ver auth.service.js).
 router.post("/google", authController.loginGoogle);
 
+// Recuperação de senha por e-mail (precisa de SMTP configurado; ver .env.example)
+// POST /api/auth/esqueci-senha    { email }  -> 202, mesma resposta exista ou não a conta
+// POST /api/auth/redefinir-senha  { token, novaSenha } -> 204
+router.post("/esqueci-senha", authController.esqueciSenha);
+router.post("/redefinir-senha", authController.redefinirSenha);
+
 // POST /api/auth/logout  (Bearer token)
 // Encerra no servidor todas as sessões da conta: o token usado e os outros
 // emitidos antes dele param de funcionar na hora.
