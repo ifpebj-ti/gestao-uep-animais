@@ -11,6 +11,10 @@ router.use(authenticate);
 // Qualquer usuário autenticado pode ver o próprio perfil
 router.get("/me", usersController.me);
 
+// Qualquer usuário troca a própria senha (exige a senha atual) e recebe um
+// token novo; as outras sessões da conta são encerradas.
+router.patch("/me/senha", usersController.changeOwnPassword);
+
 // Gestão de usuários: ADMIN (só Professores) e PROFESSOR (só a própria
 // equipe). O escopo de cada um é aplicado no service (users.policy.js).
 router.get("/", authorize(...USER_MANAGEMENT_ROLES), usersController.list);
