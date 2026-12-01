@@ -5,6 +5,7 @@ import { ROLES } from "../../config/roles.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { enviarArquivo } from "../../utils/download.js";
 import { gerarRelatorio } from "./relatorios.service.js";
+import { limitarExportacao } from "../../middlewares/limiteExportacao.js";
 
 const router = Router();
 
@@ -15,6 +16,7 @@ router.use(authenticate, authorize(ROLES.ADMIN));
 // POST /api/relatorios/:tipo/gerar  { formato: 'pdf'|'xlsx', uepId?, dataInicio?, dataFim?, dias? }
 router.post(
   "/:tipo/gerar",
+  limitarExportacao,
   asyncHandler(async (req, res) => {
     const arquivo = await gerarRelatorio(req.params.tipo, req.body ?? {});
     enviarArquivo(res, arquivo);

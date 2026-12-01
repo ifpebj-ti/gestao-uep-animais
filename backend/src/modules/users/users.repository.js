@@ -1,3 +1,4 @@
+import { TETO_SEM_PAGINA } from "../../utils/paginacao.js";
 import { query } from "../../config/db.js";
 import { ROLES } from "../../config/roles.js";
 
@@ -61,7 +62,7 @@ export const usersRepository = {
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-    const { rows } = await query(`${BASE_SELECT} ${where} ORDER BY nome`, params);
+    const { rows } = await query(`${BASE_SELECT} ${where} ORDER BY nome LIMIT ${TETO_SEM_PAGINA}`, params);
     return anexarUepsDosProfessores(rows);
   },
 

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { limitarExportacao } from "../../middlewares/limiteExportacao.js";
 import multer from "multer";
 import { authenticate } from "../../middlewares/authMiddleware.js";
 import { authorize } from "../../middlewares/rbacMiddleware.js";
@@ -40,6 +41,7 @@ router.post(
 router.post(
   "/unir",
   authorize(ROLES.ADMIN),
+  limitarExportacao,
   asyncHandler(async (req, res) => {
     enviarArquivo(res, await documentosService.unir(req.body?.itens));
   })

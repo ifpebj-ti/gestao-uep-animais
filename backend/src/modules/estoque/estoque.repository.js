@@ -1,3 +1,4 @@
+import { TETO_SEM_PAGINA } from "../../utils/paginacao.js";
 import { query, withTransaction } from "../../config/db.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { formatarQuantidade } from "./estoque.validators.js";
@@ -144,7 +145,8 @@ export const estoqueRepository = {
     const { rows } = await query(
       `${MOVIMENTACAO_SELECT}
        WHERE ${conditions.join(" AND ")}
-       ORDER BY m.data DESC, m.created_at DESC, m.id DESC`,
+       ORDER BY m.data DESC, m.created_at DESC, m.id DESC
+       LIMIT ${TETO_SEM_PAGINA}`,
       params
     );
     return rows;

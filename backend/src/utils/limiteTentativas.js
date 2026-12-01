@@ -102,7 +102,15 @@ export const limites = {
   // "Esqueci minha senha": até 5 pedidos por IP e 3 por e-mail por hora.
   recuperacaoPorIp: new JanelaDeFalhas({ maximo: 6, janelaMs: UMA_HORA, bloqueioMs: UMA_HORA }),
   recuperacaoPorConta: new JanelaDeFalhas({ maximo: 4, janelaMs: UMA_HORA, bloqueioMs: UMA_HORA }),
+  // Relatórios e união de PDFs são caros (CONS-15): até 10 por minuto por conta.
+  exportacoesPorConta: new JanelaDeFalhas({
+    maximo: inteiroDaEnv("EXPORTACOES_POR_MINUTO", 10) + 1,
+    janelaMs: 60 * 1000,
+    bloqueioMs: 60 * 1000,
+    bloqueioMaximoMs: 10 * 60 * 1000,
+  }),
   reiniciar() {
+    this.exportacoesPorConta.reiniciar();
     this.loginPorConta.reiniciar();
     this.loginPorIp.reiniciar();
     this.recuperacaoPorIp.reiniciar();
