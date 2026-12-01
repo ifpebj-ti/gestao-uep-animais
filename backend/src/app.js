@@ -14,6 +14,19 @@ const app = express();
 
 app.disable("x-powered-by");
 
+/* Atrás do Caddy, o IP do cliente vem no X-Forwarded-For. Sem confiar no
+   proxy, todo mundo teria o IP do Caddy e o limite de tentativas por IP
+   bloquearia o site inteiro. TRUST_PROXY: número de proxies na frente
+   (padrão 1 em produção, nenhum fora dela), "true" ou "false". */
+export function resolverTrustProxy(env = process.env) {
+  const valor = (env.TRUST_PROXY ?? "").trim().toLowerCase();
+  if (valor === "true") return true;
+  if (valor === "false") return false;
+  if (/^\d+$/.test(valor)) return Number(valor);
+  return env.NODE_ENV === "production" ? 1 : false;
+}
+app.set("trust proxy", resolverTrustProxy());
+
 const corsOrigins = (
   process.env.CORS_ORIGINS || "http://localhost:8080,http://127.0.0.1:5500"
 )

@@ -20,4 +20,10 @@ export class ApiError extends Error {
   static conflict(message) {
     return new ApiError(409, message);
   }
+  /* 429 com Retry-After (em segundos), enviado pelo errorHandler. */
+  static tooManyRequests(message, retryAfterSegundos) {
+    const erro = new ApiError(429, message);
+    erro.retryAfter = retryAfterSegundos;
+    return erro;
+  }
 }

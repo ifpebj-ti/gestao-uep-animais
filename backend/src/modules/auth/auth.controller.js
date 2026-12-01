@@ -31,7 +31,9 @@ async function comAuditoria(req, acao, email, executar) {
 
 export const authController = {
   login: asyncHandler(async (req, res) => {
-    const result = await comAuditoria(req, "auth.login", req.body?.email, () => authService.login(req.body));
+    const result = await comAuditoria(req, "auth.login", req.body?.email, () =>
+      authService.login(req.body, { ip: ipDe(req) })
+    );
     res.json(result);
   }),
 
@@ -42,7 +44,7 @@ export const authController = {
 
   loginGoogle: asyncHandler(async (req, res) => {
     const result = await comAuditoria(req, "auth.google", null, () =>
-      authService.loginWithGoogle(req.body?.credential)
+      authService.loginWithGoogle(req.body?.credential, { ip: ipDe(req) })
     );
     // conta recém-criada e pendente de aprovação -> 202 (aceito, mas ainda
     // não pode ser usado); conta ativa -> 200 normal, com token.
