@@ -33,3 +33,34 @@ test("resolverSegredo: fora de producao usa o padrao quando nao ha JWT_SECRET", 
   assert.equal(resolverSegredo({}), SEGREDO_PADRAO);
   assert.equal(resolverSegredo({ NODE_ENV: "development", JWT_SECRET: "x" }), "x");
 });
+
+test("verifyToken só aceita HS256 (algoritmo fixo)", async () => {
+  const jwt = (await import("jsonwebtoken")).default;
+  const { resolverSegredo } = await import("../src/utils/jwt.js");
+  const segredo = resolverSegredo();
+  const hs512 = jwt.sign({ sub: 1 }, segredo, { algorithm: "HS512" });
+  assert.throws(() => verifyToken(hs512), /invalid algorithm/);
+  const semAssinatura = jwt.sign({ sub: 1 }, null, { algorithm: "none" });
+  assert.throws(() => verifyToken(semAssinatura));
+});
+
+test("tokenDeSessao leva a versão de sessão da conta", async () => {
+  const { tokenDeSessao } = await import("../src/utils/jwt.js");
+  assert.equal(verifyToken(tokenDeSessao({ id: 1, email: "a", role: "ADMIN", sessao_versao: 4 })).ver, 4);
+  assert.equal(verifyToken(tokenDeSessao({ id: 1, email: "a", role: "ADMIN" })).ver, 0);
+});
+
+test("resolverSegredo: em produção avisa quando o segredo é curto", async () => {
+  const { resolverSegredo } = await import("../src/utils/jwt.js");
+  const avisos = [];
+  const original = console.warn;
+  console.warn = (m) => avisos.push(m);
+  try {
+    assert.equal(resolverSegredo({ NODE_ENV: "production", JWT_SECRET: "curto-demais" }), "curto-demais");
+    resolverSegredo({ NODE_ENV: "production", JWT_SECRET: "x".repeat(32) });
+  } finally {
+    console.warn = original;
+  }
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0], /menos de 32/);
+});

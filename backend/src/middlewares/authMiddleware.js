@@ -37,6 +37,10 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
   if (!conta || !conta.ativo) {
     throw ApiError.unauthorized("Sessão encerrada: a conta não existe mais ou foi desativada.");
   }
+  // Token de antes de uma troca de senha ou de um logout (ver migration 016).
+  if ((payload.ver ?? 0) !== conta.sessao_versao) {
+    throw ApiError.unauthorized("Sessão encerrada. Entre novamente.");
+  }
 
   req.user = { id: conta.id, email: conta.email, role: conta.role, uepId: conta.uep_id };
   req.authVerificado = true;

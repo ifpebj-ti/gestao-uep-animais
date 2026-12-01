@@ -37,6 +37,11 @@ export const authController = {
     res.json(result);
   }),
 
+  logout: asyncHandler(async (req, res) => {
+    await authService.logout(req.user.id);
+    res.status(204).send();
+  }),
+
   register: asyncHandler(async (req, res) => {
     const result = await authService.register(req.body);
     res.status(201).json(result);

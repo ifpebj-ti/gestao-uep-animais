@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authController } from "./auth.controller.js";
+import { authenticate } from "../../middlewares/authMiddleware.js";
 
 const router = Router();
 
@@ -14,5 +15,10 @@ router.post("/register", authController.register);
 // credential = ID token (JWT) emitido pelo Google Identity Services no front.
 // Cria a conta automaticamente no primeiro login (ver auth.service.js).
 router.post("/google", authController.loginGoogle);
+
+// POST /api/auth/logout  (Bearer token)
+// Encerra no servidor todas as sessões da conta: o token usado e os outros
+// emitidos antes dele param de funcionar na hora.
+router.post("/logout", authenticate, authController.logout);
 
 export default router;

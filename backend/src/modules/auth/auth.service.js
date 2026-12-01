@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import { usersRepository } from "../users/users.repository.js";
 import { usersService } from "../users/users.service.js";
-import { signToken } from "../../utils/jwt.js";
+import { tokenDeSessao } from "../../utils/jwt.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { isEmailInstitucional } from "../../utils/emailInstitucional.js";
 import { limites } from "../../utils/limiteTentativas.js";
@@ -98,7 +98,7 @@ export const authService = {
             "Peça a quem administra o servidor para redefinir a senha."
         );
       }
-      const token = signToken({ sub: user.id, email: user.email, role: user.role });
+      const token = tokenDeSessao(user);
       return {
         token,
         user: { id: user.id, nome: user.nome, email: user.email, role: user.role },
@@ -171,11 +171,17 @@ export const authService = {
       return { pendente: true, message: MSG_PENDENTE };
     }
 
-    const token = signToken({ sub: user.id, email: user.email, role: user.role });
+    const token = tokenDeSessao(user);
     return {
       token,
       user: { id: user.id, nome: user.nome, email: user.email, role: user.role },
     };
+  },
+
+  /* POST /auth/logout: encerra todas as sessões da conta (o token usado e
+     qualquer outro emitido antes). */
+  async logout(userId) {
+    await usersRepository.encerrarSessoes(userId);
   },
 
   async register({ nome, email, senha, role }) {
@@ -188,7 +194,7 @@ export const authService = {
 
     // createAccount já valida campos obrigatórios, e-mail duplicado e hash da senha
     const user = await usersService.createAccount({ nome, email, senha, role });
-    const token = signToken({ sub: user.id, email: user.email, role: user.role });
+    const token = tokenDeSessao(user);
 
     return {
       token,

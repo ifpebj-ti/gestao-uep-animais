@@ -23,7 +23,9 @@ export async function redefinirSenha(email, senha) {
   validarNovaSenha(email, senha);
   const hash = await bcrypt.hash(senha, SALT_ROUNDS);
   const { rows } = await query(
-    `UPDATE users SET password_hash = $2, updated_at = now()
+    `UPDATE users
+     SET password_hash = $2, sessao_versao = sessao_versao + 1,
+         senha_alterada_em = now(), updated_at = now()
      WHERE email = $1
      RETURNING email, role`,
     [email.trim().toLowerCase(), hash]
