@@ -25,9 +25,8 @@ export function parseId(value, label = "id") {
 export function parseEnumOpcional(value, permitidos, label) {
   if (value === undefined || value === null || value === "") return undefined;
   if (!permitidos.includes(value)) {
-    throw ApiError.badRequest(
-      `${label} inválido: ${value}. Valores aceitos: ${permitidos.join(", ")}`
-    );
+    // sem ecoar o valor nem listar os aceitos (CONS-26): o front usa listas fechadas
+    throw ApiError.badRequest(`${label} inválido.`);
   }
   return value;
 }

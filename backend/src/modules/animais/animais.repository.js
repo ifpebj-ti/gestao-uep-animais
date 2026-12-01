@@ -112,7 +112,9 @@ function traduzirErro(err) {
     return ApiError.conflict("Já existe um animal com esse brinco nesta UEP.");
   }
   if (err.code === "23505" && err.constraint === "uq_animais_sisbov") {
-    return ApiError.conflict("Já existe um animal com esse SISBOV.");
+    // SISBOV é único no país inteiro; a mensagem não diz se o número está em
+    // uso em outra UEP, para o cadastro não virar consulta de rebanho alheio (CONS-28)
+    return ApiError.conflict("Este SISBOV não pode ser usado. Confira o número.");
   }
   return err;
 }

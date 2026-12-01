@@ -45,7 +45,7 @@ export function assertCanAssignRole(actor, role) {
   const permitidos = manageableRoles(actor);
   if (!permitidos.includes(role)) {
     throw ApiError.forbidden(
-      `Seu perfil só pode atribuir: ${permitidos.join(", ") || "nenhum perfil"}.`
+      "Seu perfil não pode atribuir esse papel."
     );
   }
 }
@@ -64,7 +64,7 @@ export function scopeListFilters(actor, { role, ativo, professorId, semVinculo }
   }
 
   if (role && !permitidos.includes(role)) {
-    throw ApiError.forbidden(`Seu perfil só pode listar: ${permitidos.join(", ")}.`);
+    throw ApiError.forbidden("Seu perfil não pode listar esse papel.");
   }
 
   if (isProfessor(actor)) {

@@ -14,7 +14,7 @@ async function assertUepExists(uepId) {
 function parseTipo(value) {
   if (!MOVIMENTACAO_TIPOS.includes(value)) {
     throw ApiError.badRequest(
-      `tipo inválido: ${value}. Valores aceitos: ${MOVIMENTACAO_TIPOS.join(", ")}`
+      "tipo inválido: use ENTRADA ou SAIDA."
     );
   }
   return value;

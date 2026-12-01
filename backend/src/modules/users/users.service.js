@@ -20,7 +20,7 @@ export { SENHA_MINIMA } from "../../utils/senha.js";
 function assertValidRole(role) {
   if (!ALL_ROLES.includes(role)) {
     throw ApiError.badRequest(
-      `Papel inválido: ${role}. Valores aceitos: ${ALL_ROLES.join(", ")}`
+      "Papel inválido."
     );
   }
 }

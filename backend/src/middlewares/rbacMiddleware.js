@@ -11,7 +11,7 @@ export function authorize(...allowedRoles) {
       return next(ApiError.unauthorized());
     }
     if (!allowedRoles.includes(req.user.role)) {
-      return next(ApiError.forbidden(`Papel '${req.user.role}' não autorizado para esta ação`));
+      return next(ApiError.forbidden("Seu perfil não tem permissão para esta ação."));
     }
     next();
   };

@@ -284,11 +284,11 @@ export const TIPOS = Object.freeze({
 export function validarPedido(tipo, corpo = {}, { hoje = hojeISO(), formatosAceitos = Object.keys(FORMATOS) } = {}) {
   const def = TIPOS[tipo];
   if (!def) {
-    throw ApiError.badRequest(`Relatório desconhecido: ${tipo}. Tipos: ${Object.keys(TIPOS).join(", ")}`);
+    throw ApiError.badRequest("Relatório desconhecido.");
   }
   const formato = corpo.formato ?? "pdf";
   if (!formatosAceitos.includes(formato)) {
-    throw ApiError.badRequest(`formato inválido: ${formato}. Aceitos: ${formatosAceitos.join(", ")}`);
+    throw ApiError.badRequest("formato inválido.");
   }
   const uepId =
     corpo.uepId === undefined || corpo.uepId === null || corpo.uepId === "" ? null : parseId(corpo.uepId, "uepId");

@@ -15,7 +15,11 @@ test("parseEnumOpcional: ausente vira undefined e fora da lista vira 400", () =>
   assert.equal(parseEnumOpcional(undefined, ["A"], "x"), undefined);
   assert.equal(parseEnumOpcional("", ["A"], "x"), undefined);
   assert.equal(parseEnumOpcional("A", ["A", "B"], "x"), "A");
-  assert.throws(() => parseEnumOpcional("Z", ["A", "B"], "tipo"), (e) => e.statusCode === 400 && /A, B/.test(e.message));
+  // CONS-26: a mensagem não ecoa o valor nem lista os aceitos
+  assert.throws(
+    () => parseEnumOpcional("<b>Z</b>", ["A", "B"], "tipo"),
+    (e) => e.statusCode === 400 && e.message === "tipo inválido."
+  );
 });
 
 test("parseBooleanoOpcional entende true/false e recusa o resto", () => {
