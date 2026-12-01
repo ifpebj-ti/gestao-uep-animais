@@ -2,7 +2,7 @@
 # Etapa 1 (deps): instala SO as dependencias de producao. O npm so existe
 # aqui; esta etapa nao vai para a imagem publicada.
 # ---------------------------------------------------------------------------
-FROM node:20-alpine AS deps
+FROM node:25-alpine AS deps
 
 WORKDIR /app
 
@@ -19,7 +19,7 @@ RUN npm ci --omit=dev
 # 11.18.0 so para fugir de um CVE do tar embutido; removendo o npm isso deixa
 # de ser necessario.)
 # ---------------------------------------------------------------------------
-FROM node:20-alpine
+FROM node:25-alpine
 
 # Atualiza pacotes do SO para corrigir vulnerabilidades conhecidas e remove
 # os gerenciadores de pacote, que nao sao usados em tempo de execucao.
