@@ -1,3 +1,4 @@
+import { TETO_SEM_PAGINA } from "../../utils/paginacao.js";
 import { query } from "../../config/db.js";
 
 // Colunas da listagem (nunca devolve o conteúdo do arquivo na lista).
@@ -21,7 +22,7 @@ export const documentosRepository = {
       where = "WHERE d.enviado_por = $1";
     }
     const { rows } = await query(
-      `SELECT ${COLUNAS} ${FROM} ${where} ORDER BY d.created_at DESC, d.id DESC`,
+      `SELECT ${COLUNAS} ${FROM} ${where} ORDER BY d.created_at DESC, d.id DESC LIMIT ${TETO_SEM_PAGINA}`,
       params
     );
     return rows;

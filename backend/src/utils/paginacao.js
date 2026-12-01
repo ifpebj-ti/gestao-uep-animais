@@ -17,3 +17,7 @@ export function parsePaginacao(query = {}, { padrao = 20, maximo = 100 } = {}) {
   if (limit > maximo) throw ApiError.badRequest(`limit deve ser no máximo ${maximo}.`);
   return { page, limit, offset: (page - 1) * limit };
 }
+
+/* Teto das listagens sem paginação (CONS-15): a resposta nunca cresce sem
+   limite, mesmo que o cliente não peça página. */
+export const TETO_SEM_PAGINA = 1000;

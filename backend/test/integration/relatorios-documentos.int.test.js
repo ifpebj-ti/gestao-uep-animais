@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
 import { MOTIVO_SKIP, iniciarApi, encerrarApi, api, criarCenario } from "./apoio.js";
 
+// Este arquivo gera dezenas de relatórios seguidos: o limite de exportações
+// por minuto (testado em limiteExportacao.int.test.js) fica alto aqui.
+process.env.EXPORTACOES_POR_MINUTO = "1000";
+
 async function pdfDe(paginas) {
   const doc = await PDFDocument.create();
   for (let i = 0; i < paginas; i++) doc.addPage([300, 300]);

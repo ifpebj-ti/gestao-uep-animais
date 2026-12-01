@@ -1,3 +1,4 @@
+import { TETO_SEM_PAGINA } from "../../utils/paginacao.js";
 import { query } from "../../config/db.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { SQL_ESTAGIO_VIDA, SQL_IDADE_MESES } from "./animais.genetica.js";
@@ -120,14 +121,11 @@ export const animaisRepository = {
   async findAll(filters = {}) {
     const { where, params } = buildFilters(filters);
 
-    // Paginacao opcional: sem limit, devolve tudo (compatibilidade)
-    let pagination = "";
-    if (filters.limit !== undefined && filters.limit !== null) {
-      params.push(filters.limit);
-      pagination += ` LIMIT $${params.length}`;
-      params.push(filters.offset ?? 0);
-      pagination += ` OFFSET $${params.length}`;
-    }
+    // Paginação opcional; sem limit devolve até TETO_SEM_PAGINA (CONS-15)
+    params.push(filters.limit ?? TETO_SEM_PAGINA);
+    let pagination = ` LIMIT $${params.length}`;
+    params.push(filters.offset ?? 0);
+    pagination += ` OFFSET $${params.length}`;
 
     const { rows } = await query(
       `${BASE_SELECT} ${where} ORDER BY a.created_at DESC, a.id DESC${pagination}`,
