@@ -5,6 +5,7 @@ import { usersService } from "../users/users.service.js";
 import { signToken } from "../../utils/jwt.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { isEmailInstitucional } from "../../utils/emailInstitucional.js";
+import { limites } from "../../utils/limiteTentativas.js";
 
 // Papéis que permitem autocadastro público (POST /auth/register).
 // PROFESSOR saiu daqui: com a hierarquia nova, Professor gerencia equipe,
@@ -38,37 +39,69 @@ export function definirVerificadorGoogle(verificador) {
   verificarCredencialGoogle = verificador === undefined ? criarVerificadorGoogle() : verificador;
 }
 
+const MSG_MUITAS_TENTATIVAS = "Muitas tentativas de login seguidas. Aguarde alguns minutos e tente de novo.";
+
+/* Força bruta (CONS-06/07): falhas contam por IP e por conta. Enquanto
+   qualquer um dos dois estiver bloqueado, nem a senha certa entra. */
+function barrarSeBloqueado(ip, email) {
+  const segundos = Math.max(
+    ip ? limites.loginPorIp.segundosBloqueado(ip) : 0,
+    email ? limites.loginPorConta.segundosBloqueado(email) : 0
+  );
+  if (segundos > 0) throw ApiError.tooManyRequests(MSG_MUITAS_TENTATIVAS, segundos);
+}
+
+function contarFalha(ip, email) {
+  const segundos = Math.max(
+    ip ? limites.loginPorIp.registrarFalha(ip) : 0,
+    email ? limites.loginPorConta.registrarFalha(email) : 0
+  );
+  if (segundos > 0) throw ApiError.tooManyRequests(MSG_MUITAS_TENTATIVAS, segundos);
+}
+
+async function conferirCredenciais(email, senha) {
+  const user = await usersRepository.findByEmail(email);
+  if (!user || !user.ativo) {
+    throw ApiError.unauthorized("Credenciais inválidas");
+  }
+
+  if (!user.password_hash) {
+    // conta criada via login com Google — nunca teve senha
+    throw ApiError.unauthorized(
+      'Esta conta usa login com Google. Clique em "Continuar com Google" para entrar.'
+    );
+  }
+
+  const senhaOk = await bcrypt.compare(senha, user.password_hash);
+  if (!senhaOk) {
+    throw ApiError.unauthorized("Credenciais inválidas");
+  }
+  return user;
+}
+
 export const authService = {
-  async login({ email, senha }) {
+  async login({ email, senha } = {}, { ip } = {}) {
     if (!email || !senha || typeof email !== "string" || typeof senha !== "string") {
       throw ApiError.badRequest("email e senha são obrigatórios");
     }
 
     // As contas são gravadas com e-mail em minúsculas (usersService.createAccount);
     // sem normalizar aqui, "Admin@ifpe.edu.br" não achava a conta.
-    const user = await usersRepository.findByEmail(email.trim().toLowerCase());
-    if (!user || !user.ativo) {
-      throw ApiError.unauthorized("Credenciais inválidas");
+    const emailNormalizado = email.trim().toLowerCase();
+    barrarSeBloqueado(ip, emailNormalizado);
+
+    try {
+      const user = await conferirCredenciais(emailNormalizado, senha);
+      limites.loginPorConta.limpar(emailNormalizado);
+      const token = signToken({ sub: user.id, email: user.email, role: user.role });
+      return {
+        token,
+        user: { id: user.id, nome: user.nome, email: user.email, role: user.role },
+      };
+    } catch (err) {
+      if (err.statusCode === 401) contarFalha(ip, emailNormalizado);
+      throw err;
     }
-
-    if (!user.password_hash) {
-      // conta criada via login com Google — nunca teve senha
-      throw ApiError.unauthorized(
-        'Esta conta usa login com Google. Clique em "Continuar com Google" para entrar.'
-      );
-    }
-
-    const senhaOk = await bcrypt.compare(senha, user.password_hash);
-    if (!senhaOk) {
-      throw ApiError.unauthorized("Credenciais inválidas");
-    }
-
-    const token = signToken({ sub: user.id, email: user.email, role: user.role });
-
-    return {
-      token,
-      user: { id: user.id, nome: user.nome, email: user.email, role: user.role },
-    };
   },
 
   /* POST /auth/google — recebe o ID token (credential) emitido pelo Google
@@ -85,7 +118,8 @@ export const authService = {
        só vincula a conta que já existe.
      Quando a conta está pendente, devolve { pendente: true, message } em
      vez de token — o controller usa isso pra responder 202 em vez de 200. */
-  async loginWithGoogle(credential) {
+  async loginWithGoogle(credential, { ip } = {}) {
+    barrarSeBloqueado(ip, null);
     if (!credential) {
       throw ApiError.badRequest("credential (token do Google) é obrigatório");
     }
@@ -99,6 +133,7 @@ export const authService = {
     try {
       payload = await verificarCredencialGoogle(credential);
     } catch {
+      contarFalha(ip, null);
       throw ApiError.unauthorized("Token do Google inválido ou expirado");
     }
 

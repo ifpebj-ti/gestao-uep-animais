@@ -64,6 +64,7 @@ export function errorHandler(err, req, res, next) {
     error = new ApiError(500, "Erro interno do servidor");
   }
 
+  if (error.retryAfter) res.set("Retry-After", String(error.retryAfter));
   res.status(error.statusCode).json({
     error: error.message,
     details: error.details ?? undefined,
