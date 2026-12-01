@@ -6,6 +6,7 @@ import { signToken } from "../../utils/jwt.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { isEmailInstitucional } from "../../utils/emailInstitucional.js";
 import { limites } from "../../utils/limiteTentativas.js";
+import { usaSenhaPadraoPublica } from "../../db/contasSemente.js";
 
 // Papéis que permitem autocadastro público (POST /auth/register).
 // PROFESSOR saiu daqui: com a hierarquia nova, Professor gerencia equipe,
@@ -91,6 +92,12 @@ export const authService = {
     try {
       const user = await conferirCredenciais(emailNormalizado, senha);
       limites.loginPorConta.limpar(emailNormalizado);
+      if (usaSenhaPadraoPublica(emailNormalizado, senha)) {
+        throw ApiError.forbidden(
+          "Esta conta ainda usa a senha padrão de demonstração, que é pública, e está bloqueada. " +
+            "Peça a quem administra o servidor para redefinir a senha."
+        );
+      }
       const token = signToken({ sub: user.id, email: user.email, role: user.role });
       return {
         token,

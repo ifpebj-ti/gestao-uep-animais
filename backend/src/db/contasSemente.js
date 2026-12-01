@@ -6,8 +6,8 @@
  *
  * As senhas padrão abaixo são públicas (estão no repositório). Por isso, em
  * produção (NODE_ENV=production), a conta só é criada se a senha vier da
- * variável de ambiente; e, se uma conta semente já existente ainda usar a
- * senha padrão, a migração avisa no log. Para não criar nenhuma conta de
+ * variável de ambiente; se uma conta semente já existente ainda usar a
+ * senha padrão, o login dela é recusado e a migração avisa no log. Para não criar nenhuma conta de
  * demonstração, use SEED_DEMO_USERS=false.
  */
 export const DEMO_USERS = Object.freeze([
@@ -22,4 +22,19 @@ export function resolverContaSemente(conta, env = process.env) {
   const email = env[`SEED_${conta.envPrefix}_EMAIL`] || conta.defaultEmail;
   const senha = env[`SEED_${conta.envPrefix}_PASSWORD`] || conta.defaultPassword;
   return { email, senha, usaSenhaPadrao: senha === conta.defaultPassword };
+}
+
+/* Em produção, entrar numa conta semente com a senha padrão (pública no
+   repositório) é recusado no login (CONS-01): quem leu o código não pode
+   virar Diretoria. A conta volta a funcionar depois de redefinir a senha
+   no servidor (node src/db/redefinir-senha.js <email>). */
+export function usaSenhaPadraoPublica(email, senha, env = process.env) {
+  if (env.NODE_ENV !== "production") return false;
+  const alvo = String(email ?? "").trim().toLowerCase();
+  return DEMO_USERS.some((conta) => {
+    const emails = [conta.defaultEmail, env[`SEED_${conta.envPrefix}_EMAIL`]]
+      .filter(Boolean)
+      .map((e) => e.toLowerCase());
+    return emails.includes(alvo) && senha === conta.defaultPassword;
+  });
 }

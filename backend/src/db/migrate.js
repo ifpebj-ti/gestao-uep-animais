@@ -38,8 +38,8 @@ async function seedDemoUsers(client) {
     if (rows.length > 0) {
       if (producao && rows[0].password_hash && (await bcrypt.compare(conta.defaultPassword, rows[0].password_hash))) {
         console.warn(
-          `ATENÇÃO: a conta ${email} ainda usa a senha padrão de demonstração. ` +
-            "Troque a senha dela antes de liberar o ambiente."
+          `ATENÇÃO: a conta ${email} ainda usa a senha padrão de demonstração e o login dela ` +
+            `está BLOQUEADO. Redefina com: node src/db/redefinir-senha.js ${email}`
         );
       }
       continue;
