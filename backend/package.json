@@ -1,6 +1,6 @@
 {
   "name": "gestao-uep-backend",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "description": "API do sistema de gestão da UEP agropecuária",
   "main": "src/index.js",
   "type": "module",

@@ -10,6 +10,20 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Segurança
+- Backend: correções do relatório de segurança de 30/11 (CONS-01 a CONS-38, parte de backend); decisões nos ADRs 0006 a 0009
+- Backend: trilha de auditoria somente inserção de logins e escritas (`GET /api/auditoria`)
+- Backend: limite de tentativas de login por conta e por IP, login com tempo e mensagem constantes
+- Backend: conta semente com senha padrão não entra em produção
+- Backend: sessão revogável (`sessao_versao`), `POST /api/auth/logout` e JWT só em HS256
+- Backend: Diretoria confirma a própria senha para trocar a de outra pessoa; titular avisado por e-mail
+- Backend: autocadastro público desligado
+- Backend: exclusão lógica de UEP com confirmação, impacto e restauração
+- Backend: UEPs visíveis só para quem tem acesso; responsável precisa ser Professor; validação dos campos
+- Backend: atividades editadas só por quem tem vínculo, sem registros duplicados
+- Backend: status reprodutivo com transições definidas e óbito/venda sem volta
+- Backend: política de senha, teto nas listagens, limite de relatórios por minuto, cabeçalhos de segurança, CORS conferido, rotas canônicas e mensagens sem enumeração
+- Backend: PDF repetido recusado no envio de documentos
+- Backend: responsável pela UEP precisa ter vínculo com ela; aviso por e-mail às outras contas da Diretoria em exclusão de UEP e troca de senha de Professor
 - CI: Trivy passa a barrar vulnerabilidades HIGH com correção disponível e a action fica fixada por commit
 - CI: SAST com Semgrep bloqueante no backend e no serviço de dados
 - CI: gate de SCA, varredura de segredos (Gitleaks) e DAST (OWASP ZAP) em `security.yml`
@@ -23,6 +37,10 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Dependências: alertas moderate do `minimatch`/`glob` corrigidos via `overrides` (frontend e backend)
 
 ### Adicionado
+- Backend: recuperação de senha por e-mail (`/api/auth/esqueci-senha` e `/api/auth/redefinir-senha`), usada pela tela "Esqueci minha senha"
+- Backend: troca da própria senha (`PATCH /api/users/me/senha`) e autoexclusão de conta (`DELETE /api/users/me`)
+- Backend: Diretoria lista contas de equipe sem professor e a própria Diretoria
+- Testes: login com Google coberto e cobertura mínima do backend subiu para 90%; regressão de upload acima de 10 MB e multipart malformado
 - CI/CD: imagens multiplataforma (amd64 e arm64) publicadas no GHCR
 - CD: tag, release e imagens versionadas geradas a cada merge na `main`
 - CI: badges de cobertura (linhas e branches) gerados automaticamente, e CI e CD separados em workflows distintos

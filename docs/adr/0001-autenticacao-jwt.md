@@ -1,6 +1,6 @@
 # 0001. Autenticação stateless com JWT e conferência da conta a cada requisição
 
-- **Status:** Aceito
+- **Status:** Aceito, complementado pelo [ADR 0006](0006-sessao-revogavel-e-protecao-do-login.md), que resolve as pendências abaixo
 - **Data:** 2026-09 (endurecido na Sprint 3)
 
 ## Contexto
