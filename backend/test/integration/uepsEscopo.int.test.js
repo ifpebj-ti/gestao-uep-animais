@@ -44,7 +44,15 @@ describe("Integração: escopo de leitura e validação de UEPs", { skip: MOTIVO
     const ok = await criar(c.prof.id);
     assert.equal(ok.status, 201);
     assert.equal(ok.dados.responsavel_id, c.prof.id);
+    // o responsável recebe o acesso à UEP nova junto
+    const me = await api("/users/me", { token: c.tokenProf });
+    assert.ok(me.dados.ueps.some((u) => u.id === ok.dados.id));
     assert.equal((await api(`/ueps/${ok.dados.id}`, { metodo: "PATCH", token: c.tokenAdmin, body: { responsavelId: c.aluno.id } })).status, 400);
+    // numa UEP existente, Professor sem acesso a ela não vira responsável
+    const r = await api(`/ueps/${c.outra.id}`, { metodo: "PATCH", token: c.tokenAdmin, body: { responsavelId: c.prof.id } });
+    assert.equal(r.status, 400);
+    assert.match(r.dados.error, /acesso a esta UEP/);
+    assert.equal((await api(`/ueps/${c.uep.id}`, { metodo: "PATCH", token: c.tokenAdmin, body: { responsavelId: c.prof.id } })).status, 200);
     assert.equal((await excluirUep(c.tokenAdmin, ok.dados)).status, 204);
   });
 });

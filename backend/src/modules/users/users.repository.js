@@ -177,6 +177,13 @@ export const usersRepository = {
     );
   },
 
+  async concederUep(professorId, uepId) {
+    await query(
+      `INSERT INTO professor_ueps (professor_id, uep_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [professorId, uepId]
+    );
+  },
+
   /* Quando a Diretoria tira uma UEP de um Professor, quem da equipe dele
      estava justamente nessa UEP fica "solto" (uep_id = NULL) em vez de
      continuar com acesso a uma UEP que o professor não gerencia mais. */
