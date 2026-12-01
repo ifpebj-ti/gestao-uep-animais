@@ -55,8 +55,17 @@ export function parseTexto(value, label, { max, obrigatorio = false } = {}) {
   if (max && texto.length > max) {
     throw ApiError.badRequest(`${label} deve ter no máximo ${max} caracteres.`);
   }
+  if (TEM_MARCACAO.test(texto)) {
+    throw ApiError.badRequest(`${label} não pode conter marcação HTML (como <b> ou <img>).`);
+  }
   return texto;
 }
+
+/* Defesa no backend contra XSS armazenado (CONS-05): um "<" seguido de letra,
+   "/", "!" ou "?" abre uma tag no navegador. Nenhum campo do sistema precisa
+   disso; comparações como "peso < 300" continuam valendo. Vale para todo
+   texto livre, porque todos passam por parseTexto. */
+export const TEM_MARCACAO = /<\s*[a-z/!?]/i;
 
 /** Aceita "AAAA-MM-DD" (data de calendario valida). Ausente -> null (banco usa hoje). */
 export function parseData(value, label = "data") {
