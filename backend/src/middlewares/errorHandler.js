@@ -46,6 +46,10 @@ export function mapPgError(err) {
   if (["22P02", "22007", "22008", "23514", "22003"].includes(err.code)) {
     return ApiError.badRequest("Valor inválido em um dos campos enviados.");
   }
+  // Texto maior que a coluna do banco (CONS-21): antes respondia 500.
+  if (err.code === "22001") {
+    return ApiError.badRequest("Um dos textos enviados é maior que o permitido.");
+  }
   return null;
 }
 
