@@ -18,6 +18,9 @@ router.patch(
   estoqueController.updateInsumo
 );
 
+// Exclusão do insumo (e do histórico dele), com confirmação feita na tela.
+router.delete("/insumos/:insumoId", authenticate, allowWriteOrReadOnly, estoqueController.removeInsumo);
+
 router.get("/estoque/movimentacoes", authenticate, estoqueController.listMovimentacoes);
 router.get("/estoque/alertas", authenticate, estoqueController.alertasDaUep);
 router.post(

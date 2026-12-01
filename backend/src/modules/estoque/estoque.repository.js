@@ -55,6 +55,22 @@ export const estoqueRepository = {
     return rows;
   },
 
+  /* Remove o insumo e, em cascata, o histórico de movimentações dele
+     (FK ON DELETE CASCADE). Devolve quantas movimentações foram junto. */
+  async removeInsumo(uepId, insumoId) {
+    return withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT COUNT(*)::int AS n FROM estoque_movimentacoes WHERE insumo_id = $1`,
+        [insumoId]
+      );
+      const { rowCount } = await client.query(`DELETE FROM insumos WHERE id = $1 AND uep_id = $2`, [
+        insumoId,
+        uepId,
+      ]);
+      return rowCount > 0 ? { movimentacoes: rows[0].n } : null;
+    });
+  },
+
   async findInsumo(uepId, insumoId) {
     const { rows } = await query(
       `SELECT ${INSUMO_COLUMNS} FROM insumos i WHERE i.id = $1 AND i.uep_id = $2`,

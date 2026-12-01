@@ -1,6 +1,7 @@
 import { estoqueService } from "./estoque.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { uepsAcessiveis } from "../ueps/ueps.acesso.js";
+import { registrarEvento, eventoDaRequisicao } from "../auditoria/auditoria.service.js";
 
 export const estoqueController = {
   listInsumos: asyncHandler(async (req, res) => {
@@ -27,6 +28,21 @@ export const estoqueController = {
 
   updateInsumo: asyncHandler(async (req, res) => {
     res.json(await estoqueService.updateInsumo(req.params.uepId, req.params.insumoId, req.body));
+  }),
+
+  removeInsumo: asyncHandler(async (req, res) => {
+    const { insumo, movimentacoes } = await estoqueService.removeInsumo(req.params.uepId, req.params.insumoId);
+    // além do registro automático do DELETE, guarda o que foi apagado
+    await registrarEvento(
+      eventoDaRequisicao(req, "estoque.insumo_excluido", {
+        alvoTipo: "insumos",
+        alvoId: insumo.id,
+        uepId: insumo.uep_id,
+        statusHttp: 204,
+        detalhes: { nome: insumo.nome, unidade: insumo.unidade, saldo: insumo.saldo_atual, movimentacoes },
+      })
+    );
+    res.status(204).send();
   }),
 
   listMovimentacoes: asyncHandler(async (req, res) => {
