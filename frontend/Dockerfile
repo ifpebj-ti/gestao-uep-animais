@@ -6,6 +6,9 @@ RUN apk update && apk upgrade --no-cache
 
 COPY src/ /usr/share/nginx/html/
 
+# Oculta a versão do nginx (server_tokens off)
+COPY nginx-security.conf /etc/nginx/conf.d/00-server-tokens.conf
+
 # Script que gera js/config.js a partir de js/config.js.template na
 # inicializacao do container, substituindo API_URL pelo valor real
 # (ver docker-entrypoint.d/40-generate-api-config.sh).
