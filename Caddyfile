@@ -6,9 +6,10 @@
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
         Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
-        # não revela o servidor nem o framework
+        # não revela o servidor, o framework nem o proxy
         -Server
         -X-Powered-By
+        -Via
     }
 }
 
@@ -23,7 +24,7 @@
 
 api.{$APP_DOMAIN} {
     import seguranca
-    header Content-Security-Policy-Report-Only "default-src 'none'; frame-ancestors 'none'"
+    # a CSP aplicada já vem do backend, em backend/src/middlewares/seguranca.js
     encode gzip
     reverse_proxy backend:3000
 }
