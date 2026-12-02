@@ -1,0 +1,25 @@
+name: PR
+
+on:
+  pull_request:
+    branches: [main]
+    # "edited" roda de novo quando o corpo do PR é corrigido
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  vinculo-issue:
+    # PRs do Dependabot não têm issue
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Exige "Closes #N" no corpo do PR
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! printf '%s' "$BODY" | grep -Eiq '(close[sd]?|fix(e[sd])?|resolve[sd]?)[: ]+#[0-9]+'; then
+            echo "::error::O corpo do PR precisa citar a issue com 'Closes #N' (número real, sem deixar '#' vazio ou '#<número>')."
+            exit 1
+          fi
+          echo "PR vinculado a uma issue."
