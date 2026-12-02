@@ -1,0 +1,11 @@
+# Cada pasta tem dois responsáveis: quem abre o PR nunca é o único dono,
+# então sempre existe outro integrante para aprovar.
+
+*                      @six-o-six @LucasAmancio7667 @joaog-leao
+/backend/              @LucasAmancio7667 @six-o-six
+/data/                 @LucasAmancio7667 @six-o-six
+/frontend/             @joaog-leao @six-o-six
+/docs/                 @six-o-six @joaog-leao
+/.github/              @six-o-six @LucasAmancio7667
+/Caddyfile             @six-o-six @LucasAmancio7667
+/docker-compose*.yml   @six-o-six @LucasAmancio7667
