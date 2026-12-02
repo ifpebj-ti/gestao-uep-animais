@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar vulnerabilidade (privado)
+    url: https://github.com/ifpebj-ti/gestao-uep-animais/security/advisories/new
+    about: Não abra issue pública para falhas de segurança. Use o reporte privado.
