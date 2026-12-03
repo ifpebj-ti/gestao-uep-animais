@@ -289,7 +289,7 @@ function buildSetorGrid(uepsPreCarregadas) {
   apiFetch('/ueps').then(function(ueps) {
     pintarGradeDeSetores(ueps);
   }).catch(function(err) {
-    grid.innerHTML = '<p style="padding:1rem;color:#c00">Erro ao carregar UEPs: ' + err.message + '</p>';
+    grid.innerHTML = '<p style="padding:1rem;color:#c00">Erro ao carregar UEPs: ' + escaparHtml(err.message) + '</p>';
   });
 }
 
@@ -305,8 +305,8 @@ function pintarGradeDeSetores(ueps) {
     var cor   = TIPO_CORES[u.tipo] || '#555';
     var desc  = u.descricao || u.tipo || '';
     html += '<div class="setor-tile" data-nome="' + escaparHtml(u.nome) + '" onclick="selectSetor(' + u.id + ', this.dataset.nome)">' +
-              '<div class="setor-badge" style="background:' + cor + '">' + sigla + '</div>' +
-              '<h3>' + u.nome + '</h3><p>' + desc + '</p>' +
+              '<div class="setor-badge" style="background:' + cor + '">' + escaparHtml(sigla) + '</div>' +
+              '<h3>' + escaparHtml(u.nome) + '</h3><p>' + escaparHtml(desc) + '</p>' +
               '<svg class="icon s-arrow" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>' +
             '</div>';
   });
@@ -666,13 +666,13 @@ function renderSetor() {
 
     var censoCategoriaHtml = '<div class="counter"><div class="n">' + total + '</div><div class="l">Total</div></div>';
     Object.keys(censoPorCat).forEach(function(cat) {
-      censoCategoriaHtml += '<div class="counter sub"><div class="n">' + censoPorCat[cat] + '</div><div class="l">' + cat + '</div></div>';
+      censoCategoriaHtml += '<div class="counter sub"><div class="n">' + censoPorCat[cat] + '</div><div class="l">' + escaparHtml(cat) + '</div></div>';
     });
     document.getElementById('censoCategoria').innerHTML = censoCategoriaHtml;
 
     var censoRacaHtml = '';
     Object.keys(censoPorRaca).forEach(function(raca) {
-      censoRacaHtml += '<div class="counter sub"><div class="n">' + censoPorRaca[raca] + '</div><div class="l">' + raca + '</div></div>';
+      censoRacaHtml += '<div class="counter sub"><div class="n">' + censoPorRaca[raca] + '</div><div class="l">' + escaparHtml(raca) + '</div></div>';
     });
     document.getElementById('censoRaca').innerHTML = censoRacaHtml || '<div class="counter sub"><div class="l">—</div></div>';
 
@@ -690,11 +690,11 @@ function renderSetor() {
       var tag = STATUS_TAGS[statusKey] || ['disp', statusKey];
       linhasTabela +=
         '<tr>' +
-          '<td class="brinco">' + (animal.brinco || animal.id) + '</td>' +
-          '<td>' + (animal.raca || '—') + '</td>' +
-          '<td>' + (animal.categoria || '—') + '</td>' +
-          '<td>' + (animal.sexo || '—') + '</td>' +
-          '<td><span class="tag ' + tag[0] + '">' + tag[1] + '</span></td>' +
+          '<td class="brinco">' + escaparHtml(animal.brinco || animal.id) + '</td>' +
+          '<td>' + escaparHtml(animal.raca || '—') + '</td>' +
+          '<td>' + escaparHtml(animal.categoria || '—') + '</td>' +
+          '<td>' + escaparHtml(animal.sexo || '—') + '</td>' +
+          '<td><span class="tag ' + tag[0] + '">' + escaparHtml(tag[1]) + '</span></td>' +
           '<td>' + (podeEscrever()
             ? acoesDaLinha([
                 { rotulo: 'editar',  chamada: 'verAnimal(\'' + animal.id + '\')' },
@@ -715,7 +715,7 @@ function renderSetor() {
 
   }).catch(function(err) {
     document.getElementById('tabelaAnimais').innerHTML =
-      '<tr><td colspan="6" style="color:#c00">Erro ao carregar dados: ' + err.message + '</td></tr>';
+      '<tr><td colspan="6" style="color:#c00">Erro ao carregar dados: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 
@@ -885,9 +885,9 @@ function renderEstoque() {
       var alerta = insumoEmAlerta(insumo);
       return '<tr>' +
           '<td class="brinco">' + escaparHtml(insumo.nome) + '</td>' +
-          '<td>' + insumo.saldo_atual + ' ' + insumo.unidade + '</td>' +
-          '<td>' + insumo.estoque_minimo + ' ' + insumo.unidade + '</td>' +
-          '<td>' + insumo.consumo_medio_diario + ' ' + insumo.unidade + '/dia</td>' +
+          '<td>' + insumo.saldo_atual + ' ' + escaparHtml(insumo.unidade) + '</td>' +
+          '<td>' + insumo.estoque_minimo + ' ' + escaparHtml(insumo.unidade) + '</td>' +
+          '<td>' + insumo.consumo_medio_diario + ' ' + escaparHtml(insumo.unidade) + '/dia</td>' +
           '<td>' + previsaoDias(insumo) + '</td>' +
           '<td><span class="tag ' + (alerta ? 'critico' : 'ok') + '">' + (alerta ? 'Crítico' : 'Normal') + '</span></td>' +
           '<td>' + (insumoPrecisaComprar(insumo)
@@ -937,15 +937,15 @@ function renderMovimentacoes() {
       return '<tr>' +
           '<td>' + formatarDataBR(m.data) + '</td>' +
           '<td><span class="tag ' + tipoClasse + '">' + tipoLabel + '</span></td>' +
-          '<td>' + (m.insumo_nome || '—') + '</td>' +
-          '<td>' + m.quantidade + ' ' + (m.unidade || '') + '</td>' +
-          '<td>' + (m.responsavel || '—') + '</td>' +
-          '<td>' + (m.observacao || '—') + '</td>' +
+          '<td>' + escaparHtml(m.insumo_nome || '—') + '</td>' +
+          '<td>' + m.quantidade + ' ' + escaparHtml(m.unidade || '') + '</td>' +
+          '<td>' + escaparHtml(m.responsavel || '—') + '</td>' +
+          '<td>' + escaparHtml(m.observacao || '—') + '</td>' +
         '</tr>';
     }).join('');
     tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhuma movimentação encontrada.</td></tr>';
   }).catch(function(err) {
-    tbody.innerHTML = '<tr><td colspan="6" style="color:#c00">Erro ao carregar histórico: ' + err.message + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="color:#c00">Erro ao carregar histórico: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 
@@ -969,7 +969,7 @@ function abrirModalMovimentacao(insumoId) {
   document.getElementById('formMovimentacao').reset();
 
   var opcoes = INSUMOS_CACHE.map(function(insumo) {
-    return '<option value="' + insumo.id + '">' + insumo.nome + '</option>';
+    return '<option value="' + insumo.id + '">' + escaparHtml(insumo.nome) + '</option>';
   }).join('');
   document.getElementById('movInsumo').innerHTML = opcoes;
   if (insumoId != null) document.getElementById('movInsumo').value = insumoId;
@@ -2182,7 +2182,7 @@ function montarOpcoesSetor(ueps, uepIdAtual) {
   var html = '';
   ueps.forEach(function(u) {
     var sel = (uepIdAtual != null && String(uepIdAtual) === String(u.id)) ? ' selected' : '';
-    html += '<option value="' + u.id + '"' + sel + '>' + u.nome + '</option>';
+    html += '<option value="' + u.id + '"' + sel + '>' + escaparHtml(u.nome) + '</option>';
   });
   return html;
 }
@@ -2211,15 +2211,15 @@ function montarChipsUeps(uepsAtuais, todasUeps, montarRemoveAttr, montarAddAttr)
   var idsAtuais = uepsAtuais.map(function(u) { return u.id; });
 
   var chips = uepsAtuais.map(function(u) {
-    return '<span class="uep-chip">' + u.nome +
-      '<span class="chip-remove" title="Remover ' + u.nome + '" ' + montarRemoveAttr(u.id) + '>&times;</span></span>';
+    return '<span class="uep-chip">' + escaparHtml(u.nome) +
+      '<span class="chip-remove" title="Remover ' + escaparHtml(u.nome) + '" ' + montarRemoveAttr(u.id) + '>&times;</span></span>';
   }).join('');
 
   var disponiveis = todasUeps.filter(function(u) { return idsAtuais.indexOf(u.id) === -1; });
   var selectHtml = disponiveis.length
     ? '<select class="uep-add-select" ' + montarAddAttr() + '>' +
         '<option value="">+ adicionar UEP</option>' +
-        disponiveis.map(function(u) { return '<option value="' + u.id + '">' + u.nome + '</option>'; }).join('') +
+        disponiveis.map(function(u) { return '<option value="' + u.id + '">' + escaparHtml(u.nome) + '</option>'; }).join('') +
       '</select>'
     : '';
 
@@ -2257,8 +2257,8 @@ function renderControleAcesso() {
 
       linhas +=
         '<tr>' +
-          '<td>' + u.nome + '</td>' +
-          '<td>' + u.email + '</td>' +
+          '<td>' + escaparHtml(u.nome) + '</td>' +
+          '<td>' + escaparHtml(u.email) + '</td>' +
           '<td><div class="uep-chips">' + chipsHtml + '</div></td>' +
           '<td>' + statusAcessoBadge(u) + '</td>' +
           '<td><span class="link-ver" style="color:var(--if-red);" onclick="removerAcesso(' + u.id + ')">remover</span></td>' +
@@ -2266,7 +2266,7 @@ function renderControleAcesso() {
     });
     tbody.innerHTML = linhas || '<tr><td colspan="5">Nenhum professor cadastrado.</td></tr>';
   }).catch(function(err) {
-    tbody.innerHTML = '<tr><td colspan="5" style="color:#c00">Erro ao carregar dados: ' + err.message + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" style="color:#c00">Erro ao carregar dados: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 
@@ -2491,8 +2491,8 @@ function renderMinhaEquipe() {
       var roleFrontend = ROLE_MAP_REVERSE[u.role] || 'aluno';
       linhas +=
         '<tr>' +
-          '<td>' + u.nome + '</td>' +
-          '<td>' + u.email + '</td>' +
+          '<td>' + escaparHtml(u.nome) + '</td>' +
+          '<td>' + escaparHtml(u.email) + '</td>' +
           '<td>' + roleBadge(roleFrontend) + '</td>' +
           '<td><select class="fake-select" style="min-width:150px;" onchange="alterarPerfilEquipe(' + u.id + ', this.value)">' +
                 buildEquipeRoleOptions(roleFrontend) +
@@ -2506,7 +2506,7 @@ function renderMinhaEquipe() {
     });
     tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhum integrante na equipe ainda.</td></tr>';
   }).catch(function(err) {
-    tbody.innerHTML = '<tr><td colspan="6" style="color:#c00">Erro ao carregar equipe: ' + err.message + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="color:#c00">Erro ao carregar equipe: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 
