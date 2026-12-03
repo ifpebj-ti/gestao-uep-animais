@@ -44,8 +44,9 @@ jobs:
           npm run lint:html
           npm run lint:css
 
-  # 1b. SAST — Semgrep no codigo do backend e do servico de dados. Achado de
-  #     severidade ERROR derruba a esteira; WARNING so aparece no log.
+  # 1b. SAST — Semgrep no codigo do backend, do servico de dados e do frontend.
+  #     Achado de severidade ERROR derruba a esteira; os WARNING do frontend
+  #     saem num passo separado, so para registro no log (ver issue #169).
   #     Versao fixa (nao "latest") para a regra nao mudar sem a gente saber.
   sast:
     runs-on: ubuntu-latest
@@ -68,7 +69,21 @@ jobs:
             --metrics=off \
             --severity ERROR \
             --error \
-            backend/src data/scripts
+            backend/src data/scripts frontend/src
+
+      # O script.js e grande e a regra raw-html-concat estoura o limite padrao
+      # de 5s por regra; com --timeout 120 ela roda inteira. Nao bloqueia: as
+      # regras OSS so perseguem origens do navegador (location, document.URL),
+      # entao nao enxergam dado vindo da propria API (ver issue #169).
+      - name: Semgrep no frontend (avisos, nao bloqueia)
+        continue-on-error: true
+        run: |
+          semgrep scan \
+            --config p/javascript \
+            --metrics=off \
+            --severity WARNING \
+            --timeout 120 \
+            frontend/src
 
   # 2. BUILD — validacao de que cada servico "compila"/monta sem erros
   build:
@@ -320,11 +335,16 @@ jobs:
       # Gate 1: qualquer CRITICAL derruba a esteira (mesmo sem correcao).
       - name: Analise de vulnerabilidades (Trivy) - CRITICAL
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        # A base de vulnerabilidades vem do GHCR, autenticada pelo login acima:
+        # o mirror publico tem limite de requisicoes e derrubava o job sem aviso.
+        # Vai como variavel de ambiente porque "db-repository" nao e entrada
+        # declarada nesta versao da action.
+        env:
+          TRIVY_DB_REPOSITORY: "ghcr.io/aquasecurity/trivy-db"
         with:
           image-ref: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}
           severity: "CRITICAL"
           exit-code: "1"
-          db-repository: "ghcr.io/aquasecurity/trivy-db"
 
       # Gate 2: HIGH so derruba quando ja existe versao corrigida
       # (ignore-unfixed); sem correcao publicada nao ha o que atualizar.
