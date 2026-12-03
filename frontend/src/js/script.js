@@ -648,9 +648,9 @@ function renderSetor() {
     document.getElementById('kpiQuarentena').textContent = emQuarentena;
 
     if (animais.length > 0) {
-      document.getElementById('feed1').innerHTML = '<b>' + (animais[0].brinco || animais[0].id) + '</b> está cadastrado(a)';
+      document.getElementById('feed1').innerHTML = '<b>' + escaparHtml(animais[0].brinco || animais[0].id) + '</b> está cadastrado(a)';
     }
-    document.getElementById('feed2').innerHTML = 'Dados carregados da API';
+    document.getElementById('feed2').textContent = 'Dados carregados da API';
 
     // censo.porCategoria e censo.porRaca vem como array [{categoria|raca, total}]
     var censoPorCat = {};
@@ -2168,7 +2168,7 @@ function removerAtividade(id) {
 /* Monta a etiqueta colorida de perfil usada na tabela (ver .tag.role-* no CSS) */
 function roleBadge(role) {
   var r = ROLES[role];
-  return '<span class="tag role-' + role + '">' + (r ? r.label : role) + '</span>';
+  return '<span class="tag role-' + escaparHtml(role) + '">' + escaparHtml(r ? r.label : role) + '</span>';
 }
 
 /* Monta as <option> de um <select multiple> de UEPs a partir da lista já
@@ -2840,7 +2840,7 @@ function renderPaginacao(page, totalPages) {
   var box = document.getElementById('paginacaoBotoes');
   if (!box) return;
 
-  if (totalPages <= 1) { box.innerHTML = ''; return; }
+  if (totalPages <= 1) { box.textContent = ''; return; }
 
   var html = '<button onclick="irParaPagina(' + (page - 1) + ')"' +
              (page <= 1 ? ' disabled' : '') + '>\u2039</button>';
