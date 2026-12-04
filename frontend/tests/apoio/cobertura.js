@@ -4,6 +4,7 @@ module.exports = {
   name: 'Cobertura do frontend (js/script.js)',
   outputDir: './coverage',
   reports: ['text-summary', 'lcov', 'html'],
-  entryFilter: { '**/js/script.js': true },
+  // o index.html carrega js/script.js?v=... (a versão fura o cache depois de um deploy)
+  entryFilter: { '**/js/script.js': true, '**/js/script.js?*': true },
   sourceFilter: { '**/js/script.js': true }
 };

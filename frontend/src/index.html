@@ -12,7 +12,10 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E %3Cg transform='translate(7,1)'%3E %3Ccircle cx='5' cy='5' r='5' fill='%23cd191e'/%3E %3Crect x='12' y='0' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='24' y='0' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='0' y='12' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='12' y='12' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='0' y='24' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='12' y='24' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='24' y='24' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='0' y='36' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3Crect x='12' y='36' width='10' height='10' rx='2' fill='%232f9e41'/%3E %3C/g%3E %3C/svg%3E">
 <link rel="stylesheet" href="https://cdngovbr-ds.estaleiro.serpro.gov.br/design-system/fonts/rawline/css/rawline.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="css/style.css">
+<!-- ?v= força o navegador a buscar de novo o CSS e o JS guardados antes de o nginx
+     mandar Cache-Control: no-cache. Daqui em diante ele sempre confere com o servidor,
+     então não é preciso trocar o valor a cada mudança. -->
+<link rel="stylesheet" href="css/style.css?v=20261204">
 <!-- Google Identity Services: carregado pelo js/script.js (carregarGoogle), sem
      handler inline no HTML, para funcionar com a CSP sem 'unsafe-inline'. -->
 </head>
@@ -678,7 +681,7 @@
 </div>
 
 <script src="js/config.js"></script>
-<script src="js/script.js"></script>
+<script src="js/script.js?v=20261204"></script>
 
 <!-- Modal: Cadastro de Animal -->
 <div class="janela-fundo" id="modalAnimal" role="dialog" aria-modal="true" aria-labelledby="modalAnimalTitulo">
