@@ -350,6 +350,10 @@ jobs:
       # (ignore-unfixed); sem correcao publicada nao ha o que atualizar.
       - name: Analise de vulnerabilidades (Trivy) - HIGH com correcao
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        # Mesma base do GHCR do passo acima: sem isso este passo baixava de
+        # novo pelo mirror publico (mirror.gcr.io) e caia no limite de requisicoes.
+        env:
+          TRIVY_DB_REPOSITORY: "ghcr.io/aquasecurity/trivy-db"
         with:
           image-ref: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}
           severity: "HIGH"
