@@ -39,7 +39,8 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Produção: cabeçalhos de segurança no proxy (HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), CSP em Report-Only no frontend e remoção de `Server`, `X-Powered-By` e `Via`
 - Produção: nginx do frontend deixa de revelar a versão (`server_tokens off`)
 - Produção: frontend, backend e serviço de dados não publicam mais porta; só o proxy expõe 80 e 443
-- Produção: CSP duplicada da API retirada do proxy, já que o backend envia a aplicada
+- Produção: CSP duplicada da API retirada do proxy, já que o backend envia a 
+- API: teto global de requisições por IP, com resposta 429 e cabeçalhos `RateLimit-*`, configurável por ambiente
 
 ### Adicionado
 - Backend: recuperação de senha por e-mail (`/api/auth/esqueci-senha` e `/api/auth/redefinir-senha`), usada pela tela "Esqueci minha senha"
