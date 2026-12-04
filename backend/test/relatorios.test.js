@@ -64,7 +64,7 @@ test("renderizarXlsx gera um zip valido com uma aba por secao e XML escapado", (
   const arquivos = unzipSync(new Uint8Array(renderizarXlsx(RELATORIO)));
   assert.ok(arquivos["xl/workbook.xml"] && arquivos["xl/worksheets/sheet2.xml"]);
   const workbook = strFromU8(arquivos["xl/workbook.xml"]);
-  assert.match(workbook, /name="Seção  um dois"/);
+  assert.match(workbook, /name="Seção {2}um dois"/);
   const aba1 = strFromU8(arquivos["xl/worksheets/sheet1.xml"]);
   assert.match(aba1, /x &amp; y/);
   assert.match(aba1, /<v>1.5<\/v>/);
