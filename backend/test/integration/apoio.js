@@ -36,10 +36,27 @@ export async function encerrarApi() {
   await pool.end();
 }
 
-/** Chamada JSON. Devolve { status, dados, headers }. */
-export async function api(caminho, { metodo = "GET", token, body, cru } = {}) {
+/* O token de sessão vem no Set-Cookie (HttpOnly), não no corpo. */
+const COOKIE_DE_SESSAO = "sisgep_sessao";
+function tokenDoSetCookie(headers) {
+  for (const linha of headers.getSetCookie()) {
+    const [par] = linha.split(";");
+    const i = par.indexOf("=");
+    if (par.slice(0, i).trim() === COOKIE_DE_SESSAO) return par.slice(i + 1) || null;
+  }
+  return null;
+}
+
+/**
+ * Chamada JSON. Devolve { status, dados, headers, sessao }, em que sessao é o
+ * token gravado no cookie pela resposta (ou null). `token` vai como Bearer;
+ * `cookie` vai como o cookie de sessão, igual ao navegador.
+ */
+export async function api(caminho, { metodo = "GET", token, cookie, origem, body, cru } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (cookie) headers.Cookie = `${COOKIE_DE_SESSAO}=${cookie}`;
+  if (origem) headers.Origin = origem;
   let corpo;
   if (cru !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -55,13 +72,13 @@ export async function api(caminho, { metodo = "GET", token, body, cru } = {}) {
   let dados = null;
   if (tipo.includes("application/json")) dados = await res.json();
   else if (res.status !== 204) dados = Buffer.from(await res.arrayBuffer());
-  return { status: res.status, dados, headers: res.headers };
+  return { status: res.status, dados, headers: res.headers, sessao: tokenDoSetCookie(res.headers) };
 }
 
 export async function login(email, senha) {
   const r = await api("/auth/login", { metodo: "POST", body: { email, senha } });
   if (r.status !== 200) throw new Error(`login de ${email} falhou: ${r.status} ${JSON.stringify(r.dados)}`);
-  return r.dados.token;
+  return r.sessao;
 }
 
 /** Exclusão de UEP com a confirmação que a API exige (nome exato e motivo). */

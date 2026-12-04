@@ -12,7 +12,7 @@ router.use(authenticate);
 router.get("/me", usersController.me);
 
 // Qualquer usuário troca a própria senha (exige a senha atual) e recebe um
-// token novo; as outras sessões da conta são encerradas.
+// cookie de sessão novo; as outras sessões da conta são encerradas.
 router.patch("/me/senha", usersController.changeOwnPassword);
 
 // Autoexclusão (LGPD): apaga a própria conta, confirmando a senha. A última

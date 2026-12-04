@@ -86,7 +86,7 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     const r = await google();
     assert.equal(r.status, 202);
     assert.equal(r.dados.pendente, true);
-    assert.equal(r.dados.token, undefined);
+    assert.equal(r.sessao, null);
 
     const { query } = await import("../../src/config/db.js");
     const { rows } = await query("SELECT role, ativo, google_id, password_hash FROM users WHERE email = $1", [email]);
@@ -110,7 +110,7 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     assert.match(aprovada.dados.error, /Google/);
     const entrou = await google();
     assert.equal(entrou.status, 200);
-    assert.ok(entrou.dados.token);
+    assert.ok(entrou.sessao);
   });
 
   /* Conta de equipe cadastrada pelo Professor, com uma senha que ele escolheu. */
@@ -133,10 +133,10 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
 
     const r = await google();
     assert.equal(r.status, 200);
-    assert.ok(r.dados.token);
+    assert.ok(r.sessao);
     assert.equal(r.dados.user.email, conta.email);
     assert.equal(r.dados.user.role, "TECNICO");
-    assert.equal((await api("/users/me", { token: r.dados.token })).status, 200);
+    assert.equal((await api("/users/me", { token: r.sessao })).status, 200);
 
     const { query } = await import("../../src/config/db.js");
     const { rows } = await query("SELECT google_id FROM users WHERE id = $1", [conta.id]);
@@ -156,7 +156,7 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     aceitar({ email: conta.email, email_verified: true, sub: `g-${sufixo()}` });
     const r = await google();
     assert.equal(r.status, 200);
-    assert.equal((await api("/users/me", { token: r.dados.token })).status, 200, "o token do titular vale");
+    assert.equal((await api("/users/me", { token: r.sessao })).status, 200, "o token do titular vale");
 
     assert.equal((await api("/users/me", { token: tokenDeQuemCadastrou })).status, 401, "a sessão antiga cai");
     const porSenha = await api("/auth/login", { metodo: "POST", body: { email: conta.email, senha: "senha123" } });
@@ -170,7 +170,7 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     const troca = await api("/users/me/senha", {
       metodo: "PATCH", token, body: { senhaAtual: "senha123", novaSenha: "minhaSenha99" },
     });
-    assert.equal(troca.status, 200);
+    assert.equal(troca.status, 204);
 
     aceitar({ email: conta.email, email_verified: true, sub: `g-${sufixo()}` });
     assert.equal((await google()).status, 200);
@@ -186,7 +186,7 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     aceitar({ email: conta.email, email_verified: true, sub: `g-segunda-${sufixo()}` });
     const r = await google();
     assert.equal(r.status, 403);
-    assert.equal(r.dados.token, undefined);
+    assert.equal(r.sessao, null);
     assert.match(r.dados.error, /outra conta Google/);
     await removerDaEquipe(conta.id);
   });
@@ -203,7 +203,7 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     aceitar({ email, email_verified: true, sub: `g-${sufixo()}` });
     const r = await google();
     assert.equal(r.status, 202);
-    assert.equal(r.dados.token, undefined);
+    assert.equal(r.sessao, null);
 
     await api(`/users/${criado.dados.id}`, { metodo: "DELETE", token: c.tokenProf });
   });

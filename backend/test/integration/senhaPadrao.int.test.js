@@ -19,7 +19,7 @@ describe("Integração: senha padrão bloqueada em produção", { skip: MOTIVO_S
       const r = await api("/auth/login", { metodo: "POST", body: { email: ADMIN_EMAIL, senha: ADMIN_PASSWORD } });
       assert.equal(r.status, 403);
       assert.match(r.dados.error, /senha padrão/);
-      assert.equal(r.dados.token, undefined);
+      assert.equal(r.sessao, null);
     } finally {
       process.env.NODE_ENV = anterior;
     }

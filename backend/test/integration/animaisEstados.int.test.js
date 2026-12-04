@@ -13,7 +13,7 @@ describe("Integração: estados do animal e atividades coerentes", { skip: MOTIV
     base = `/ueps/${c.uep.id}/animais`;
     const email = `int.tec.estados.${c.sfx}@teste.com`;
     await api("/users", { metodo: "POST", token: c.tokenProf, body: { nome: "Tec", email, senha: "senha123", role: "TECNICO" } });
-    tecnicoToken = (await api("/auth/login", { metodo: "POST", body: { email, senha: "senha123" } })).dados.token;
+    tecnicoToken = (await api("/auth/login", { metodo: "POST", body: { email, senha: "senha123" } })).sessao;
   });
   after(async () => {
     if (c) await c.limpar();
