@@ -28,6 +28,6 @@ O SISGEP tem um frontend estático (HTML/JS servido pelo Nginx) que fala com uma
 - **Custo:** uma consulta ao banco por requisição autenticada. Hoje é irrelevante (teste de carga k6: p95 de 142 ms com 10 usuários).
 - **Riscos aceitos:**
   - Não há revogação de um token específico antes de expirar. Mitigação: trocar o `JWT_SECRET` invalida todos os tokens (foi feito quando um token vazou em `loadtest/resultado.json`).
-  - O frontend guarda o token em `localStorage`, que fica exposto se houver XSS. Por isso o frontend escapa o texto vindo da API (`escaparHtml`) antes de inserir no HTML; cada novo uso de `innerHTML` precisa manter esse cuidado.
+  - O frontend guarda o token em `localStorage`, que fica exposto se houver XSS. Por isso o frontend escapa o texto vindo da API (`escaparHtml`) antes de inserir no HTML; cada novo uso de `innerHTML` precisa manter esse cuidado. Resolvido no [ADR 0010](0010-sessao-em-cookie-httponly.md): o token passou para um cookie HttpOnly.
   - A validade de 8 h é maior que os 60 min recomendados no Guia de Boas Práticas. Foi escolhida para cobrir um turno de trabalho no setor sem novo login; reduzir exigiria um refresh token.
 - **Pendências:** fixar `algorithms: ["HS256"]` na verificação do token e limitar tentativas de login (força bruta), como pede o Guia de Boas Práticas.

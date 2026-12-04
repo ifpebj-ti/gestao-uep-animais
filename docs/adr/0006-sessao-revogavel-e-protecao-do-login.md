@@ -31,4 +31,4 @@ A API roda numa instância só, atrás de um Caddy, sem Redis. O front guarda o 
 
 - **Positivas:** força bruta e enumeração deixam de funcionar; um token roubado cai quando a senha é trocada; a Diretoria consegue trocar a própria senha e qualquer pessoa recupera a senha sozinha.
 - **Custo:** a contagem de falhas some quando a API reinicia, e com mais de uma réplica precisaria ir para um armazenamento comum.
-- **Riscos aceitos:** o token continua em `localStorage` (risco que depende do escape no front); `POST /auth/logout` encerra todas as sessões da conta, não só a do aparelho; sem SMTP configurado a recuperação responde 503 e o caminho continua sendo o professor ou a Diretoria.
+- **Riscos aceitos:** o token continua em `localStorage` (risco que depende do escape no front; resolvido no [ADR 0010](0010-sessao-em-cookie-httponly.md)); `POST /auth/logout` encerra todas as sessões da conta, não só a do aparelho; sem SMTP configurado a recuperação responde 503 e o caminho continua sendo o professor ou a Diretoria.
