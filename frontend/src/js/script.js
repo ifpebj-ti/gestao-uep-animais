@@ -3514,6 +3514,18 @@ document.addEventListener('keyup', function(e) {
   if (el) executarAcao(el, 'data-enter', e);
 });
 
+/* SDK do Google carregado por aqui (antes era um <script onload="..."> no HTML,
+   que a CSP bloquearia). Mesmo comportamento de antes: async, e ao terminar
+   desenha o botão (ou, sem GOOGLE_CLIENT_ID, o aviso no lugar dele). */
+function carregarGoogle() {
+  var script = document.createElement('script');
+  script.src = 'https://accounts.google.com/gsi/client';
+  script.async = true;
+  script.addEventListener('load', onGoogleScriptLoaded);
+  document.head.appendChild(script);
+}
+
 /* ---------- ao carregar a página ---------- */
+carregarGoogle();
 aplicarConfig(lerConfig());
 restaurarSessao();
