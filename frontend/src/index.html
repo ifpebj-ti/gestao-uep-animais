@@ -16,8 +16,8 @@
      mandar Cache-Control: no-cache. Daqui em diante ele sempre confere com o servidor,
      então não é preciso trocar o valor a cada mudança. -->
 <link rel="stylesheet" href="css/style.css?v=20261204">
-<!-- Google Identity Services: carregado pelo js/script.js (carregarGoogle), sem
-     handler inline no HTML, para funcionar com a CSP sem 'unsafe-inline'. -->
+<!-- Google Identity Services: roda isolado em google-login.html, num iframe criado
+     por carregarBotaoGoogle() (js/script.js), com CSP própria (ver ADR 0011). -->
 </head>
 <body>
 <div class="top-accent-bar"></div>
