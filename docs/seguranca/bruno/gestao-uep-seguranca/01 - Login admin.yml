@@ -18,19 +18,15 @@ runtime:
   scripts:
     - type: tests
       code: |-
-        test("login retorna 200 e um token", function () {
+        // o token vem no cookie HttpOnly (ADR 0010), não no corpo
+        const cookie = [].concat(res.getHeader("set-cookie") || []).find(function (c) { return /sisgep_sessao=/.test(c); });
+        const token = cookie ? cookie.split(";")[0].split("=").slice(1).join("=") : null;
+        bru.setVar("tokenAdmin", token);
+        test("login retorna 200 e grava o cookie de sessão", function () {
           expect(res.getStatus()).to.equal(200);
-          expect(res.body.token).to.be.a("string");
+          expect(token).to.be.a("string");
+          expect(res.body.token).to.be.undefined;
         });
-  actions:
-    - type: set-variable
-      phase: after-response
-      selector:
-        expression: res.body.token
-        method: jsonq
-      variable:
-        name: tokenAdmin
-        scope: runtime
 
 settings:
   encodeUrl: true
