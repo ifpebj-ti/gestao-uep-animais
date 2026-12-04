@@ -42,10 +42,9 @@
     <div class="auth-card">
       <h2>Entrar no SISGEP</h2>
       <p class="sub">Acesso da comunidade do IFPE</p>
-      <!-- Preenchido por renderGoogleButton() (script.js) com o botão nativo
-           do Google assim que o SDK carrega (ver onGoogleScriptLoaded acima).
-           Enquanto isso, ou se GOOGLE_CLIENT_ID não estiver configurado neste
-           ambiente, mostra o aviso de indisponível no lugar. -->
+      <!-- carregarBotaoGoogle() (script.js) põe aqui o iframe google-login.html,
+           com o botão nativo do Google. Sem GOOGLE_CLIENT_ID neste ambiente,
+           ou com o SDK bloqueado, mostra o aviso de indisponível no lugar. -->
       <div id="googleButtonContainer" class="google-btn-slot"></div>
       <div class="auth-divider">ou</div>
       <div class="auth-error hidden" id="loginError">E-mail ou senha inválidos.</div>

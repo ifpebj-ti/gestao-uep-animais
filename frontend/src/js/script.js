@@ -386,67 +386,43 @@ function handleLogin(e) {
 
 /* =====================================================================
    6.1 LOGIN COM GOOGLE (Google Identity Services)
-   #googleButtonContainer (index.html) começa vazio e é preenchido aqui com
-   o BOTÃO NATIVO do Google (renderButton), não com um botão nosso chamando
-   prompt(). Motivo: prompt() só mostra alguma coisa quando já existe uma
-   sessão do Google aberta no navegador — em aba anônima/InPrivate, ou pra
-   quem não tá logado no Google, ele simplesmente não aparece (nenhum erro,
-   nenhum evento, "clica e não acontece nada"). O botão nativo abre o
-   seletor de conta numa janela de verdade e funciona em qualquer situação.
+   O botão nativo do Google roda isolado em google-login.html, num iframe
+   dentro de #googleButtonContainer. O SDK do Google injeta <style> e
+   atributos style próprios, e a CSP desta página não aceita estilo inline;
+   o iframe tem uma CSP só dele (Caddyfile).
 
-   onGoogleScriptLoaded() é chamado pelo atributo onload do <script src=
-   "accounts.google.com/gsi/client"> no <head> do index.html, assim que o
-   SDK termina de carregar — não dá pra esperar o clique do usuário pra
-   isso, porque o botão já precisa estar desenhado na tela pra ser clicável.
-   window.__APP_CONFIG__.GOOGLE_CLIENT_ID vem do js/config.js (gerado no
-   container a partir da env GOOGLE_CLIENT_ID — ver frontend/.env.example).
+   O iframe manda por postMessage:
+   - { tipo: 'credencial', credential } quando a pessoa escolhe a conta;
+   - { tipo: 'indisponivel' } sem GOOGLE_CLIENT_ID ou com o SDK bloqueado.
+   Só valem mensagens da mesma origem e vindas do próprio iframe.
    ===================================================================== */
-var googleInitialized = false;
-
-function onGoogleScriptLoaded() {
-  ensureGoogleInit();
-}
-
-function ensureGoogleInit() {
-  if (googleInitialized) return true;
-  if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
-
-  var clientId = window.__APP_CONFIG__ && window.__APP_CONFIG__.GOOGLE_CLIENT_ID;
+function carregarBotaoGoogle() {
   var container = document.getElementById('googleButtonContainer');
-
-  if (!clientId) {
-    // ambiente sem GOOGLE_CLIENT_ID configurado (ver frontend/.env.example) —
-    // não tem o que desenhar, então avisa no lugar do botão em vez de
-    // deixar o espaço vazio sem explicação.
-    if (container) {
-      container.innerHTML = '<p class="google-btn-indisponivel">Login com Google indisponível no momento. Use e-mail e senha.</p>';
-    }
-    return false;
-  }
-
-  google.accounts.id.initialize({
-    client_id: clientId,
-    callback: handleGoogleCredentialResponse
-  });
-
-  if (container) {
-    google.accounts.id.renderButton(container, {
-      type: 'standard',
-      theme: 'outline',
-      shape: 'pill',
-      size: 'large',
-      text: 'continue_with',
-      logo_alignment: 'left',
-      locale: 'pt-BR',
-      width: 320
-    });
-  }
-
-  googleInitialized = true;
-  return true;
+  if (!container) return;
+  var quadro = document.createElement('iframe');
+  quadro.id = 'googleLoginFrame';
+  quadro.className = 'google-btn-frame';
+  quadro.title = 'Entrar com o Google';
+  quadro.src = 'google-login.html';
+  quadro.setAttribute('allow', 'identity-credentials-get');
+  container.appendChild(quadro);
 }
 
-/* Callback da GSI — recebe o ID token do Google e troca por um token da
+function mostrarGoogleIndisponivel() {
+  var container = document.getElementById('googleButtonContainer');
+  if (container) container.innerHTML = '<p class="google-btn-indisponivel">Login com Google indisponível no momento. Use e-mail e senha.</p>';
+}
+
+window.addEventListener('message', function(e) {
+  var quadro = document.getElementById('googleLoginFrame');
+  if (e.origin !== window.location.origin || !quadro || e.source !== quadro.contentWindow) return;
+  var m = e.data;
+  if (!m || m.origem !== 'sisgep-google') return;
+  if (m.tipo === 'credencial' && typeof m.credential === 'string') handleGoogleCredentialResponse({ credential: m.credential });
+  else if (m.tipo === 'indisponivel') mostrarGoogleIndisponivel();
+});
+
+/* Recebe o ID token do Google (vindo do iframe) e troca por um token da
    nossa API (POST /auth/google). O backend decide o perfil pelo domínio
    do e-mail: @ifpe.edu.br entra direto como Professor; qualquer outro
    domínio vira Aluno, mas pendente de aprovação da Diretoria (ativo=false)
@@ -2666,16 +2642,6 @@ buildCadastroRoleOptions();
 // /ueps (precisa de token).
 document.getElementById('eqRole').innerHTML = buildEquipeRoleOptions(null);
 
-// Rede corporativa/escolar bloqueando accounts.google.com, adblock, etc. —
-// nesses casos o <script> do Google nunca dispara o onload, e o
-// onGoogleScriptLoaded() de SEÇÃO 6.1 nunca roda. Sem esse fallback, o
-// espaço do botão ficaria vazio pra sempre, sem nenhuma explicação. 4s é
-// tempo de sobra pro SDK carregar numa conexão normal.
-setTimeout(function() {
-  if (!googleInitialized) ensureGoogleInit();
-}, 4000);
-
-
 /* =====================================================================
    12. MODAL DE ANIMAL (cadastro, visualização e edição)
    O mesmo modal serve para os dois fluxos:
@@ -3517,20 +3483,9 @@ document.addEventListener('keyup', function(e) {
   if (el) executarAcao(el, 'data-enter', e);
 });
 
-/* SDK do Google carregado por aqui (antes era um <script onload="..."> no HTML,
-   que a CSP bloquearia). Mesmo comportamento de antes: async, e ao terminar
-   desenha o botão (ou, sem GOOGLE_CLIENT_ID, o aviso no lugar dele). */
-function carregarGoogle() {
-  var script = document.createElement('script');
-  script.src = 'https://accounts.google.com/gsi/client';
-  script.async = true;
-  script.addEventListener('load', onGoogleScriptLoaded);
-  document.head.appendChild(script);
-}
-
 /* ---------- ao carregar a página ---------- */
 // versões antigas guardavam o JWT aqui; a sessão agora é o cookie HttpOnly
 try { localStorage.removeItem('sisgep_token'); } catch (e) {}
-carregarGoogle();
+carregarBotaoGoogle();
 aplicarConfig(lerConfig());
 restaurarSessao();

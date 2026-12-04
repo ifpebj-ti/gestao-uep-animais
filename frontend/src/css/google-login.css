@@ -1,0 +1,3 @@
+/* Página do botão do Google (google-login.html), dentro do iframe da tela de login */
+html,body{margin:0;padding:0;background:transparent;overflow:hidden;}
+#botaoGoogle{display:flex;justify-content:center;}
