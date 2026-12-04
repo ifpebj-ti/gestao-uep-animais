@@ -40,6 +40,7 @@ async function mockarApi(page, opcoes) {
       return json(200, { user: Object.assign({ ueps: UEPS }, u) });
     }
     if (!eu) return json(401, { error: 'Token de acesso ausente' });
+    if (caminho === '/auth/logout' && metodo === 'POST') { estado.logado = null; return rota.fulfill({ status: 204 }); }
     if (caminho === '/users/me') return json(200, Object.assign({ ueps: UEPS }, eu));
     if (caminho === '/ueps') return json(200, UEPS);
     if (caminho === '/ueps/1/animais') return json(200, ANIMAIS);

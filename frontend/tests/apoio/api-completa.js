@@ -45,6 +45,7 @@ async function mockarApiCompleta(page, estado, usuario) {
       return json(200, { user: usuario });
     }
     if (!estado.logado) return json(401, { error: 'Token de acesso ausente' });
+    if (p === '/auth/logout' && m === 'POST') { estado.logado = false; return json(204); }
     if (p === '/users/me') return estado.tokenVencido ? json(401, { error: 'Token expirado' }) : json(200, Object.assign({}, usuario, { ueps: UEPS }));
     if (p === '/ueps') return json(200, UEPS);
 

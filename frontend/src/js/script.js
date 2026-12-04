@@ -2612,6 +2612,13 @@ function enterApp() {
 
 /* Botão "Sair da conta" no menu do usuário */
 function logout() {
+  // o cookie é HttpOnly: só a API consegue apagá-lo (e encerrar a sessão lá)
+  apiFetch('/auth/logout', { method: 'POST' }).catch(function() {});
+  limparSessaoNaTela();
+}
+
+/* Esquece a conta que saiu e volta para o login (Sair ou sessão vencida) */
+function limparSessaoNaTela() {
   clearUser();
   esquecerSetorGuardado();
 
@@ -3065,7 +3072,7 @@ var sessaoJaExpirada = false;
 function sessaoExpirada() {
   if (sessaoJaExpirada) return;
   sessaoJaExpirada = true;
-  logout();
+  limparSessaoNaTela(); // a sessão já caiu no servidor: não há o que encerrar lá
   showFormError('loginError', 'Sua sessão expirou. Entre novamente.');
 }
 
