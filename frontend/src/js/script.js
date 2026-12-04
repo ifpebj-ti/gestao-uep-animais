@@ -304,7 +304,7 @@ function pintarGradeDeSetores(ueps) {
     var sigla = siglaDaUep(u);
     var cor   = TIPO_CORES[u.tipo] || '#555';
     var desc  = u.descricao || u.tipo || '';
-    html += '<div class="setor-tile" data-nome="' + escaparHtml(u.nome) + '" onclick="selectSetor(' + u.id + ', this.dataset.nome)">' +
+    html += '<div class="setor-tile"' + acaoAttr('click', 'selectSetor', [u.id, u.nome]) + '>' +
               '<div class="setor-badge" style="background:' + cor + '">' + escaparHtml(sigla) + '</div>' +
               '<h3>' + escaparHtml(u.nome) + '</h3><p>' + escaparHtml(desc) + '</p>' +
               '<svg class="icon s-arrow" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>' +
@@ -576,13 +576,15 @@ function trocarSetor() {
    7. MENU DO USUÁRIO (cabeçalho do app)
    ===================================================================== */
 
-function toggleUserMenu(e) {
-  e.stopPropagation(); // evita que o clique no botão já feche o menu pelo listener abaixo
+function toggleUserMenu() {
   document.getElementById('userMenu').classList.toggle('show');
 }
 
 // Fecha o menu do usuário ao clicar em qualquer outro lugar da página
-document.addEventListener('click', function () {
+// (o clique no próprio botão é ignorado aqui, senão ele fecharia o menu que
+// acabou de abrir: as ações por data-click também escutam no documento)
+document.addEventListener('click', function (e) {
+  if (e.target.closest && e.target.closest('[data-click="toggleUserMenu"]')) return;
   document.getElementById('userMenu').classList.remove('show');
 });
 
@@ -697,11 +699,10 @@ function renderSetor() {
           '<td><span class="tag ' + tag[0] + '">' + escaparHtml(tag[1]) + '</span></td>' +
           '<td>' + (podeEscrever()
             ? acoesDaLinha([
-                { rotulo: 'editar',  chamada: 'verAnimal(\'' + animal.id + '\')' },
-                { rotulo: 'excluir', chamada: 'excluirAnimal(\'' + animal.id + '\', this.dataset.nome)', perigo: true,
-                  dados: ' data-nome="' + escaparHtml(animal.brinco || animal.id) + '"' }
+                { rotulo: 'editar',  acao: 'verAnimal', args: [String(animal.id)] },
+                { rotulo: 'excluir', acao: 'excluirAnimal', args: [String(animal.id), String(animal.brinco || animal.id)], perigo: true }
               ])
-            : acoesDaLinha([{ rotulo: 'ver', chamada: 'verAnimal(\'' + animal.id + '\')' }])) + '</td>' +
+            : acoesDaLinha([{ rotulo: 'ver', acao: 'verAnimal', args: [String(animal.id)] }])) + '</td>' +
         '</tr>';
     });
     document.getElementById('tabelaAnimais').innerHTML = linhasTabela || '<tr><td colspan="6">Nenhum animal cadastrado.</td></tr>';
@@ -893,9 +894,9 @@ function renderEstoque() {
           '<td>' + (insumoPrecisaComprar(insumo)
             ? '<span class="tag critico">Comprar</span>'
             : '<span class="tag ok">Não precisa</span>') + '</td>' +
-          '<td>' + acoesDaLinha([{ rotulo: 'movimentar', chamada: 'abrirModalMovimentacao(' + insumo.id + ')' }].concat(podeEscrever() ? [
-              { rotulo: 'editar',  chamada: 'abrirModalInsumo(' + insumo.id + ')' },
-              { rotulo: 'excluir', chamada: 'excluirInsumo(' + insumo.id + ')', perigo: true }
+          '<td>' + acoesDaLinha([{ rotulo: 'movimentar', acao: 'abrirModalMovimentacao', args: [insumo.id] }].concat(podeEscrever() ? [
+              { rotulo: 'editar',  acao: 'abrirModalInsumo', args: [insumo.id] },
+              { rotulo: 'excluir', acao: 'excluirInsumo', args: [insumo.id], perigo: true }
             ] : [])) + '</td>' +
         '</tr>';
     }).join('');
@@ -1195,8 +1196,8 @@ var RELATORIO_ICONES = {
 function renderRelatorios() {
   document.getElementById('relatoriosGrid').innerHTML = RELATORIOS_TIPOS.map(function(r) {
     var botoes = Object.keys(RELATORIO_FORMATOS).map(function(formato, i) {
-      return '<button type="button" class="btn' + (i === 0 ? '' : ' outline') + '" ' +
-             'onclick="baixarRelatorio(\'' + r.tipo + '\', \'' + formato + '\', this)">' +
+      return '<button type="button" class="btn' + (i === 0 ? '' : ' outline') + '"' +
+             acaoAttr('click', 'baixarRelatorio', [r.tipo, formato, EL]) + '>' +
              RELATORIO_ICONE_DOWNLOAD + 'Baixar ' + RELATORIO_FORMATOS[formato].rotulo + '</button>';
     }).join('');
     return '<div class="report-card">' +
@@ -1210,7 +1211,7 @@ function renderRelatorios() {
 
   // botões "+ relatório" da seção Unir PDFs (mesma lista de relatórios dos cartões)
   document.getElementById('uniaoRelatorios').innerHTML = RELATORIOS_TIPOS.map(function(r) {
-    return '<button type="button" class="btn outline" style="padding:8px 16px;font-size:13px;" onclick="adicionarRelatorioNaUniao(\'' + r.tipo + '\')">+ ' + r.titulo + '</button>';
+    return '<button type="button" class="btn outline" style="padding:8px 16px;font-size:13px;"' + acaoAttr('click', 'adicionarRelatorioNaUniao', [r.tipo]) + '>+ ' + r.titulo + '</button>';
   }).join('');
 
   apiFetch('/ueps').then(function(ueps) {
@@ -1504,8 +1505,8 @@ function renderListaDocumentos() {
     return '<div class="nf-row">' +
         '<span><b>' + escaparHtml(tituloDocumento(d)) + '</b><br><span class="meta">' + escaparHtml(partes.join(' · ')) + '</span></span>' +
         '<span style="display:flex;gap:16px;align-items:center;flex:none;">' +
-          '<span class="link-ver" onclick="abrirDocumento(' + id + ')">Abrir</span>' +
-          (souDonoDoDocumento(d) ? '<span class="link-ver" style="color:var(--if-red);" onclick="removerDocumento(' + id + ')">Remover</span>' : '') +
+          '<span class="link-ver"' + acaoAttr('click', 'abrirDocumento', [id]) + '>Abrir</span>' +
+          (souDonoDoDocumento(d) ? '<span class="link-ver" style="color:var(--if-red);"' + acaoAttr('click', 'removerDocumento', [id]) + '>Remover</span>' : '') +
         '</span>' +
       '</div>';
   }).join('');
@@ -1605,12 +1606,12 @@ function renderTabelaUniao() {
     var detalhe = [DOCUMENTO_TIPOS[d.tipo] || 'PDF'];
     if (d.tamanho_bytes) detalhe.push(formatarTamanho(d.tamanho_bytes));
     return '<tr>' +
-        '<td><input type="checkbox" ' + (marcado ? 'checked ' : '') + 'onchange="alternarSelecaoUniao(' + id + ', this.checked)" aria-label="Selecionar para unir" style="width:18px;height:18px;accent-color:var(--primary);cursor:pointer;"></td>' +
+        '<td><input type="checkbox" ' + (marcado ? 'checked ' : '') + acaoAttr('change', 'alternarSelecaoUniao', [id, MARCADO]) + ' aria-label="Selecionar para unir" style="width:18px;height:18px;accent-color:var(--primary);cursor:pointer;"></td>' +
         '<td class="brinco">' + escaparHtml(tituloDocumento(d)) + '<br><span style="font-weight:400;font-size:12px;color:var(--gray-text);">' + escaparHtml(detalhe.join(' · ')) + '</span></td>' +
         '<td>' + escaparHtml(souDonoDoDocumento(d) ? 'Você' : (d.enviado_por_nome || '—')) + '</td>' +
         '<td>' + escaparHtml(d.uep_nome || '—') + '</td>' +
         '<td>' + formatarDataBR(d.created_at) + '</td>' +
-        '<td><span class="link-ver" onclick="abrirDocumento(' + id + ')">Abrir</span></td>' +
+        '<td><span class="link-ver"' + acaoAttr('click', 'abrirDocumento', [id]) + '>Abrir</span></td>' +
       '</tr>';
   }).join('');
 }
@@ -1702,9 +1703,9 @@ function renderOrdemUniao() {
       return '<div class="nf-row">' +
           '<span><b>' + (i + 1) + '.</b> ' + escaparHtml(item.nome) + (item.detalhe ? ' <span class="meta">(' + escaparHtml(item.detalhe) + ')</span>' : '') + '</span>' +
           '<span style="display:flex;gap:16px;align-items:center;flex:none;">' +
-            '<span class="link-ver" ' + (i === 0 ? setaOff : '') + ' onclick="moverNaUniao(' + i + ', -1)" title="Subir">↑</span>' +
-            '<span class="link-ver" ' + (ultimo ? setaOff : '') + ' onclick="moverNaUniao(' + i + ', 1)" title="Descer">↓</span>' +
-            '<span class="link-ver" style="color:var(--if-red);" onclick="removerDaUniao(' + i + ')" title="Tirar da junção">✕</span>' +
+            '<span class="link-ver" ' + (i === 0 ? setaOff : '') + acaoAttr('click', 'moverNaUniao', [i, -1]) + ' title="Subir">↑</span>' +
+            '<span class="link-ver" ' + (ultimo ? setaOff : '') + acaoAttr('click', 'moverNaUniao', [i, 1]) + ' title="Descer">↓</span>' +
+            '<span class="link-ver" style="color:var(--if-red);"' + acaoAttr('click', 'removerDaUniao', [i]) + ' title="Tirar da junção">✕</span>' +
           '</span>' +
         '</div>';
     }).join('');
@@ -1962,7 +1963,7 @@ function blocoDaAtividadeCal(a, iso) {
   var titulo = tipo.rotulo + (brinco ? ' — ' + brinco : '');
   var sub = [a.hora ? String(a.hora).slice(0, 5) : 'O dia todo'];
   if (a.observacao) sub.push(a.observacao);
-  return '<button type="button" class="ag-evento" data-data="' + iso + '" style="background:' + tipo.solido + ';" onclick="abrirModalAtividade(' + Number(a.id) + ')">' +
+  return '<button type="button" class="ag-evento" data-data="' + iso + '" style="background:' + tipo.solido + ';"' + acaoAttr('click', 'abrirModalAtividade', [Number(a.id)]) + '>' +
     '<span class="sr-only">' + escaparHtml(calDataLonga(iso)) + ': </span>' +
     '<span class="tit">' + escaparHtml(titulo) + '</span>' +
     '<span class="sub">' + escaparHtml(sub.join(' · ')) + '</span></button>';
@@ -2202,8 +2203,8 @@ var novoAcessoUepIds = [];
    pra adicionar uma nova — é a interação que a Diretoria pediu ("abrir uma
    opção com as UEPs que o professor ainda não tem, e as que ele já tem
    aparecem com um x pra poder tirar").
-   removeAttr/addAttr são o texto pronto de um atributo onclick="..."/
-   onchange="..." (ver os dois usos abaixo: linha de um professor já salvo
+   removeAttr/addAttr são o texto pronto dos atributos data-click/data-change
+   (acaoAttr; ver os dois usos abaixo: linha de um professor já salvo
    chama removerUepDoUsuario/adicionarUepAoUsuario com o id dele; o
    formulário "Conceder novo acesso" — sem id nenhum ainda — chama
    removerUepNovoAcesso/adicionarUepNovoAcesso). */
@@ -2212,12 +2213,12 @@ function montarChipsUeps(uepsAtuais, todasUeps, montarRemoveAttr, montarAddAttr)
 
   var chips = uepsAtuais.map(function(u) {
     return '<span class="uep-chip">' + escaparHtml(u.nome) +
-      '<span class="chip-remove" title="Remover ' + escaparHtml(u.nome) + '" ' + montarRemoveAttr(u.id) + '>&times;</span></span>';
+      '<span class="chip-remove" title="Remover ' + escaparHtml(u.nome) + '"' + montarRemoveAttr(u.id) + '>&times;</span></span>';
   }).join('');
 
   var disponiveis = todasUeps.filter(function(u) { return idsAtuais.indexOf(u.id) === -1; });
   var selectHtml = disponiveis.length
-    ? '<select class="uep-add-select" ' + montarAddAttr() + '>' +
+    ? '<select class="uep-add-select"' + montarAddAttr() + '>' +
         '<option value="">+ adicionar UEP</option>' +
         disponiveis.map(function(u) { return '<option value="' + u.id + '">' + escaparHtml(u.nome) + '</option>'; }).join('') +
       '</select>'
@@ -2251,8 +2252,8 @@ function renderControleAcesso() {
       var chipsHtml = montarChipsUeps(
         u.ueps || [],
         ueps,
-        function(uepId) { return 'onclick="removerUepDoUsuario(' + u.id + ',' + uepId + ')"'; },
-        function() { return 'onchange="adicionarUepAoUsuario(' + u.id + ', this)"'; }
+        function(uepId) { return acaoAttr('click', 'removerUepDoUsuario', [u.id, uepId]); },
+        function() { return acaoAttr('change', 'adicionarUepAoUsuario', [u.id, EL]); }
       );
 
       linhas +=
@@ -2261,7 +2262,7 @@ function renderControleAcesso() {
           '<td>' + escaparHtml(u.email) + '</td>' +
           '<td><div class="uep-chips">' + chipsHtml + '</div></td>' +
           '<td>' + statusAcessoBadge(u) + '</td>' +
-          '<td><span class="link-ver" style="color:var(--if-red);" onclick="removerAcesso(' + u.id + ')">remover</span></td>' +
+          '<td><span class="link-ver" style="color:var(--if-red);"' + acaoAttr('click', 'removerAcesso', [u.id]) + '>remover</span></td>' +
         '</tr>';
     });
     tbody.innerHTML = linhas || '<tr><td colspan="5">Nenhum professor cadastrado.</td></tr>';
@@ -2279,7 +2280,7 @@ function renderControleAcesso() {
 function statusAcessoBadge(u) {
   if (u.ativo === false) {
     return '<span class="tag" style="background:#b58900;color:#fff;">Pendente</span> ' +
-           '<span class="link-ver" onclick="aprovarAcesso(' + u.id + ')">aprovar</span>';
+           '<span class="link-ver"' + acaoAttr('click', 'aprovarAcesso', [u.id]) + '>aprovar</span>';
   }
   return '<span class="tag" style="background:#2f9e41;color:#fff;">Ativo</span>';
 }
@@ -2343,8 +2344,8 @@ function renderizarChipsNovoAcesso() {
   container.innerHTML = montarChipsUeps(
     uepsEscolhidas,
     UEPS_CACHE,
-    function(uepId) { return 'onclick="removerUepNovoAcesso(' + uepId + ')"'; },
-    function() { return 'onchange="adicionarUepNovoAcesso(this)"'; }
+    function(uepId) { return acaoAttr('click', 'removerUepNovoAcesso', [uepId]); },
+    function() { return acaoAttr('change', 'adicionarUepNovoAcesso', [EL]); }
   );
 }
 
@@ -2494,13 +2495,13 @@ function renderMinhaEquipe() {
           '<td>' + escaparHtml(u.nome) + '</td>' +
           '<td>' + escaparHtml(u.email) + '</td>' +
           '<td>' + roleBadge(roleFrontend) + '</td>' +
-          '<td><select class="fake-select" style="min-width:150px;" onchange="alterarPerfilEquipe(' + u.id + ', this.value)">' +
+          '<td><select class="fake-select" style="min-width:150px;"' + acaoAttr('change', 'alterarPerfilEquipe', [u.id, VALOR]) + '>' +
                 buildEquipeRoleOptions(roleFrontend) +
               '</select></td>' +
           '<td>' + statusAcessoBadge(u) + '</td>' +
           '<td>' + acoesDaLinha([
-              { rotulo: 'editar',  chamada: 'abrirModalEquipe(' + u.id + ')' },
-              { rotulo: 'remover', chamada: 'removerMembroEquipe(' + u.id + ')', perigo: true }
+              { rotulo: 'editar',  acao: 'abrirModalEquipe', args: [u.id] },
+              { rotulo: 'remover', acao: 'removerMembroEquipe', args: [u.id], perigo: true }
             ]) + '</td>' +
         '</tr>';
     });
@@ -2842,7 +2843,7 @@ function renderPaginacao(page, totalPages) {
 
   if (totalPages <= 1) { box.textContent = ''; return; }
 
-  var html = '<button onclick="irParaPagina(' + (page - 1) + ')"' +
+  var html = '<button' + acaoAttr('click', 'irParaPagina', [page - 1]) +
              (page <= 1 ? ' disabled' : '') + '>\u2039</button>';
 
   var inicio = Math.max(1, page - 2);
@@ -2850,11 +2851,11 @@ function renderPaginacao(page, totalPages) {
   inicio     = Math.max(1, fim - 4);
 
   for (var i = inicio; i <= fim; i++) {
-    html += '<button onclick="irParaPagina(' + i + ')"' +
+    html += '<button' + acaoAttr('click', 'irParaPagina', [i]) +
             (i === page ? ' class="current"' : '') + '>' + i + '</button>';
   }
 
-  html += '<button onclick="irParaPagina(' + (page + 1) + ')"' +
+  html += '<button' + acaoAttr('click', 'irParaPagina', [page + 1]) +
           (page >= totalPages ? ' disabled' : '') + '>\u203A</button>';
 
   box.innerHTML = html;
@@ -2877,12 +2878,12 @@ function irParaPagina(page) {
    (Professor e Técnico; a Diretoria não opera setor, e Aluno/Estagiário só leem). */
 function podeEscrever() { return currentRole === 'professor' || currentRole === 'tecnico'; }
 
-/* Botões de ação de uma linha de tabela: [{ rotulo, chamada, perigo, dados }].
-   "chamada" vai dentro de onclick="..." — use só aspas simples nela. */
+/* Botões de ação de uma linha de tabela: [{ rotulo, acao, args, perigo }].
+   "acao" é o nome de uma função da lista ACOES (ver acaoAttr). */
 function acoesDaLinha(itens) {
   return '<div class="acoes-linha">' + itens.map(function(i) {
-    return '<button type="button" class="link-ver' + (i.perigo ? ' perigo' : '') + '" onclick="' + i.chamada + '"' +
-      (i.dados || '') + '>' + escaparHtml(i.rotulo) + '</button>';
+    return '<button type="button" class="link-ver' + (i.perigo ? ' perigo' : '') + '"' +
+      acaoAttr('click', i.acao, i.args) + '>' + escaparHtml(i.rotulo) + '</button>';
   }).join('') + '</div>';
 }
 
@@ -3361,6 +3362,170 @@ if (window.MutationObserver) {
 }
 rotularTabelas();
 
+/* =====================================================================
+   16. AÇÕES POR data-* (CSP sem 'unsafe-inline', issue #170)
+   O HTML não tem mais onclick="..."/onchange="...": com a CSP valendo, o
+   navegador não executaria nenhum deles. Cada elemento diz o que fazer em
+   atributos, e um único listener no documento chama a função:
+     data-click / data-change / data-submit / data-enter = nome da ação
+     data-args = argumentos, de dois jeitos:
+       - no index.html, lista separada por vírgula: "rebanho,@event"
+         (número vira número, true/false viram booleano; @el, @event, @value e @checked viram o
+         elemento, o evento, o valor e o "checked" do campo);
+       - no HTML montado pelo JS, JSON gerado por acaoAttr(), em que o
+         elemento/valor são os marcadores EL, VALOR e MARCADO (objetos, que
+         um texto vindo da API nunca consegue imitar).
+   Só as funções da lista ACOES podem ser chamadas: um HTML injetado não
+   consegue apontar para eval, setTimeout ou qualquer outra global.
+   ===================================================================== */
+var EL = { $: 'el' };
+var VALOR = { $: 'value' };
+var MARCADO = { $: 'checked' };
+
+/* Atributos de ação para o HTML montado em string: ' data-click="nome" data-args="[...]"' */
+function acaoAttr(evento, nome, args) {
+  return ' data-' + evento + '="' + escaparHtml(nome) + '"' +
+    (args && args.length ? ' data-args="' + escaparHtml(JSON.stringify(args)) + '"' : '');
+}
+
+/* Navegação pelas abas que também recarregam o conteúdo da tela */
+function irParaCalendario(e) { go('calendario', e); renderCalendario(true); }
+function irParaAbaComDocumentos(id, e) { go(id, e); renderDocumentos(); }
+/* Atalhos do painel: ativam a aba como se ela tivesse sido clicada */
+function irParaAba(id) { go(id, { currentTarget: document.getElementById('tab-' + id) }); }
+function escolherPdfsLocais() { document.getElementById('uniaoArquivosLocais').click(); }
+function removerAtividadeAberta() { removerAtividade(calEditandoId); }
+
+var ACOES = {
+  // autenticação e conta
+  handleLogin: handleLogin, abrirEsqueciSenha: abrirEsqueciSenha, showAuth: showAuth,
+  handleCadastro: handleCadastro, updateCadastroEmailField: updateCadastroEmailField,
+  handleEsqueciSenha: handleEsqueciSenha, handleRedefinirSenha: handleRedefinirSenha,
+  selectSetor: selectSetor, trocarSetor: trocarSetor, toggleUserMenu: toggleUserMenu,
+  abrirModalPerfil: abrirModalPerfil, fecharModalPerfil: fecharModalPerfil,
+  abrirModalConfig: abrirModalConfig, fecharModalConfig: fecharModalConfig, salvarConfig: salvarConfig,
+  logout: logout,
+  // navegação
+  go: go, irParaCalendario: irParaCalendario, irParaAbaComDocumentos: irParaAbaComDocumentos,
+  irParaAba: irParaAba, irParaPagina: irParaPagina,
+  // rebanho
+  abrirModalAnimal: abrirModalAnimal, fecharModalAnimal: fecharModalAnimal, salvarAnimal: salvarAnimal,
+  verAnimal: verAnimal, excluirAnimal: excluirAnimal, confirmarRemoverAnimal: confirmarRemoverAnimal,
+  aplicarFiltros: aplicarFiltros, limparFiltros: limparFiltros,
+  // estoque
+  abrirModalInsumo: abrirModalInsumo, fecharModalInsumo: fecharModalInsumo, confirmarInsumo: confirmarInsumo,
+  excluirInsumo: excluirInsumo, abrirModalMovimentacao: abrirModalMovimentacao,
+  fecharModalMovimentacao: fecharModalMovimentacao, confirmarMovimentacao: confirmarMovimentacao,
+  atualizarUnidadeMovimentacao: atualizarUnidadeMovimentacao, renderMovimentacoes: renderMovimentacoes,
+  // calendário
+  calMudarMes: calMudarMes, calIrParaHoje: calIrParaHoje, calAplicarFiltros: calAplicarFiltros,
+  abrirModalAtividade: abrirModalAtividade, fecharModalAtividade: fecharModalAtividade,
+  salvarAtividade: salvarAtividade, atualizarCamposAtividade: atualizarCamposAtividade,
+  removerAtividadeAberta: removerAtividadeAberta,
+  // documentos, relatórios e união de PDFs
+  enviarDocumento: enviarDocumento, abrirDocumento: abrirDocumento, removerDocumento: removerDocumento,
+  baixarRelatorio: baixarRelatorio, atualizarPeriodoPersonalizado: atualizarPeriodoPersonalizado,
+  adicionarRelatorioNaUniao: adicionarRelatorioNaUniao, renderTabelaUniao: renderTabelaUniao,
+  alternarSelecaoUniao: alternarSelecaoUniao, escolherPdfsLocais: escolherPdfsLocais,
+  adicionarPdfsLocais: adicionarPdfsLocais, moverNaUniao: moverNaUniao, removerDaUniao: removerDaUniao,
+  unirPdfsSelecionados: unirPdfsSelecionados,
+  // controle de acesso (Diretoria) e equipe (Professor)
+  concederAcesso: concederAcesso, removerAcesso: removerAcesso, aprovarAcesso: aprovarAcesso,
+  removerUepDoUsuario: removerUepDoUsuario, adicionarUepAoUsuario: adicionarUepAoUsuario,
+  removerUepNovoAcesso: removerUepNovoAcesso, adicionarUepNovoAcesso: adicionarUepNovoAcesso,
+  concederAcessoEquipe: concederAcessoEquipe, abrirModalEquipe: abrirModalEquipe,
+  fecharModalEquipe: fecharModalEquipe, salvarMembroEquipe: salvarMembroEquipe,
+  removerMembroEquipe: removerMembroEquipe, alterarPerfilEquipe: alterarPerfilEquipe
+};
+
+/* O listener fica no documento, então e.currentTarget seria o document:
+   as ações recebem um evento com currentTarget = o elemento da ação. */
+function eventoDaAcao(e, el) {
+  return {
+    type: e.type, target: e.target, currentTarget: el, key: e.key,
+    preventDefault: function() { e.preventDefault(); },
+    stopPropagation: function() { e.stopPropagation(); }
+  };
+}
+
+function lerArgumentosDaAcao(el, e) {
+  var bruto = el.getAttribute('data-args');
+  if (!bruto) return [];
+  if (bruto.charAt(0) === '[') {
+    var lista = JSON.parse(bruto);
+    return lista.map(function(a) {
+      if (a && typeof a === 'object' && a.$ === 'el') return el;
+      if (a && typeof a === 'object' && a.$ === 'value') return el.value;
+      if (a && typeof a === 'object' && a.$ === 'checked') return el.checked;
+      return a;
+    });
+  }
+  return bruto.split(',').map(function(t) {
+    t = t.trim();
+    if (t === '@el') return el;
+    if (t === '@event') return eventoDaAcao(e, el);
+    if (t === '@value') return el.value;
+    if (t === '@checked') return el.checked;
+    if (t === 'true' || t === 'false') return t === 'true';
+    return /^-?\d+$/.test(t) ? Number(t) : t;
+  });
+}
+
+function executarAcao(el, atributo, e) {
+  var nome = el.getAttribute(atributo);
+  if (!nome) return;
+  if (!Object.prototype.hasOwnProperty.call(ACOES, nome)) {
+    console.error('Ação desconhecida em ' + atributo + ': ' + nome);
+    return;
+  }
+  var args;
+  try { args = lerArgumentosDaAcao(el, e); } catch (erro) {
+    console.error('Argumentos inválidos para a ação ' + nome, erro);
+    return;
+  }
+  ACOES[nome].apply(el, args);
+}
+
+function elementoDaAcao(e, atributo) {
+  var alvo = e.target;
+  if (alvo && alvo.nodeType !== 1) alvo = alvo.parentElement;
+  return alvo && alvo.closest ? alvo.closest('[' + atributo + ']') : null;
+}
+
+document.addEventListener('click', function(e) {
+  var el = elementoDaAcao(e, 'data-click');
+  if (el) executarAcao(el, 'data-click', e);
+});
+document.addEventListener('change', function(e) {
+  var el = elementoDaAcao(e, 'data-change');
+  if (el) executarAcao(el, 'data-change', e);
+});
+/* Todo formulário com data-submit não recarrega a página (antes: onsubmit="return false"
+   ou event.preventDefault() no próprio atributo); a ação, se houver, roda em seguida. */
+document.addEventListener('submit', function(e) {
+  var form = elementoDaAcao(e, 'data-submit');
+  if (!form) return;
+  e.preventDefault();
+  executarAcao(form, 'data-submit', e);
+});
+document.addEventListener('keyup', function(e) {
+  if (e.key !== 'Enter') return;
+  var el = elementoDaAcao(e, 'data-enter');
+  if (el) executarAcao(el, 'data-enter', e);
+});
+
+/* SDK do Google carregado por aqui (antes era um <script onload="..."> no HTML,
+   que a CSP bloquearia). Mesmo comportamento de antes: async, e ao terminar
+   desenha o botão (ou, sem GOOGLE_CLIENT_ID, o aviso no lugar dele). */
+function carregarGoogle() {
+  var script = document.createElement('script');
+  script.src = 'https://accounts.google.com/gsi/client';
+  script.async = true;
+  script.addEventListener('load', onGoogleScriptLoaded);
+  document.head.appendChild(script);
+}
+
 /* ---------- ao carregar a página ---------- */
+carregarGoogle();
 aplicarConfig(lerConfig());
 restaurarSessao();

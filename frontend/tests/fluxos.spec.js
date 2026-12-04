@@ -78,6 +78,19 @@ test.describe('sessão e navegação', function () {
     await expect(page.locator('#auth-login')).toHaveClass(/active/);
   });
 
+  test('menu do usuário abre e fecha pelo botão e fecha ao clicar fora', async function ({ page }) {
+    await comoProfessor(page);
+    const menu = page.locator('#userMenu');
+    await page.locator('.icon-btn').click();
+    await expect(menu).toHaveClass(/show/);
+    await page.locator('.icon-btn').click();
+    await expect(menu).not.toHaveClass(/show/);
+    await page.locator('.icon-btn').click();
+    await expect(menu).toHaveClass(/show/);
+    await page.locator('#setorAtual').click();
+    await expect(menu).not.toHaveClass(/show/);
+  });
+
   test('token vencido: o F5 leva ao login com aviso', async function ({ page }) {
     const estado = await comoProfessor(page);
     estado.tokenVencido = true;

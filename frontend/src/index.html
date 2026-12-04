@@ -13,15 +13,8 @@
 <link rel="stylesheet" href="https://cdngovbr-ds.estaleiro.serpro.gov.br/design-system/fonts/rawline/css/rawline.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="css/style.css">
-<!-- Google Identity Services (login com Google) — "async defer" pra não
-     bloquear o carregamento da página. onload="onGoogleScriptLoaded()"
-     (script.js) dispara o desenho do botão de verdade assim que o SDK
-     terminar de carregar: precisa ser o botão nativo do Google (não um botão
-     nosso chamando prompt()), porque o "One Tap" do Google não mostra nada
-     visível quando não existe sessão do Google já aberta no navegador (ex.:
-     aba anônima/InPrivate) — o botão nativo abre o seletor de conta numa
-     janela popup de verdade, e funciona em qualquer situação. -->
-<script src="https://accounts.google.com/gsi/client" async defer onload="onGoogleScriptLoaded()"></script>
+<!-- Google Identity Services: carregado pelo js/script.js (carregarGoogle), sem
+     handler inline no HTML, para funcionar com a CSP sem 'unsafe-inline'. -->
 </head>
 <body>
 <div class="top-accent-bar"></div>
@@ -56,7 +49,7 @@
       <div id="googleButtonContainer" class="google-btn-slot"></div>
       <div class="auth-divider">ou</div>
       <div class="auth-error hidden" id="loginError">E-mail ou senha inválidos.</div>
-      <form id="loginForm" onsubmit="handleLogin(event);">
+      <form id="loginForm" data-submit="handleLogin" data-args="@event">
         <div class="auth-field">
           <label for="loginEmail">E-mail</label>
           <input id="loginEmail" name="email" type="email" placeholder="seuemail@exemplo.com" required>
@@ -65,10 +58,10 @@
           <label for="loginSenha">Senha</label>
           <input id="loginSenha" name="senha" type="password" placeholder="••••••••" required>
         </div>
-        <div class="auth-forgot"><button type="button" onclick="abrirEsqueciSenha()">Esqueci minha senha</button></div>
+        <div class="auth-forgot"><button type="button" data-click="abrirEsqueciSenha">Esqueci minha senha</button></div>
         <button type="submit" class="auth-submit">Entrar</button>
       </form>
-      <div class="auth-switch">Ainda não tem conta? <a onclick="showAuth('auth-cadastro')">Cadastre-se</a></div>
+      <div class="auth-switch">Ainda não tem conta? <a data-click="showAuth" data-args="auth-cadastro">Cadastre-se</a></div>
     </div>
   </div>
 
@@ -77,19 +70,19 @@
        concedido pela aba "Controle de Acesso" (ver ROLES[x].cadastro). -->
   <!-- BACKEND: POST /api/auth/cadastro {nome, email, senha, role} — exigir domínio @ifpe.edu.br quando role=professor -->
   <div class="auth-screen" id="auth-cadastro">
-    <div class="back-row"><button type="button" class="auth-back" onclick="showAuth('auth-login')"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Voltar</button></div>
+    <div class="back-row"><button type="button" class="auth-back" data-click="showAuth" data-args="auth-login"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Voltar</button></div>
     <div class="auth-card">
       <h2>Criar conta</h2>
       <p class="sub">Preencha seus dados para acessar o SISGEP.</p>
       <div class="auth-error hidden" id="cadError"></div>
-      <form id="cadastroForm" onsubmit="handleCadastro(event);">
+      <form id="cadastroForm" data-submit="handleCadastro" data-args="@event">
         <div class="auth-field">
           <label for="cadNome">Nome completo</label>
           <input id="cadNome" name="nome" type="text" placeholder="Seu nome completo" required>
         </div>
         <div class="auth-field">
           <label for="cadRole">Perfil</label>
-          <select id="cadRole" onchange="updateCadastroEmailField(this.value)"></select>
+          <select id="cadRole" data-change="updateCadastroEmailField" data-args="@value"></select>
         </div>
         <div class="auth-field">
           <label for="cadEmail" id="cadEmailLabel">E-mail</label>
@@ -100,26 +93,26 @@
         <div class="auth-field"><label for="cadSenha2">Confirmar senha</label><input id="cadSenha2" type="password" placeholder="••••••••" required></div>
         <button type="submit" class="auth-submit">Cadastrar e entrar</button>
       </form>
-      <div class="auth-switch">Já tem conta? <a onclick="showAuth('auth-login')">Entrar</a></div>
+      <div class="auth-switch">Já tem conta? <a data-click="showAuth" data-args="auth-login">Entrar</a></div>
     </div>
   </div>
 
   <!-- Esqueci minha senha — BACKEND: POST /api/auth/esqueci-senha {email}. Resposta sempre genérica (não revela se o e-mail existe) -->
   <div class="auth-screen" id="auth-esqueci">
-    <div class="back-row"><button type="button" class="auth-back" onclick="showAuth('auth-login')"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Voltar</button></div>
+    <div class="back-row"><button type="button" class="auth-back" data-click="showAuth" data-args="auth-login"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Voltar</button></div>
     <div class="auth-card">
       <h2>Esqueceu a senha?</h2>
       <p class="sub">Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.</p>
       <div class="auth-error hidden" id="esqueciError" role="alert"></div>
       <div class="auth-ok hidden" id="esqueciOk" role="status"></div>
-      <form id="esqueciForm" onsubmit="handleEsqueciSenha(event);">
+      <form id="esqueciForm" data-submit="handleEsqueciSenha" data-args="@event">
         <div class="auth-field">
           <label for="esqueciEmail">E-mail</label>
           <input id="esqueciEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="seuemail@exemplo.com" required>
         </div>
         <button type="submit" class="auth-submit" id="btnEsqueci">Enviar link de recuperação</button>
       </form>
-      <div class="auth-switch">Lembrou a senha? <a onclick="showAuth('auth-login')">Entrar</a></div>
+      <div class="auth-switch">Lembrou a senha? <a data-click="showAuth" data-args="auth-login">Entrar</a></div>
     </div>
   </div>
 
@@ -129,7 +122,7 @@
       <h2>Criar nova senha</h2>
       <p class="sub">Escolha uma senha com pelo menos 6 caracteres.</p>
       <div class="auth-error hidden" id="redefinirError" role="alert"></div>
-      <form id="redefinirForm" onsubmit="handleRedefinirSenha(event);">
+      <form id="redefinirForm" data-submit="handleRedefinirSenha" data-args="@event">
         <div class="auth-field"><label for="redSenha">Nova senha</label><input id="redSenha" type="password" autocomplete="new-password" placeholder="••••••••" required></div>
         <div class="auth-field"><label for="redSenha2">Confirmar nova senha</label><input id="redSenha2" type="password" autocomplete="new-password" placeholder="••••••••" required></div>
         <button type="submit" class="auth-submit" id="btnRedefinir">Salvar nova senha</button>
@@ -162,26 +155,26 @@
         <div class="system-sign">
           <div>
             <div class="name">SISGEP</div>
-            <div class="campus">Setor: <b id="setorAtual">—</b> <button type="button" class="btn-trocar" onclick="trocarSetor()" aria-label="Trocar de setor"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg> Trocar</button></div>
+            <div class="campus">Setor: <b id="setorAtual">—</b> <button type="button" class="btn-trocar" data-click="trocarSetor" aria-label="Trocar de setor"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg> Trocar</button></div>
           </div>
         </div>
       </div>
       <div class="header-user">
         <span>Olá, <b id="headerUserName">Usuário</b></span>
         <div class="user-menu-wrap">
-          <button class="icon-btn" type="button" onclick="toggleUserMenu(event)">
+          <button class="icon-btn" type="button" data-click="toggleUserMenu">
             <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>
           </button>
           <div class="user-menu" id="userMenu">
             <div class="user-menu-head"><div class="n" id="menuUserName">Usuário</div><div class="r" id="menuUserRole">—</div></div>
-            <div class="user-menu-item" onclick="abrirModalPerfil()">
+            <div class="user-menu-item" data-click="abrirModalPerfil">
               <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 14 0v1"/></svg> Meu perfil
             </div>
-            <div class="user-menu-item" onclick="abrirModalConfig()">
+            <div class="user-menu-item" data-click="abrirModalConfig">
               <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82"/></svg> Configurações
             </div>
             <div class="user-menu-divider"></div>
-            <div class="user-menu-item danger" onclick="logout()">
+            <div class="user-menu-item danger" data-click="logout">
               <svg class="icon" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg> Sair da conta
             </div>
           </div>
@@ -198,19 +191,19 @@
          por perfil (ver SEÇÃO 8 do script.js). -->
     <div class="tabs">
       <!-- .op-only = visível para todo mundo, MENOS a Diretoria -->
-      <div class="tab op-only active" id="tab-painel" onclick="go('painel', event)"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg> Painel</div>
-      <div class="tab op-only" id="tab-rebanho" onclick="go('rebanho', event)"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11"/></svg> Gestão do Rebanho</div>
-      <div class="tab op-only" id="tab-estoque" onclick="go('estoque', event)"><svg class="icon" viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><path d="M1 3h22v5H1z"/></svg> Estoque de Insumos</div>
+      <div class="tab op-only active" id="tab-painel" data-click="go" data-args="painel,@event"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg> Painel</div>
+      <div class="tab op-only" id="tab-rebanho" data-click="go" data-args="rebanho,@event"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11"/></svg> Gestão do Rebanho</div>
+      <div class="tab op-only" id="tab-estoque" data-click="go" data-args="estoque,@event"><svg class="icon" viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><path d="M1 3h22v5H1z"/></svg> Estoque de Insumos</div>
       <!-- Calendário (Sprint 14): atividades dos animais da UEP. Mesma regra das outras abas operacionais
            (.op-only = todos os perfis, menos a Diretoria). Recarrega a cada visita para mostrar o que os outros marcaram. -->
-      <div class="tab op-only" id="tab-calendario" onclick="go('calendario', event); renderCalendario(true);"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Calendário</div>
+      <div class="tab op-only" id="tab-calendario" data-click="irParaCalendario" data-args="@event"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Calendário</div>
       <!-- Notas Fiscais: visível para TODOS os perfis (sem classe de restrição) -->
-      <div class="tab" id="tab-notas" onclick="go('notas', event); renderDocumentos();"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg> Notas Fiscais</div>
+      <div class="tab" id="tab-notas" data-click="irParaAbaComDocumentos" data-args="notas,@event"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg> Notas Fiscais</div>
       <!-- .admin-only = visível SOMENTE para a Diretoria -->
-      <div class="tab admin-only" id="tab-relatorios" onclick="go('relatorios', event); renderDocumentos();"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M9 13h6M9 17h6"/></svg> Relatórios</div>
-      <div class="tab admin-only" id="tab-acessos" onclick="go('acessos', event)"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 10-6.32"/><path d="M17 14v3M17 21v.01"/><circle cx="17" cy="17.5" r="4"/></svg> Controle de Acesso</div>
+      <div class="tab admin-only" id="tab-relatorios" data-click="irParaAbaComDocumentos" data-args="relatorios,@event"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M9 13h6M9 17h6"/></svg> Relatórios</div>
+      <div class="tab admin-only" id="tab-acessos" data-click="go" data-args="acessos,@event"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 10-6.32"/><path d="M17 14v3M17 21v.01"/><circle cx="17" cy="17.5" r="4"/></svg> Controle de Acesso</div>
       <!-- .professor-only = visível SOMENTE para o Professor -->
-      <div class="tab professor-only" id="tab-equipe" onclick="go('equipe', event)"><svg class="icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Minha Equipe</div>
+      <div class="tab professor-only" id="tab-equipe" data-click="go" data-args="equipe,@event"><svg class="icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Minha Equipe</div>
     </div>
   </div>
 </nav>
@@ -241,8 +234,8 @@
         <!-- Preenchido por renderAlertasPainel() com GET /ueps/:uepId/estoque/alertas -->
         <div id="painelAlertas" aria-live="polite"><div class="feed-item"><div class="feed-dot"></div><div><div>Carregando alertas…</div></div></div></div>
         <div class="quick-actions">
-          <button class="btn" onclick="go('rebanho', {currentTarget:document.querySelectorAll('.tab')[1]})">Novo Cadastro</button>
-          <button class="btn outline" onclick="go('estoque', {currentTarget:document.querySelectorAll('.tab')[2]})">Ver Estoque</button>
+          <button class="btn" data-click="irParaAba" data-args="rebanho">Novo Cadastro</button>
+          <button class="btn outline" data-click="irParaAba" data-args="estoque">Ver Estoque</button>
         </div>
       </div>
     </div>
@@ -260,15 +253,15 @@
     <div class="toolbar-row">
       <div class="section-label" style="margin:0;">Filtros e busca</div>
       <div style="display:flex;gap:10px;">
-        <button class="btn" onclick="abrirModalAnimal()"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Novo Cadastro / Entrada de Animal</button>
+        <button class="btn" data-click="abrirModalAnimal"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Novo Cadastro / Entrada de Animal</button>
       </div>
     </div>
 
-    <form class="toolbar" onsubmit="return false;">
-      <div class="fake-input"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input type="text" id="filtroBusca" placeholder="Buscar por brinco / corte australiano / SISBOV" onkeyup="if(event.key==='Enter') aplicarFiltros();"></div>
-      <select class="fake-select" id="filtroCategoria" onchange="aplicarFiltros()"><option value="">Categoria</option></select>
-      <select class="fake-select" id="filtroRaca" onchange="aplicarFiltros()"><option value="">Raça</option></select>
-      <select class="fake-select" id="filtroFase" onchange="aplicarFiltros()">
+    <form class="toolbar" data-submit="">
+      <div class="fake-input"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input type="text" id="filtroBusca" placeholder="Buscar por brinco / corte australiano / SISBOV" data-enter="aplicarFiltros"></div>
+      <select class="fake-select" id="filtroCategoria" data-change="aplicarFiltros"><option value="">Categoria</option></select>
+      <select class="fake-select" id="filtroRaca" data-change="aplicarFiltros"><option value="">Raça</option></select>
+      <select class="fake-select" id="filtroFase" data-change="aplicarFiltros">
         <option value="">Fase</option>
         <option value="NAO_APLICAVEL">Não aplicável</option>
         <option value="PRENHE">Prenhe</option>
@@ -277,12 +270,12 @@
         <option value="EM_CRESCIMENTO">Em crescimento</option>
         <option value="DESCARTE">Descarte</option>
       </select>
-      <select class="fake-select" id="filtroDisponivel" onchange="aplicarFiltros()">
+      <select class="fake-select" id="filtroDisponivel" data-change="aplicarFiltros">
         <option value="">Disponibilidade</option>
         <option value="true">Disponível</option>
         <option value="false">Indisponível</option>
       </select>
-      <button type="button" class="btn outline" onclick="limparFiltros()">Limpar</button>
+      <button type="button" class="btn outline" data-click="limparFiltros">Limpar</button>
     </form>
 
     <table>
@@ -320,8 +313,8 @@
     <div class="toolbar-row">
       <div class="section-label" style="margin:0;">Saldo por insumo</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn outline" type="button" onclick="abrirModalInsumo()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Cadastrar insumo</button>
-        <button class="btn" type="button" onclick="abrirModalMovimentacao()"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Registrar Entrada / Saída</button>
+        <button class="btn outline" type="button" data-click="abrirModalInsumo"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Cadastrar insumo</button>
+        <button class="btn" type="button" data-click="abrirModalMovimentacao"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Registrar Entrada / Saída</button>
       </div>
     </div>
     <table style="margin-bottom:30px;">
@@ -330,13 +323,13 @@
     </table>
 
     <div class="toolbar-row"><div class="section-label" style="margin:0;">Histórico de movimentações</div></div>
-    <form class="toolbar" onsubmit="return false;">
-      <select class="fake-select" id="filtroTipoMov" onchange="renderMovimentacoes()">
+    <form class="toolbar" data-submit="">
+      <select class="fake-select" id="filtroTipoMov" data-change="renderMovimentacoes">
         <option value="">Tipo</option>
         <option value="ENTRADA">Entrada</option>
         <option value="SAIDA">Saída</option>
       </select>
-      <select class="fake-select" id="filtroInsumoMov" onchange="renderMovimentacoes()"><option value="">Insumo</option></select>
+      <select class="fake-select" id="filtroInsumoMov" data-change="renderMovimentacoes"><option value="">Insumo</option></select>
     </form>
     <table>
       <thead><tr><th>Data</th><th>Tipo</th><th>Insumo</th><th>Quantidade</th><th>Responsável</th><th>Observação</th></tr></thead>
@@ -358,13 +351,13 @@
     <div class="agenda">
       <div class="agenda-barra">
         <div class="cal-ano-nav">
-          <button type="button" class="btn outline" style="padding:6px 14px;" aria-label="Mês anterior" onclick="calMudarMes(-1)">‹</button>
+          <button type="button" class="btn outline" style="padding:6px 14px;" aria-label="Mês anterior" data-click="calMudarMes" data-args="-1">‹</button>
           <h2 id="calMesTitulo" aria-live="polite">—</h2>
-          <button type="button" class="btn outline" style="padding:6px 14px;" aria-label="Próximo mês" onclick="calMudarMes(1)">›</button>
-          <button type="button" class="btn outline" style="padding:6px 16px;" onclick="calIrParaHoje()">Hoje</button>
+          <button type="button" class="btn outline" style="padding:6px 14px;" aria-label="Próximo mês" data-click="calMudarMes" data-args="1">›</button>
+          <button type="button" class="btn outline" style="padding:6px 16px;" data-click="calIrParaHoje">Hoje</button>
         </div>
-        <form class="agenda-filtros" onsubmit="return false;" aria-label="Filtros da agenda">
-          <select class="fake-select" id="calFiltroTipo" aria-label="Filtrar por tipo de atividade" onchange="calAplicarFiltros()">
+        <form class="agenda-filtros" data-submit="" aria-label="Filtros da agenda">
+          <select class="fake-select" id="calFiltroTipo" aria-label="Filtrar por tipo de atividade" data-change="calAplicarFiltros">
             <option value="">Todos os tipos</option>
             <option value="GESTACAO">Gestação</option>
             <option value="VERMIFUGO">Vermífugo</option>
@@ -372,7 +365,7 @@
             <option value="AULA_MANEJO">Aula de manejo</option>
             <option value="OUTRO">Outro</option>
           </select>
-          <select class="fake-select" id="calFiltroAnimal" aria-label="Filtrar por animal" onchange="calAplicarFiltros()">
+          <select class="fake-select" id="calFiltroAnimal" aria-label="Filtrar por animal" data-change="calAplicarFiltros">
             <option value="">Todos os animais</option>
           </select>
         </form>
@@ -381,7 +374,7 @@
       <div class="agenda-lista" id="calAgenda"></div>
     </div>
 
-    <button type="button" class="agenda-fab" aria-label="Nova atividade" title="Nova atividade" onclick="abrirModalAtividade()">
+    <button type="button" class="agenda-fab" aria-label="Nova atividade" title="Nova atividade" data-click="abrirModalAtividade">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>
   </div>
@@ -401,7 +394,7 @@
     <!-- Professor e Diretoria enviam; os demais perfis não veem este bloco (ver renderDocumentos) -->
     <div id="blocoEnvioDoc">
       <div class="section-label" id="envioTitulo">Enviar para a Diretoria</div>
-      <form class="toolbar" onsubmit="enviarDocumento(event)">
+      <form class="toolbar" data-submit="enviarDocumento" data-args="@event">
         <input type="file" id="docArquivo" accept="application/pdf,.pdf" class="fake-select" style="flex:1;min-width:220px;" aria-label="Arquivo PDF" required>
         <select class="fake-select" id="docTipo" aria-label="Tipo do documento">
           <option value="NOTA_FISCAL">Nota fiscal</option>
@@ -430,9 +423,9 @@
     </div>
 
     <div class="section-label">Filtros</div>
-    <form class="toolbar" onsubmit="return false;">
+    <form class="toolbar" data-submit="">
       <select class="fake-select" id="relSetor" title="Setor (UEP)"><option value="">Todos os setores</option></select>
-      <select class="fake-select" id="relPeriodo" onchange="atualizarPeriodoPersonalizado()" title="Período (vale para relatórios de movimentação)">
+      <select class="fake-select" id="relPeriodo" data-change="atualizarPeriodoPersonalizado" title="Período (vale para relatórios de movimentação)">
         <option value="30">Últimos 30 dias</option>
         <option value="90">Últimos 90 dias</option>
         <option value="365">Últimos 12 meses</option>
@@ -455,14 +448,14 @@
       <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
       <div><strong>Atenção</strong><span id="uniaoErroTexto">—</span></div>
     </div>
-    <form class="toolbar" onsubmit="return false;">
-      <select class="fake-select" id="uniaoFiltroTipo" onchange="renderTabelaUniao()" aria-label="Filtrar por tipo">
+    <form class="toolbar" data-submit="">
+      <select class="fake-select" id="uniaoFiltroTipo" data-change="renderTabelaUniao" aria-label="Filtrar por tipo">
         <option value="">Todos os tipos</option>
         <option value="NOTA_FISCAL">Notas fiscais</option>
         <option value="OUTRO">Outros PDFs</option>
       </select>
-      <button type="button" class="btn outline" onclick="document.getElementById('uniaoArquivosLocais').click()" id="btnAddPdfLocal">+ Adicionar PDF do computador</button>
-      <input type="file" id="uniaoArquivosLocais" accept="application/pdf,.pdf" multiple style="display:none;" onchange="adicionarPdfsLocais(this)">
+      <button type="button" class="btn outline" data-click="escolherPdfsLocais" id="btnAddPdfLocal">+ Adicionar PDF do computador</button>
+      <input type="file" id="uniaoArquivosLocais" accept="application/pdf,.pdf" multiple style="display:none;" data-change="adicionarPdfsLocais" data-args="@el">
     </form>
     <div class="section-label">Incluir relatório gerado agora <span style="text-transform:none;letter-spacing:0;font-weight:400;">(usa o setor e o período dos filtros acima)</span></div>
     <div id="uniaoRelatorios" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;"></div>
@@ -475,7 +468,7 @@
 
     <div class="section-label">Ordem da junção</div>
     <div class="nf-list" id="uniaoOrdem"><div class="nf-row"><span style="color:var(--gray-text);">Nenhum documento selecionado.</span></div></div>
-    <button type="button" class="btn" id="btnUnirPdfs" onclick="unirPdfsSelecionados()" disabled style="padding:13px 26px;font-size:14.5px;">Unir e baixar PDF</button>
+    <button type="button" class="btn" id="btnUnirPdfs" data-click="unirPdfsSelecionados" disabled style="padding:13px 26px;font-size:14.5px;">Unir e baixar PDF</button>
   </div>
 
   <!-- CONTROLE DE ACESSO (somente Diretoria) — só gerencia contas de Professor.
@@ -493,7 +486,7 @@
     </table>
 
     <div class="section-label">Conceder novo acesso de Professor</div>
-    <form class="toolbar" id="novoAcessoForm" onsubmit="event.preventDefault(); concederAcesso();">
+    <form class="toolbar" id="novoAcessoForm" data-submit="concederAcesso">
       <div class="fake-input"><input id="naNome" type="text" placeholder="Nome completo" required></div>
       <div class="fake-input"><input id="naEmail" type="email" placeholder="E-mail institucional" required></div>
       <div class="uep-chips" id="naSetorChips" title="UEPs (opcional, dá pra conceder depois)"></div>
@@ -520,7 +513,7 @@
     </table>
 
     <div class="section-label">Adicionar integrante</div>
-    <form class="toolbar" id="novaEquipeForm" onsubmit="event.preventDefault(); concederAcessoEquipe();">
+    <form class="toolbar" id="novaEquipeForm" data-submit="concederAcessoEquipe">
       <div class="fake-input"><input id="eqNome" type="text" placeholder="Nome completo" required></div>
       <div class="fake-input"><input id="eqEmail" type="email" placeholder="E-mail" required></div>
       <select class="fake-select" id="eqRole"></select>
@@ -538,9 +531,9 @@
      Layout inspirado no "novo evento" do Google Agenda: X e Salvar no topo, tipo como título grande. -->
 <div id="modalAtividade" class="atv-fundo" role="dialog" aria-modal="true" aria-labelledby="modalAtividadeTitulo">
   <div class="atv-folha">
-    <form id="formAtividade" onsubmit="event.preventDefault(); salvarAtividade();">
+    <form id="formAtividade" data-submit="salvarAtividade">
       <div class="atv-topo">
-        <button type="button" class="atv-fechar" aria-label="Fechar" onclick="fecharModalAtividade(true)">
+        <button type="button" class="atv-fechar" aria-label="Fechar" data-click="fecharModalAtividade" data-args="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
         <h2 id="modalAtividadeTitulo" class="sr-only">Nova atividade</h2>
@@ -548,7 +541,7 @@
       </div>
       <div class="auth-error hidden" id="atividadeError" role="alert" style="max-width:none;margin:0 16px 8px;"></div>
 
-      <select id="atvTipo" class="atv-titulo" required aria-label="Tipo de atividade" onchange="atualizarCamposAtividade()">
+      <select id="atvTipo" class="atv-titulo" required aria-label="Tipo de atividade" data-change="atualizarCamposAtividade">
         <option value="">Selecione o tipo</option>
         <option value="GESTACAO">Gestação</option>
         <option value="VERMIFUGO">Vermífugo</option>
@@ -571,7 +564,7 @@
         <div class="atv-corpo">
           <div class="atv-linha-topo" id="atvDiaTodoWrap">
             <label for="atvDiaTodo" class="atv-rotulo" style="margin:0;">O dia todo</label>
-            <span class="atv-switch"><input type="checkbox" id="atvDiaTodo" checked onchange="atualizarCamposAtividade()"><span class="trilho" aria-hidden="true"></span></span>
+            <span class="atv-switch"><input type="checkbox" id="atvDiaTodo" checked data-change="atualizarCamposAtividade"><span class="trilho" aria-hidden="true"></span></span>
           </div>
           <div class="atv-datahora">
             <div>
@@ -596,7 +589,7 @@
       </div>
 
       <div class="atv-rodape">
-        <button type="button" id="btnRemoverAtividade" class="atv-remover" onclick="removerAtividade(calEditandoId)" style="display:none;">Remover atividade</button>
+        <button type="button" id="btnRemoverAtividade" class="atv-remover" data-click="removerAtividadeAberta" style="display:none;">Remover atividade</button>
       </div>
     </form>
   </div>
@@ -627,14 +620,14 @@
       <dt>Setor atual</dt><dd id="perfilSetor">—</dd>
       <dt>Minhas UEPs</dt><dd><div class="dlg-chips" id="perfilUeps">—</div></dd>
     </dl>
-    <div class="dlg-acoes"><button type="button" class="dlg-btn principal" onclick="fecharModalPerfil()">Fechar</button></div>
+    <div class="dlg-acoes"><button type="button" class="dlg-btn principal" data-click="fecharModalPerfil">Fechar</button></div>
   </div>
 </div>
 
 <div id="modalConfig" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="configTitulo">
   <div class="dlg">
     <h2 class="dlg-titulo" id="configTitulo">Configurações</h2>
-    <form id="formConfig" onsubmit="event.preventDefault(); salvarConfig();">
+    <form id="formConfig" data-submit="salvarConfig">
       <div class="dlg-campos">
         <label class="dlg-campo">ANIMAIS POR PÁGINA
           <select id="cfgPorPagina">
@@ -648,7 +641,7 @@
       </div>
       <p class="dlg-texto" style="margin:14px 0 0;font-size:12.5px;">As configurações ficam salvas neste navegador.</p>
       <div class="dlg-acoes">
-        <button type="button" class="dlg-btn" onclick="fecharModalConfig()">Cancelar</button>
+        <button type="button" class="dlg-btn" data-click="fecharModalConfig">Cancelar</button>
         <button type="submit" class="dlg-btn principal">Salvar</button>
       </div>
     </form>
@@ -659,7 +652,7 @@
   <div class="dlg">
     <h2 class="dlg-titulo" id="equipeEditTitulo">Editar integrante</h2>
     <div class="auth-error hidden" id="equipeEditError" style="max-width:none;margin-bottom:12px;"></div>
-    <form id="formEquipeEdit" onsubmit="event.preventDefault(); salvarMembroEquipe();">
+    <form id="formEquipeEdit" data-submit="salvarMembroEquipe">
       <div class="dlg-campos">
         <label class="dlg-campo">NOME
           <input id="eqeNome" type="text" required maxlength="120">
@@ -678,7 +671,7 @@
         <label class="dlg-check"><input type="checkbox" id="eqeAtivo"> Acesso ativo</label>
       </div>
       <div class="dlg-acoes">
-        <button type="button" class="dlg-btn" onclick="fecharModalEquipe()">Cancelar</button>
+        <button type="button" class="dlg-btn" data-click="fecharModalEquipe">Cancelar</button>
         <button type="submit" class="dlg-btn principal" id="btnSalvarMembro">Salvar</button>
       </div>
     </form>
@@ -692,7 +685,7 @@
 <div id="modalAnimal" role="dialog" aria-modal="true" aria-labelledby="modalAnimalTitulo" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.6);align-items:center;justify-content:center;">
   <div style="background:#fff;border:1px solid #c8ead0;box-shadow:0 20px 50px rgba(0,0,0,.25);border-radius:12px;padding:2rem;width:min(480px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
     <h2 id="modalAnimalTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#1c1c1c;">Novo Animal</h2>
-    <form id="formAnimal" onsubmit="event.preventDefault(); salvarAnimal();">
+    <form id="formAnimal" data-submit="salvarAnimal">
       <div style="display:grid;gap:.9rem;">
         <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">BRINCO / ID
           <input id="anBrinco" type="text" placeholder="BV-0002" required
@@ -740,9 +733,9 @@
         </label>
       </div>
       <div style="display:flex;gap:.75rem;margin-top:1.5rem;justify-content:space-between;align-items:center;">
-        <button type="button" id="btnRemoverAnimal" onclick="confirmarRemoverAnimal()" style="display:none;padding:.55rem 1rem;border-radius:7px;border:1px solid var(--if-red);background:transparent;color:var(--if-red);cursor:pointer;font-weight:600;">Remover animal</button>
+        <button type="button" id="btnRemoverAnimal" data-click="confirmarRemoverAnimal" style="display:none;padding:.55rem 1rem;border-radius:7px;border:1px solid var(--if-red);background:transparent;color:var(--if-red);cursor:pointer;font-weight:600;">Remover animal</button>
         <div style="display:flex;gap:.75rem;margin-left:auto;">
-          <button type="button" onclick="fecharModalAnimal()"
+          <button type="button" data-click="fecharModalAnimal"
             style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #c8ead0;background:#fff;color:#3a4a3f;cursor:pointer;">Cancelar</button>
           <button type="submit" id="btnSalvarAnimal"
             style="padding:.55rem 1.4rem;border-radius:7px;border:none;background:#2f9e41;color:#fff;font-weight:600;cursor:pointer;">Salvar</button>
@@ -758,7 +751,7 @@
   <div style="background:#fff;border:1px solid #c8ead0;box-shadow:0 20px 50px rgba(0,0,0,.25);border-radius:12px;padding:2rem;width:min(460px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
     <h2 id="modalMovimentacaoTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#1c1c1c;">Registrar Entrada / Saída</h2>
     <div class="auth-error hidden" id="movError" style="max-width:none;"></div>
-    <form id="formMovimentacao" onsubmit="event.preventDefault(); confirmarMovimentacao();">
+    <form id="formMovimentacao" data-submit="confirmarMovimentacao">
       <div style="display:grid;gap:.9rem;">
         <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">TIPO DE MOVIMENTAÇÃO
           <select id="movTipo" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
@@ -767,7 +760,7 @@
           </select>
         </label>
         <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">INSUMO
-          <select id="movInsumo" required onchange="atualizarUnidadeMovimentacao()" style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;"></select>
+          <select id="movInsumo" required data-change="atualizarUnidadeMovimentacao" style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;"></select>
         </label>
         <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">QUANTIDADE <span id="movUnidadeLabel"></span>
           <input id="movQuantidade" type="number" min="0.01" step="0.01" placeholder="0" required
@@ -783,7 +776,7 @@
         </label>
       </div>
       <div style="display:flex;gap:.75rem;margin-top:1.5rem;justify-content:flex-end;">
-        <button type="button" onclick="fecharModalMovimentacao()"
+        <button type="button" data-click="fecharModalMovimentacao"
           style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #c8ead0;background:#fff;color:#3a4a3f;cursor:pointer;">Cancelar</button>
         <button type="submit" id="btnSalvarMovimentacao"
           style="padding:.55rem 1.4rem;border-radius:7px;border:none;background:#2f9e41;color:#fff;font-weight:600;cursor:pointer;">Confirmar movimentação</button>
@@ -798,7 +791,7 @@
   <div style="background:#fff;border:1px solid #c8ead0;box-shadow:0 20px 50px rgba(0,0,0,.25);border-radius:12px;padding:2rem;width:min(460px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
     <h2 id="modalInsumoTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#1c1c1c;">Cadastrar insumo</h2>
     <div class="auth-error hidden" id="insumoError" style="max-width:none;"></div>
-    <form id="formInsumo" onsubmit="event.preventDefault(); confirmarInsumo();">
+    <form id="formInsumo" data-submit="confirmarInsumo">
       <div style="display:grid;gap:.9rem;">
         <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">NOME DO INSUMO
           <input id="insNome" type="text" placeholder="Ex.: Ração bovina adulto" required
@@ -828,7 +821,7 @@
         </label>
       </div>
       <div style="display:flex;gap:.75rem;margin-top:1.5rem;justify-content:flex-end;">
-        <button type="button" onclick="fecharModalInsumo()"
+        <button type="button" data-click="fecharModalInsumo"
           style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #c8ead0;background:#fff;color:#3a4a3f;cursor:pointer;">Cancelar</button>
         <button type="submit" id="btnSalvarInsumo"
           style="padding:.55rem 1.4rem;border-radius:7px;border:none;background:#2f9e41;color:#fff;font-weight:600;cursor:pointer;">Cadastrar insumo</button>

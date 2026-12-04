@@ -42,6 +42,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Produção: CSP duplicada da API retirada do proxy, já que o backend envia a 
 - API: teto global de requisições por IP, com resposta 429 e cabeçalhos `RateLimit-*`, configurável por ambiente
 - Backend: senha definida por outra pessoa deixa de valer no primeiro login com Google, e as sessões abertas caem; conta já vinculada a outra conta Google responde 403 (migration `021`)
+- Frontend: CSP passa a bloquear (sai do Report-Only) e os scripts ficam sem `'unsafe-inline'`: os handlers `onclick="..."` viraram ações por `data-*` com lista fixa de funções, e o SDK do Google é carregado pelo `script.js`; os testes do front rodam com a mesma CSP e falham em qualquer bloqueio (#170)
 - Backend: envio de PDFs limitado a 30 por hora por conta (429) e cota de 200 MB por conta (413), configuráveis por `UPLOADS_POR_HORA` e `DOCUMENTOS_COTA_MB`
 
 ### Adicionado
