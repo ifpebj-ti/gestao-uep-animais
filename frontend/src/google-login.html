@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Entrar com o Google</title>
+<!-- Página só do botão "Continuar com o Google", carregada num iframe da tela
+     de login (index.html). O SDK do Google injeta <style> e atributos style
+     próprios, que a CSP da página principal não aceita; aqui ele tem uma CSP
+     própria (Caddyfile), e a página principal fica sem 'unsafe-inline'.
+     Esta página não mostra nada vindo da API nem da URL, e não fala com a
+     API: só entrega o credential do Google para a página principal. -->
+<link rel="stylesheet" href="css/google-login.css">
+<script src="js/config.js"></script>
+<script src="js/google-login.js" defer></script>
+</head>
+<body>
+<div id="botaoGoogle"></div>
+</body>
+</html>

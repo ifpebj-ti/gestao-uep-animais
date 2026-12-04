@@ -68,11 +68,13 @@ test.describe('escape da saída (XSS armazenado)', function () {
 // CSP não deixa um handler inline nem um <script> injetado executar, e uma
 // ação por data-* só chama funções da lista ACOES do script.js.
 test.describe('CSP bloqueando scripts inline', function () {
-  test('a página vem com a CSP sem unsafe-inline nos scripts', async function ({ page }) {
+  test('a página vem com a CSP sem unsafe-inline nos scripts nem nos estilos', async function ({ page }) {
     const resposta = await page.goto('/');
     const csp = resposta.headers()['content-security-policy'];
-    expect(csp).toContain("script-src 'self' https://accounts.google.com/gsi/client");
+    expect(csp).toContain("script-src 'self';");
     expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
+    expect(csp).not.toMatch(/style-src[^;]*unsafe-inline/);
+    expect(csp).toContain("frame-src 'self';");
   });
 
   test('HTML injetado com handler inline e <script> não executa', async function ({ page }) {
@@ -125,5 +127,76 @@ test.describe('sessão em cookie HttpOnly', function () {
     expect(guardado).not.toContain('jwt.antigo.vazado');
     expect(cabecalhos.length).toBeGreaterThan(0);
     expect(cabecalhos.filter(Boolean)).toEqual([]);
+  });
+});
+
+// Terceira etapa (#283): sem 'unsafe-inline' nos estilos, um HTML injetado não
+// consegue cobrir a tela nem esconder um aviso com style="...".
+test.describe('CSP bloqueando estilos inline', function () {
+  test('style= e <style> injetados não são aplicados', async function ({ page }) {
+    await abrirRebanhoCom(page, function () {});
+    await page.evaluate(function () {
+      var alvo = document.createElement('div');
+      alvo.innerHTML = '<div id="xss-capa" style="position:fixed;inset:0;z-index:99999;background:red">capa</div>' +
+        '<style>#app{display:none}</style>';
+      document.body.appendChild(alvo);
+    });
+    await expect.poll(function () { return page.cspViolacoes.length; }).toBeGreaterThanOrEqual(2);
+    expect(await page.locator('#xss-capa').evaluate(function (el) { return getComputedStyle(el).position; })).toBe('static');
+    await expect(page.locator('#app')).toBeVisible();
+    page.cspViolacoes.length = 0; // bloqueios provocados de propósito
+  });
+});
+
+// O SDK do Google injeta estilo inline, então o botão roda isolado em
+// google-login.html, num iframe com CSP própria.
+test.describe('botão do Google isolado no iframe', function () {
+  const GSI_FALSO = 'window.google = { accounts: { id: {' +
+    ' initialize: function (o) { window.__gsiCallback = o.callback; },' +
+    ' renderButton: function (el) { el.textContent = "botão do Google"; } } } };';
+
+  async function abrirLoginComGoogle(page) {
+    const estado = novoEstado();
+    await mockarApiCompleta(page, estado, PROF);
+    await page.route('**/js/config.js', function (r) {
+      r.fulfill({ contentType: 'text/javascript', body: 'window.__APP_CONFIG__ = { API_BASE: "http://api.teste/api", GOOGLE_CLIENT_ID: "cliente-teste" };' });
+    });
+    await page.route('https://accounts.google.com/gsi/client', function (r) { r.fulfill({ contentType: 'text/javascript', body: GSI_FALSO }); });
+    await page.goto('/');
+    await expect(page.frameLocator('#googleLoginFrame').locator('#botaoGoogle')).toHaveText('botão do Google');
+    return estado;
+  }
+
+  test('a página do botão tem CSP própria e só abre dentro do site', async function ({ page }) {
+    const resposta = await page.goto('/google-login.html');
+    const csp = resposta.headers()['content-security-policy'];
+    expect(csp).toContain("frame-ancestors 'self'");
+    expect(csp).toContain("script-src 'self' https://accounts.google.com/gsi/client");
+    expect(csp).not.toContain('api.teste'); // o iframe não fala com a API
+  });
+
+  test('o credential do Google vai do iframe para POST /auth/google', async function ({ page }) {
+    const estado = await abrirLoginComGoogle(page);
+    const quadro = page.frame({ url: /google-login.html/ });
+    await quadro.evaluate(function () { window.__gsiCallback({ credential: 'cred-teste' }); });
+    await expect.poll(function () {
+      return estado.chamadas.filter(function (c) { return c.p === '/auth/google'; }).map(function (c) { return c.corpo.credential; });
+    }).toEqual(['cred-teste']);
+  });
+
+  test('mensagem que não vem do iframe é ignorada', async function ({ page }) {
+    const estado = await abrirLoginComGoogle(page);
+    await page.evaluate(function () {
+      window.postMessage({ origem: 'sisgep-google', tipo: 'credencial', credential: 'forjado' }, window.location.origin);
+    });
+    await page.waitForTimeout(300);
+    expect(estado.chamadas.filter(function (c) { return c.p === '/auth/google'; })).toEqual([]);
+  });
+
+  test('sem GOOGLE_CLIENT_ID o iframe avisa e o botão vira o aviso de indisponível', async function ({ page }) {
+    await mockarApiCompleta(page, novoEstado(), PROF);
+    await page.goto('/');
+    await expect(page.locator('#googleButtonContainer')).toContainText('Login com Google indisponível');
+    await expect(page.locator('#googleLoginFrame')).toHaveCount(0);
   });
 });

@@ -31,7 +31,7 @@
       </div>
       <div class="if-wordmark">INSTITUTO<br>FEDERAL<small>Pernambuco</small></div>
     </div>
-    <div style="font-size:13.5px;color:var(--gray-text);">SISGEP — Sistema de Gestão Pecuária</div>
+    <div class="u-fs-13-5 u-texto-cinza">SISGEP — Sistema de Gestão Pecuária</div>
   </div>
 
   <!-- Login — tela única. O perfil (role) não é escolhido aqui: vem do
@@ -42,10 +42,9 @@
     <div class="auth-card">
       <h2>Entrar no SISGEP</h2>
       <p class="sub">Acesso da comunidade do IFPE</p>
-      <!-- Preenchido por renderGoogleButton() (script.js) com o botão nativo
-           do Google assim que o SDK carrega (ver onGoogleScriptLoaded acima).
-           Enquanto isso, ou se GOOGLE_CLIENT_ID não estiver configurado neste
-           ambiente, mostra o aviso de indisponível no lugar. -->
+      <!-- carregarBotaoGoogle() (script.js) põe aqui o iframe google-login.html,
+           com o botão nativo do Google. Sem GOOGLE_CLIENT_ID neste ambiente,
+           ou com o SDK bloqueado, mostra o aviso de indisponível no lugar. -->
       <div id="googleButtonContainer" class="google-btn-slot"></div>
       <div class="auth-divider">ou</div>
       <div class="auth-error hidden" id="loginError">E-mail ou senha inválidos.</div>
@@ -87,7 +86,7 @@
         <div class="auth-field">
           <label for="cadEmail" id="cadEmailLabel">E-mail</label>
           <input id="cadEmail" name="email" type="email" placeholder="seuemail@exemplo.com" required>
-          <div class="hint" id="cadHint" style="display:none;">Precisa terminar em @ifpe.edu.br</div>
+          <div class="hint u-oculto" id="cadHint">Precisa terminar em @ifpe.edu.br</div>
         </div>
         <div class="auth-field"><label for="cadSenha">Senha</label><input id="cadSenha" type="password" placeholder="••••••••" required></div>
         <div class="auth-field"><label for="cadSenha2">Confirmar senha</label><input id="cadSenha2" type="password" placeholder="••••••••" required></div>
@@ -133,8 +132,8 @@
   <!-- Seleção de UEP / Setor -->
   <!-- BACKEND: setores vêm de GET /api/setores (vinculados ao usuário autenticado) -->
   <div class="auth-screen" id="auth-setor">
-    <h2 style="margin-bottom:4px;">Selecione o setor</h2>
-    <p class="sub" style="margin-bottom:24px;color:var(--gray-text);font-size:13px;">Escolha a UEP que deseja acessar</p>
+    <h2 class="u-mb-4">Selecione o setor</h2>
+    <p class="sub u-mb-24 u-texto-cinza u-fs-13">Escolha a UEP que deseja acessar</p>
     <div class="setor-grid" id="setorGrid"></div>
   </div>
 </div>
@@ -248,11 +247,11 @@
     <div class="section-label">Censo rápido por categoria</div>
     <div class="counters" id="censoCategoria"></div>
     <div class="section-label">Censo rápido por raça</div>
-    <div class="counters" id="censoRaca" style="margin-bottom:26px;"></div>
+    <div class="counters u-mb-26" id="censoRaca"></div>
 
     <div class="toolbar-row">
-      <div class="section-label" style="margin:0;">Filtros e busca</div>
-      <div style="display:flex;gap:10px;">
+      <div class="section-label u-m-0">Filtros e busca</div>
+      <div class="u-linha-10">
         <button class="btn" data-click="abrirModalAnimal"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Novo Cadastro / Entrada de Animal</button>
       </div>
     </div>
@@ -311,18 +310,18 @@
     </div>
 
     <div class="toolbar-row">
-      <div class="section-label" style="margin:0;">Saldo por insumo</div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <div class="section-label u-m-0">Saldo por insumo</div>
+      <div class="u-linha-10 u-quebra">
         <button class="btn outline" type="button" data-click="abrirModalInsumo"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Cadastrar insumo</button>
         <button class="btn" type="button" data-click="abrirModalMovimentacao"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Registrar Entrada / Saída</button>
       </div>
     </div>
-    <table style="margin-bottom:30px;">
+    <table class="u-mb-30">
       <thead><tr><th>Insumo</th><th>Saldo atual</th><th>Estoque mínimo</th><th>Consumo médio/dia</th><th>Previsão</th><th>Status</th><th>Observação</th><th>Ações</th></tr></thead>
       <tbody id="tabelaInsumos"><tr><td colspan="8">Carregando…</td></tr></tbody>
     </table>
 
-    <div class="toolbar-row"><div class="section-label" style="margin:0;">Histórico de movimentações</div></div>
+    <div class="toolbar-row"><div class="section-label u-m-0">Histórico de movimentações</div></div>
     <form class="toolbar" data-submit="">
       <select class="fake-select" id="filtroTipoMov" data-change="renderMovimentacoes">
         <option value="">Tipo</option>
@@ -351,10 +350,10 @@
     <div class="agenda">
       <div class="agenda-barra">
         <div class="cal-ano-nav">
-          <button type="button" class="btn outline" style="padding:6px 14px;" aria-label="Mês anterior" data-click="calMudarMes" data-args="-1">‹</button>
+          <button type="button" class="btn outline cal-btn-mes" aria-label="Mês anterior" data-click="calMudarMes" data-args="-1">‹</button>
           <h2 id="calMesTitulo" aria-live="polite">—</h2>
-          <button type="button" class="btn outline" style="padding:6px 14px;" aria-label="Próximo mês" data-click="calMudarMes" data-args="1">›</button>
-          <button type="button" class="btn outline" style="padding:6px 16px;" data-click="calIrParaHoje">Hoje</button>
+          <button type="button" class="btn outline cal-btn-mes" aria-label="Próximo mês" data-click="calMudarMes" data-args="1">›</button>
+          <button type="button" class="btn outline cal-btn-hoje" data-click="calIrParaHoje">Hoje</button>
         </div>
         <form class="agenda-filtros" data-submit="" aria-label="Filtros da agenda">
           <select class="fake-select" id="calFiltroTipo" aria-label="Filtrar por tipo de atividade" data-change="calAplicarFiltros">
@@ -370,7 +369,7 @@
           </select>
         </form>
       </div>
-      <p class="texto-apoio" id="calStatus" role="status" style="margin:0 2px 10px;"></p>
+      <p class="texto-apoio u-m-0-2-10" id="calStatus" role="status"></p>
       <div class="agenda-lista" id="calAgenda"></div>
     </div>
 
@@ -395,15 +394,15 @@
     <div id="blocoEnvioDoc">
       <div class="section-label" id="envioTitulo">Enviar para a Diretoria</div>
       <form class="toolbar" data-submit="enviarDocumento" data-args="@event">
-        <input type="file" id="docArquivo" accept="application/pdf,.pdf" class="fake-select" style="flex:1;min-width:220px;" aria-label="Arquivo PDF" required>
+        <input type="file" id="docArquivo" accept="application/pdf,.pdf" class="fake-select u-flex-1 u-min-w-220" aria-label="Arquivo PDF" required>
         <select class="fake-select" id="docTipo" aria-label="Tipo do documento">
           <option value="NOTA_FISCAL">Nota fiscal</option>
           <option value="OUTRO">Outro PDF</option>
         </select>
-        <input type="text" id="docDescricao" class="fake-select" maxlength="120" placeholder="Descrição (opcional) — ex.: NF ração outubro" style="flex:2;min-width:220px;" aria-label="Descrição">
+        <input type="text" id="docDescricao" class="fake-select u-flex-2 u-min-w-220" maxlength="120" placeholder="Descrição (opcional) — ex.: NF ração outubro" aria-label="Descrição">
         <button type="submit" class="btn" id="btnEnviarDoc">Enviar</button>
       </form>
-      <p class="texto-apoio" style="margin-top:-8px;">Somente arquivos PDF, de até 10 MB.</p>
+      <p class="texto-apoio u-mt-menos-8">Somente arquivos PDF, de até 10 MB.</p>
     </div>
 
     <div class="section-label" id="documentosTitulo">Documentos</div>
@@ -431,19 +430,19 @@
         <option value="365">Últimos 12 meses</option>
         <option value="personalizado">Personalizado</option>
       </select>
-      <span id="relPeriodoPersonalizado" style="display:none;gap:8px;align-items:center;">
-        <input type="date" class="fake-select" id="relDataInicio" aria-label="Data inicial" style="min-width:0;">
-        <span style="color:var(--gray-text);font-size:13px;">até</span>
-        <input type="date" class="fake-select" id="relDataFim" aria-label="Data final" style="min-width:0;">
+      <span class="periodo-personalizado" id="relPeriodoPersonalizado">
+        <input type="date" class="fake-select u-min-w-0" id="relDataInicio" aria-label="Data inicial">
+        <span class="u-texto-cinza u-fs-13">até</span>
+        <input type="date" class="fake-select u-min-w-0" id="relDataFim" aria-label="Data final">
       </span>
     </form>
 
     <div class="section-label">Relatórios disponíveis</div>
-    <div class="report-grid" id="relatoriosGrid"><p style="color:var(--gray-text);">Carregando…</p></div>
+    <div class="report-grid" id="relatoriosGrid"><p class="u-texto-cinza">Carregando…</p></div>
 
     <!-- UNIR PDFs: a Diretoria junta os documentos que os professores enviaram (e PDFs do próprio computador) -->
-    <div class="section-label" style="margin-top:30px;">Unir PDFs</div>
-    <p class="texto-apoio" style="margin:-2px 0 12px;">Una notas fiscais, PDFs que você adicionar e relatórios gerados na hora. Marque na ordem em que devem aparecer no arquivo final; o PDF unido é gerado pelo servidor e baixado no seu computador.</p>
+    <div class="section-label u-mt-30">Unir PDFs</div>
+    <p class="texto-apoio u-m-menos2-0-12">Una notas fiscais, PDFs que você adicionar e relatórios gerados na hora. Marque na ordem em que devem aparecer no arquivo final; o PDF unido é gerado pelo servidor e baixado no seu computador.</p>
     <div class="alert-banner warn hidden" id="uniaoErro">
       <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
       <div><strong>Atenção</strong><span id="uniaoErroTexto">—</span></div>
@@ -455,20 +454,20 @@
         <option value="OUTRO">Outros PDFs</option>
       </select>
       <button type="button" class="btn outline" data-click="escolherPdfsLocais" id="btnAddPdfLocal">+ Adicionar PDF do computador</button>
-      <input type="file" id="uniaoArquivosLocais" accept="application/pdf,.pdf" multiple style="display:none;" data-change="adicionarPdfsLocais" data-args="@el">
+      <input class="u-oculto" type="file" id="uniaoArquivosLocais" accept="application/pdf,.pdf" multiple data-change="adicionarPdfsLocais" data-args="@el">
     </form>
-    <div class="section-label">Incluir relatório gerado agora <span style="text-transform:none;letter-spacing:0;font-weight:400;">(usa o setor e o período dos filtros acima)</span></div>
-    <div id="uniaoRelatorios" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;"></div>
+    <div class="section-label">Incluir relatório gerado agora <span class="u-texto-comum">(usa o setor e o período dos filtros acima)</span></div>
+    <div class="u-linha-10 u-quebra u-mb-20" id="uniaoRelatorios"></div>
 
     <div class="section-label">Documentos enviados e adicionados</div>
-    <table style="margin-bottom:18px;">
-      <thead><tr><th style="width:44px;"></th><th>Documento</th><th>Enviado por</th><th>UEP</th><th>Data</th><th></th></tr></thead>
+    <table class="u-mb-18">
+      <thead><tr><th class="u-w-44"></th><th>Documento</th><th>Enviado por</th><th>UEP</th><th>Data</th><th></th></tr></thead>
       <tbody id="tabelaUniao"><tr><td colspan="6">Carregando…</td></tr></tbody>
     </table>
 
     <div class="section-label">Ordem da junção</div>
-    <div class="nf-list" id="uniaoOrdem"><div class="nf-row"><span style="color:var(--gray-text);">Nenhum documento selecionado.</span></div></div>
-    <button type="button" class="btn" id="btnUnirPdfs" data-click="unirPdfsSelecionados" disabled style="padding:13px 26px;font-size:14.5px;">Unir e baixar PDF</button>
+    <div class="nf-list" id="uniaoOrdem"><div class="nf-row"><span class="u-texto-cinza">Nenhum documento selecionado.</span></div></div>
+    <button type="button" class="btn u-p-13-26 u-fs-14-5" id="btnUnirPdfs" data-click="unirPdfsSelecionados" disabled>Unir e baixar PDF</button>
   </div>
 
   <!-- CONTROLE DE ACESSO (somente Diretoria) — só gerencia contas de Professor.
@@ -480,7 +479,7 @@
     <div class="page-head"><div><h1>Controle de Acesso</h1><p>Gerencie quais professores têm acesso ao sistema e a qual UEP cada um está vinculado</p></div></div>
 
     <div class="section-label">Professores com acesso</div>
-    <table style="margin-bottom:22px;">
+    <table class="u-mb-22">
       <thead><tr><th>Nome</th><th>E-mail</th><th>UEP</th><th>Status</th><th></th></tr></thead>
       <tbody id="tabelaAcessos"></tbody>
     </table>
@@ -493,7 +492,7 @@
       <div class="fake-input"><input id="naSenha" type="password" placeholder="Senha temporária" required></div>
       <button type="submit" class="btn"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Conceder acesso</button>
     </form>
-    <div class="auth-error hidden" id="acessoError" style="max-width:none;margin-top:12px;"></div>
+    <div class="auth-error hidden u-largura-livre u-mt-12" id="acessoError"></div>
   </div>
 
   <!-- MINHA EQUIPE (somente Professor) — cada Professor cadastra e gerencia
@@ -507,7 +506,7 @@
     <div class="page-head"><div><h1>Minha Equipe</h1><p>Gerencie os alunos, técnicos e estagiários vinculados a você</p></div></div>
 
     <div class="section-label">Integrantes da equipe</div>
-    <table style="margin-bottom:22px;">
+    <table class="u-mb-22">
       <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Alterar perfil</th><th>Status</th><th>Ações</th></tr></thead>
       <tbody id="tabelaEquipe"></tbody>
     </table>
@@ -521,7 +520,7 @@
       <div class="fake-input"><input id="eqSenha" type="password" placeholder="Senha temporária" required></div>
       <button type="submit" class="btn"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Adicionar à equipe</button>
     </form>
-    <div class="auth-error hidden" id="equipeError" style="max-width:none;margin-top:12px;"></div>
+    <div class="auth-error hidden u-largura-livre u-mt-12" id="equipeError"></div>
   </div>
 
 </main>
@@ -539,7 +538,7 @@
         <h2 id="modalAtividadeTitulo" class="sr-only">Nova atividade</h2>
         <button type="submit" id="btnSalvarAtividade" class="atv-salvar">Salvar</button>
       </div>
-      <div class="auth-error hidden" id="atividadeError" role="alert" style="max-width:none;margin:0 16px 8px;"></div>
+      <div class="auth-error hidden u-largura-livre u-m-0-16-8" id="atividadeError" role="alert"></div>
 
       <select id="atvTipo" class="atv-titulo" required aria-label="Tipo de atividade" data-change="atualizarCamposAtividade">
         <option value="">Selecione o tipo</option>
@@ -563,7 +562,7 @@
         <svg class="atv-icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         <div class="atv-corpo">
           <div class="atv-linha-topo" id="atvDiaTodoWrap">
-            <label for="atvDiaTodo" class="atv-rotulo" style="margin:0;">O dia todo</label>
+            <label for="atvDiaTodo" class="atv-rotulo u-m-0">O dia todo</label>
             <span class="atv-switch"><input type="checkbox" id="atvDiaTodo" checked data-change="atualizarCamposAtividade"><span class="trilho" aria-hidden="true"></span></span>
           </div>
           <div class="atv-datahora">
@@ -583,13 +582,13 @@
         <svg class="atv-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
         <div class="atv-corpo">
           <label for="atvObs" class="atv-rotulo">Observação (opcional)</label>
-          <textarea id="atvObs" class="atv-campo" rows="3" maxlength="300" placeholder="Ex.: Vacina contra aftosa, 2ª dose" style="resize:vertical;"></textarea>
+          <textarea id="atvObs" class="atv-campo u-resize-v" rows="3" maxlength="300" placeholder="Ex.: Vacina contra aftosa, 2ª dose"></textarea>
           <p id="atvMeta" class="atv-meta"></p>
         </div>
       </div>
 
       <div class="atv-rodape">
-        <button type="button" id="btnRemoverAtividade" class="atv-remover" data-click="removerAtividadeAberta" style="display:none;">Remover atividade</button>
+        <button type="button" id="btnRemoverAtividade" class="atv-remover u-oculto" data-click="removerAtividadeAberta">Remover atividade</button>
       </div>
     </form>
   </div>
@@ -639,7 +638,7 @@
         </label>
         <label class="dlg-check"><input type="checkbox" id="cfgTextoGrande"> Texto maior (facilita a leitura)</label>
       </div>
-      <p class="dlg-texto" style="margin:14px 0 0;font-size:12.5px;">As configurações ficam salvas neste navegador.</p>
+      <p class="dlg-texto u-m-14-0-0 u-fs-12-5">As configurações ficam salvas neste navegador.</p>
       <div class="dlg-acoes">
         <button type="button" class="dlg-btn" data-click="fecharModalConfig">Cancelar</button>
         <button type="submit" class="dlg-btn principal">Salvar</button>
@@ -651,14 +650,14 @@
 <div id="modalEquipe" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="equipeEditTitulo">
   <div class="dlg">
     <h2 class="dlg-titulo" id="equipeEditTitulo">Editar integrante</h2>
-    <div class="auth-error hidden" id="equipeEditError" style="max-width:none;margin-bottom:12px;"></div>
+    <div class="auth-error hidden u-largura-livre u-mb-12" id="equipeEditError"></div>
     <form id="formEquipeEdit" data-submit="salvarMembroEquipe">
       <div class="dlg-campos">
         <label class="dlg-campo">NOME
           <input id="eqeNome" type="text" required maxlength="120">
         </label>
         <div class="dlg-campo">E-MAIL
-          <div id="eqeEmail" style="margin-top:6px;font-size:14.5px;font-weight:400;letter-spacing:0;color:#1c1c1c;">—</div>
+          <div class="eqe-email" id="eqeEmail">—</div>
           <small>O e-mail não pode ser alterado por aqui.</small>
         </div>
         <label class="dlg-campo">PERFIL
@@ -682,18 +681,17 @@
 <script src="js/script.js"></script>
 
 <!-- Modal: Cadastro de Animal -->
-<div id="modalAnimal" role="dialog" aria-modal="true" aria-labelledby="modalAnimalTitulo" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.6);align-items:center;justify-content:center;">
-  <div style="background:#fff;border:1px solid #c8ead0;box-shadow:0 20px 50px rgba(0,0,0,.25);border-radius:12px;padding:2rem;width:min(480px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
-    <h2 id="modalAnimalTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#1c1c1c;">Novo Animal</h2>
+<div class="janela-fundo" id="modalAnimal" role="dialog" aria-modal="true" aria-labelledby="modalAnimalTitulo">
+  <div class="janela-caixa janela-caixa-larga">
+    <h2 class="janela-titulo" id="modalAnimalTitulo">Novo Animal</h2>
     <form id="formAnimal" data-submit="salvarAnimal">
-      <div style="display:grid;gap:.9rem;">
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">BRINCO / ID
-          <input id="anBrinco" type="text" placeholder="BV-0002" required
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+      <div class="janela-campos">
+        <label class="janela-rotulo">BRINCO / ID
+          <input class="janela-campo" id="anBrinco" type="text" placeholder="BV-0002" required>
         </label>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.9rem;">
-          <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">CATEGORIA
-            <select id="anCategoria" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <div class="janela-campos-2">
+          <label class="janela-rotulo">CATEGORIA
+            <select class="janela-campo" id="anCategoria" required>
               <option value="">Selecione</option>
               <option>VACA</option><option>NOVILHA</option><option>BEZERRO</option>
               <option>BEZERRA</option><option>TOURO</option><option>DESMAMADO</option>
@@ -702,23 +700,21 @@
               <option>CABRITO</option><option>OUTRO</option>
             </select>
           </label>
-          <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">SEXO
-            <select id="anSexo" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+          <label class="janela-rotulo">SEXO
+            <select class="janela-campo" id="anSexo" required>
               <option value="">Selecione</option>
               <option>MACHO</option><option>FEMEA</option>
             </select>
           </label>
         </div>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">RAÇA
-          <input id="anRaca" type="text" placeholder="Nelore"
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <label class="janela-rotulo">RAÇA
+          <input class="janela-campo" id="anRaca" type="text" placeholder="Nelore">
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">DATA DE NASCIMENTO
-          <input id="anNasc" type="date"
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <label class="janela-rotulo">DATA DE NASCIMENTO
+          <input class="janela-campo" id="anNasc" type="date">
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">STATUS REPRODUTIVO
-          <select id="anStatus" style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <label class="janela-rotulo">STATUS REPRODUTIVO
+          <select class="janela-campo" id="anStatus">
             <option value="NAO_APLICAVEL">Não aplicável</option>
             <option value="PRENHE">Prenhe</option>
             <option value="VAZIA">Vazia</option>
@@ -727,18 +723,15 @@
             <option value="DESCARTE">Descarte</option>
           </select>
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">OBSERVAÇÕES
-          <textarea id="anObs" rows="2" placeholder="Opcional..."
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;resize:vertical;"></textarea>
+        <label class="janela-rotulo">OBSERVAÇÕES
+          <textarea class="janela-campo u-resize-v" id="anObs" rows="2" placeholder="Opcional..."></textarea>
         </label>
       </div>
-      <div style="display:flex;gap:.75rem;margin-top:1.5rem;justify-content:space-between;align-items:center;">
-        <button type="button" id="btnRemoverAnimal" data-click="confirmarRemoverAnimal" style="display:none;padding:.55rem 1rem;border-radius:7px;border:1px solid var(--if-red);background:transparent;color:var(--if-red);cursor:pointer;font-weight:600;">Remover animal</button>
-        <div style="display:flex;gap:.75rem;margin-left:auto;">
-          <button type="button" data-click="fecharModalAnimal"
-            style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #c8ead0;background:#fff;color:#3a4a3f;cursor:pointer;">Cancelar</button>
-          <button type="submit" id="btnSalvarAnimal"
-            style="padding:.55rem 1.4rem;border-radius:7px;border:none;background:#2f9e41;color:#fff;font-weight:600;cursor:pointer;">Salvar</button>
+      <div class="janela-acoes janela-acoes-entre">
+        <button class="janela-btn-remover" type="button" id="btnRemoverAnimal" data-click="confirmarRemoverAnimal">Remover animal</button>
+        <div class="janela-acoes-grupo">
+          <button class="janela-btn-cancelar" type="button" data-click="fecharModalAnimal">Cancelar</button>
+          <button class="janela-btn-salvar" type="submit" id="btnSalvarAnimal">Salvar</button>
         </div>
       </div>
     </form>
@@ -747,39 +740,34 @@
 
 <!-- Modal: Registrar Entrada/Saída de insumo (Sprint 10) -->
 <!-- BACKEND: POST /ueps/:uepId/estoque/movimentacoes -->
-<div id="modalMovimentacao" role="dialog" aria-modal="true" aria-labelledby="modalMovimentacaoTitulo" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.6);align-items:center;justify-content:center;">
-  <div style="background:#fff;border:1px solid #c8ead0;box-shadow:0 20px 50px rgba(0,0,0,.25);border-radius:12px;padding:2rem;width:min(460px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
-    <h2 id="modalMovimentacaoTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#1c1c1c;">Registrar Entrada / Saída</h2>
-    <div class="auth-error hidden" id="movError" style="max-width:none;"></div>
+<div class="janela-fundo" id="modalMovimentacao" role="dialog" aria-modal="true" aria-labelledby="modalMovimentacaoTitulo">
+  <div class="janela-caixa">
+    <h2 class="janela-titulo" id="modalMovimentacaoTitulo">Registrar Entrada / Saída</h2>
+    <div class="auth-error hidden u-largura-livre" id="movError"></div>
     <form id="formMovimentacao" data-submit="confirmarMovimentacao">
-      <div style="display:grid;gap:.9rem;">
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">TIPO DE MOVIMENTAÇÃO
-          <select id="movTipo" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+      <div class="janela-campos">
+        <label class="janela-rotulo">TIPO DE MOVIMENTAÇÃO
+          <select class="janela-campo" id="movTipo" required>
             <option value="ENTRADA">Entrada (compra, doação, reposição)</option>
             <option value="SAIDA">Saída (consumo, perda, transferência)</option>
           </select>
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">INSUMO
-          <select id="movInsumo" required data-change="atualizarUnidadeMovimentacao" style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;"></select>
+        <label class="janela-rotulo">INSUMO
+          <select class="janela-campo" id="movInsumo" required data-change="atualizarUnidadeMovimentacao"></select>
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">QUANTIDADE <span id="movUnidadeLabel"></span>
-          <input id="movQuantidade" type="number" min="0.01" step="0.01" placeholder="0" required
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <label class="janela-rotulo">QUANTIDADE <span id="movUnidadeLabel"></span>
+          <input class="janela-campo" id="movQuantidade" type="number" min="0.01" step="0.01" placeholder="0" required>
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">DATA
-          <input id="movData" type="date" required
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <label class="janela-rotulo">DATA
+          <input class="janela-campo" id="movData" type="date" required>
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">OBSERVAÇÃO (OPCIONAL)
-          <input id="movObs" type="text" placeholder="Ex.: NF-e 000482, lote 12..."
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <label class="janela-rotulo">OBSERVAÇÃO (OPCIONAL)
+          <input class="janela-campo" id="movObs" type="text" placeholder="Ex.: NF-e 000482, lote 12...">
         </label>
       </div>
-      <div style="display:flex;gap:.75rem;margin-top:1.5rem;justify-content:flex-end;">
-        <button type="button" data-click="fecharModalMovimentacao"
-          style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #c8ead0;background:#fff;color:#3a4a3f;cursor:pointer;">Cancelar</button>
-        <button type="submit" id="btnSalvarMovimentacao"
-          style="padding:.55rem 1.4rem;border-radius:7px;border:none;background:#2f9e41;color:#fff;font-weight:600;cursor:pointer;">Confirmar movimentação</button>
+      <div class="janela-acoes">
+        <button class="janela-btn-cancelar" type="button" data-click="fecharModalMovimentacao">Cancelar</button>
+        <button class="janela-btn-salvar" type="submit" id="btnSalvarMovimentacao">Confirmar movimentação</button>
       </div>
     </form>
   </div>
@@ -787,44 +775,38 @@
 
 <!-- Modal: Cadastrar novo insumo (Sprint 10) -->
 <!-- BACKEND: POST /ueps/:uepId/insumos -->
-<div id="modalInsumo" role="dialog" aria-modal="true" aria-labelledby="modalInsumoTitulo" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.6);align-items:center;justify-content:center;">
-  <div style="background:#fff;border:1px solid #c8ead0;box-shadow:0 20px 50px rgba(0,0,0,.25);border-radius:12px;padding:2rem;width:min(460px,94vw);max-height:90vh;overflow-y:auto;position:relative;">
-    <h2 id="modalInsumoTitulo" style="margin:0 0 1.25rem;font-size:1.1rem;color:#1c1c1c;">Cadastrar insumo</h2>
-    <div class="auth-error hidden" id="insumoError" style="max-width:none;"></div>
+<div class="janela-fundo" id="modalInsumo" role="dialog" aria-modal="true" aria-labelledby="modalInsumoTitulo">
+  <div class="janela-caixa">
+    <h2 class="janela-titulo" id="modalInsumoTitulo">Cadastrar insumo</h2>
+    <div class="auth-error hidden u-largura-livre" id="insumoError"></div>
     <form id="formInsumo" data-submit="confirmarInsumo">
-      <div style="display:grid;gap:.9rem;">
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">NOME DO INSUMO
-          <input id="insNome" type="text" placeholder="Ex.: Ração bovina adulto" required
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+      <div class="janela-campos">
+        <label class="janela-rotulo">NOME DO INSUMO
+          <input class="janela-campo" id="insNome" type="text" placeholder="Ex.: Ração bovina adulto" required>
         </label>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.9rem;">
-          <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">UNIDADE
-            <select id="insUnidade" required style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <div class="janela-campos-2">
+          <label class="janela-rotulo">UNIDADE
+            <select class="janela-campo" id="insUnidade" required>
               <option value="kg">kg</option>
               <option value="sc">saca</option>
               <option value="L">litro</option>
               <option value="un">unidade</option>
             </select>
           </label>
-          <label id="insSaldoWrap" style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">SALDO INICIAL
-            <input id="insSaldoInicial" type="number" min="0" step="0.01" placeholder="0" required
-              style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+          <label class="janela-rotulo" id="insSaldoWrap">SALDO INICIAL
+            <input class="janela-campo" id="insSaldoInicial" type="number" min="0" step="0.01" placeholder="0" required>
           </label>
         </div>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">ESTOQUE MÍNIMO (dispara alerta)
-          <input id="insMinimo" type="number" min="0" step="0.01" placeholder="0" required
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <label class="janela-rotulo">ESTOQUE MÍNIMO (dispara alerta)
+          <input class="janela-campo" id="insMinimo" type="number" min="0" step="0.01" placeholder="0" required>
         </label>
-        <label style="font-size:.75rem;font-weight:600;letter-spacing:.06em;color:#4f6b57;">CONSUMO MÉDIO DIÁRIO
-          <input id="insConsumo" type="number" min="0" step="0.01" placeholder="0" required
-            style="display:block;width:100%;margin-top:.35rem;padding:.55rem .75rem;border-radius:7px;border:1px solid #c8ead0;background:#f3faf4;color:#1c1c1c;font-size:.95rem;">
+        <label class="janela-rotulo">CONSUMO MÉDIO DIÁRIO
+          <input class="janela-campo" id="insConsumo" type="number" min="0" step="0.01" placeholder="0" required>
         </label>
       </div>
-      <div style="display:flex;gap:.75rem;margin-top:1.5rem;justify-content:flex-end;">
-        <button type="button" data-click="fecharModalInsumo"
-          style="padding:.55rem 1.2rem;border-radius:7px;border:1px solid #c8ead0;background:#fff;color:#3a4a3f;cursor:pointer;">Cancelar</button>
-        <button type="submit" id="btnSalvarInsumo"
-          style="padding:.55rem 1.4rem;border-radius:7px;border:none;background:#2f9e41;color:#fff;font-weight:600;cursor:pointer;">Cadastrar insumo</button>
+      <div class="janela-acoes">
+        <button class="janela-btn-cancelar" type="button" data-click="fecharModalInsumo">Cancelar</button>
+        <button class="janela-btn-salvar" type="submit" id="btnSalvarInsumo">Cadastrar insumo</button>
       </div>
     </form>
   </div>
