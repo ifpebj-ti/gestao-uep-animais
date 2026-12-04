@@ -97,7 +97,7 @@ test.describe('sessão e navegação', function () {
     await page.reload();
     await expect(page.locator('#auth-login')).toHaveClass(/active/);
     await expect(page.locator('#loginError')).toContainText('sessão expirou');
-    expect(await page.evaluate(function () { return localStorage.getItem('sisgep_token'); })).toBeNull();
+    expect(await page.evaluate(function () { return localStorage.getItem('sisgep_user'); })).toBeNull();
   });
 
   test('Meu perfil mostra os dados e Configurações são salvas e sobrevivem ao F5', async function ({ page }) {

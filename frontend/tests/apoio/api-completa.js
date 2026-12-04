@@ -16,7 +16,8 @@ function novoEstado() {
     equipe: [{ id: 21, nome: 'Aluno Um', email: 'aluno1@ifpe.test', role: 'ALUNO', ativo: true }],
     deleteInsumoExiste: false, // o backend ainda não tem DELETE de insumo
     recuperacao: false,        // nem as rotas de recuperação de senha
-    tokenVencido: false        // simula token expirado em /users/me
+    tokenVencido: false,       // simula sessão vencida em /users/me
+    logado: false              // a API "gravou o cookie" no login
   };
 }
 
@@ -38,8 +39,12 @@ async function mockarApiCompleta(page, estado, usuario) {
 
     if (p === '/auth/esqueci-senha') return estado.recuperacao ? json(200, { ok: true }) : json(404, { error: 'Rota não encontrada' });
     if (p === '/auth/redefinir-senha') return corpo.token === 'tok123' ? json(204) : json(400, { error: 'Link expirado ou inválido.' });
-    if (p === '/auth/login') return corpo.email === usuario.email ? json(200, { token: 't1', user: usuario }) : json(401, { error: 'E-mail ou senha incorretos.' });
-    if ((req.headers().authorization || '') !== 'Bearer t1') return json(401, { error: 'Token inválido' });
+    if (p === '/auth/login') {
+      if (corpo.email !== usuario.email) return json(401, { error: 'E-mail ou senha incorretos.' });
+      estado.logado = true;
+      return json(200, { user: usuario });
+    }
+    if (!estado.logado) return json(401, { error: 'Token de acesso ausente' });
     if (p === '/users/me') return estado.tokenVencido ? json(401, { error: 'Token expirado' }) : json(200, Object.assign({}, usuario, { ueps: UEPS }));
     if (p === '/ueps') return json(200, UEPS);
 

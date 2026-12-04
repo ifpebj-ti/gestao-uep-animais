@@ -45,20 +45,18 @@ function siglaDaUep(u) {
   return sigla === 'CU' ? 'CN' : sigla;
 }
 
-/* LocalStorage helpers */
-function getToken()  { return localStorage.getItem('sisgep_token'); }
-function setToken(t) { localStorage.setItem('sisgep_token', t); }
-function clearToken(){ localStorage.removeItem('sisgep_token'); }
+/* LocalStorage helpers. O token de sessão NÃO fica aqui: a API o grava num
+   cookie HttpOnly, que o JavaScript da página não lê (um script injetado não
+   consegue roubar a sessão). Aqui fica só o usuário, para redesenhar a tela no F5. */
 function getUser()   { try { return JSON.parse(localStorage.getItem('sisgep_user')); } catch(e) { return null; } }
 function setUser(u)  { localStorage.setItem('sisgep_user', JSON.stringify(u)); }
 function clearUser() { localStorage.removeItem('sisgep_user'); }
 
-/* Wrapper fetch com autenticação JWT e tratamento de erros */
+/* Wrapper fetch com o cookie de sessão e tratamento de erros */
 function apiFetch(endpoint, options) {
   options = options || {};
   options.headers = options.headers || {};
-  var token = getToken();
-  if (token) options.headers['Authorization'] = 'Bearer ' + token;
+  options.credentials = 'include'; // a API está em outro host (api.): sem isso o cookie não vai
   options.headers['Content-Type'] = options.headers['Content-Type'] || 'application/json';
   return fetch(API_BASE + endpoint, options).then(function(res) {
     if (!res.ok) {
@@ -74,8 +72,8 @@ function apiFetch(endpoint, options) {
         // "message" nunca existiu nessa resposta, por isso caía sempre no
         // fallback genérico "Erro 401" em vez de mostrar o motivo de verdade
         var msg = (body && body.error) ? body.error : mensagemGenericaPorStatus(res.status);
-        // 401 fora do login = token vencido ou inválido: volta para a tela de login
-        if (res.status === 401 && getToken() && endpoint.indexOf('/auth/') !== 0) sessaoExpirada();
+        // 401 fora do login com alguém logado = sessão vencida ou encerrada: volta para o login
+        if (res.status === 401 && currentUser && endpoint.indexOf('/auth/') !== 0) sessaoExpirada();
         var erro = new Error(msg);
         erro.status = res.status;
         throw erro;
@@ -368,7 +366,6 @@ function handleLogin(e) {
     method: 'POST',
     body: JSON.stringify({ email: email, senha: senha })
   }).then(function(data) {
-    setToken(data.token);
     setUser(data.user);
     currentUser = data.user;
     currentRole = ROLE_MAP_REVERSE[data.user.role] || 'aluno';
@@ -454,7 +451,6 @@ function handleGoogleCredentialResponse(response) {
       showFormError('loginError', data.message || 'Conta criada, aguardando aprovação da Diretoria.');
       return;
     }
-    setToken(data.token);
     setUser(data.user);
     currentUser = data.user;
     currentRole = ROLE_MAP_REVERSE[data.user.role] || 'aluno';
@@ -514,7 +510,6 @@ function handleCadastro(e) {
     method: 'POST',
     body: JSON.stringify({ nome: nome, email: email, senha: senha, role: backendRole })
   }).then(function(data) {
-    setToken(data.token);
     setUser(data.user);
     currentUser = data.user;
     currentRole = ROLE_MAP_REVERSE[data.user.role] || role;
@@ -1306,11 +1301,10 @@ function baixarRelatorio(tipo, formato, botao) {
   botao.disabled = true;
   botao.textContent = 'Gerando…';
 
-  var headers = { 'Content-Type': 'application/json' };
-  if (getToken()) headers['Authorization'] = 'Bearer ' + getToken();
-
   // fetch direto (e não apiFetch): a resposta aqui é um arquivo, não JSON
-  fetch(API_BASE + '/relatorios/' + tipo + '/gerar', { method: 'POST', headers: headers, body: JSON.stringify(corpo) })
+  fetch(API_BASE + '/relatorios/' + tipo + '/gerar', {
+    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo)
+  })
     .then(function(res) {
       if (!res.ok) {
         return res.json().catch(function() { return null; }).then(function(body) {
@@ -1395,12 +1389,6 @@ var documentosRequisicaoAtual = 0;
 var UNIR_SELECAO = [];
 
 /* ---------- helpers ---------- */
-
-function cabecalhoAuth() {
-  var h = {};
-  if (getToken()) h['Authorization'] = 'Bearer ' + getToken();
-  return h;
-}
 
 /* Para respostas de erro de rotas que não passam pelo apiFetch (upload e download de arquivo) */
 function rejeitarComErroDaResposta(res) {
@@ -1540,7 +1528,7 @@ function enviarDocumento(e) {
 
   // fetch direto (e não apiFetch): o corpo é multipart, e o navegador precisa
   // definir o Content-Type sozinho (com o "boundary") — não podemos forçar JSON
-  fetch(API_BASE + '/documentos', { method: 'POST', headers: cabecalhoAuth(), body: dados })
+  fetch(API_BASE + '/documentos', { method: 'POST', credentials: 'include', body: dados })
     .then(function(res) {
       if (!res.ok) return rejeitarComErroDaResposta(res);
       document.getElementById('docArquivo').value = '';
@@ -1570,11 +1558,11 @@ function removerDocumento(id) {
   });
 }
 
-/* "Abrir": baixa o PDF com o token (um link direto não levaria o JWT) e abre numa aba nova */
+/* "Abrir": baixa o PDF (com o cookie de sessão) e abre numa aba nova; pelo fetch dá para mostrar o erro */
 function abrirDocumento(id) {
   var doc = DOCUMENTOS_CACHE.filter(function(d) { return Number(d.id) === id; })[0];
   var aba = window.open('', '_blank'); // abre já, no clique, para o bloqueador de pop-up não barrar
-  fetch(API_BASE + '/documentos/' + id + '/arquivo', { headers: cabecalhoAuth() })
+  fetch(API_BASE + '/documentos/' + id + '/arquivo', { credentials: 'include' })
     .then(function(res) { return res.ok ? res.blob() : rejeitarComErroDaResposta(res); })
     .then(function(blob) {
       var pdf = new Blob([blob], { type: 'application/pdf' });
@@ -1676,7 +1664,7 @@ function adicionarPdfsLocais(input) {
       dados.append('arquivo', arquivo);
       dados.append('tipo', 'OUTRO');
       if (currentSetor) dados.append('uepId', currentSetor);
-      return fetch(API_BASE + '/documentos', { method: 'POST', headers: cabecalhoAuth(), body: dados })
+      return fetch(API_BASE + '/documentos', { method: 'POST', credentials: 'include', body: dados })
         .then(function(res) { return res.ok ? res.json() : rejeitarComErroDaResposta(res); })
         .then(function(doc) { UNIR_SELECAO.push({ origem: 'documento', id: Number(doc.id), nome: arquivo.name }); })
         .catch(function(err) { problemas.push(arquivo.name + ' (' + mensagemDeErro(err) + ')'); });
@@ -1736,8 +1724,6 @@ function unirPdfsSelecionados() {
   botao.disabled = true;
   botao.textContent = 'Unindo…';
 
-  var headers = cabecalhoAuth();
-  headers['Content-Type'] = 'application/json';
   var itens = UNIR_SELECAO.map(function(item) {
     if (item.origem === 'documento') return { origem: 'documento', id: item.id };
     var r = { origem: 'relatorio', relatorio: item.relatorio };
@@ -1747,7 +1733,9 @@ function unirPdfsSelecionados() {
   });
 
   // fetch direto (e não apiFetch): a resposta é um arquivo, não JSON
-  fetch(API_BASE + '/documentos/unir', { method: 'POST', headers: headers, body: JSON.stringify({ itens: itens }) })
+  fetch(API_BASE + '/documentos/unir', {
+    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itens: itens })
+  })
     .then(function(res) {
       if (!res.ok) return rejeitarComErroDaResposta(res);
       return res.blob().then(function(blob) {
@@ -2624,7 +2612,6 @@ function enterApp() {
 
 /* Botão "Sair da conta" no menu do usuário */
 function logout() {
-  clearToken();
   clearUser();
   esquecerSetorGuardado();
 
@@ -3045,7 +3032,7 @@ window.addEventListener('popstate', function() {
   navegandoPeloHistorico = true;
   try {
     var rota = rotaAtual();
-    if (!(getToken() && currentUser)) { // sem sessão: só login e cadastro
+    if (!currentUser) { // sem sessão: só login e cadastro
       document.getElementById('app').classList.add('hidden');
       reveal(document.getElementById('authFlow'));
       var tela = telaAuthDaRota(rota);
@@ -3073,7 +3060,7 @@ function guardarSetorEscolhido() {
 function lerSetorGuardado() { try { return JSON.parse(localStorage.getItem('sisgep_setor')); } catch (e) { return null; } }
 function esquecerSetorGuardado() { try { localStorage.removeItem('sisgep_setor'); } catch (e) {} }
 
-/* Qualquer chamada da API que volte 401 com token guardado = token vencido (ver apiFetch) */
+/* Qualquer chamada da API que volte 401 com alguém logado = sessão vencida (ver apiFetch) */
 var sessaoJaExpirada = false;
 function sessaoExpirada() {
   if (sessaoJaExpirada) return;
@@ -3082,11 +3069,11 @@ function sessaoExpirada() {
   showFormError('loginError', 'Sua sessão expirou. Entre novamente.');
 }
 
-/* Roda uma vez, quando a página carrega: se há token guardado, confere com o servidor e
+/* Roda uma vez, quando a página carrega: se há usuário guardado, confere a sessão (cookie) com o servidor e
    devolve a pessoa ao setor e à aba em que estava (a aba vem da URL, ex.: #/estoque). */
 function restaurarSessao() {
   var user = getUser();
-  if (!getToken() || !user) { // sem sessão: só marca a URL
+  if (!user) { // sem sessão: só marca a URL
     var telaInicial = telaAuthDaRota(rotaAtual());
     if (telaInicial === 'auth-redefinir') { // veio pelo link do e-mail: não mexe na URL (o token está nela)
       navegandoPeloHistorico = true;
