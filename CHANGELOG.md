@@ -41,6 +41,8 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Produção: frontend, backend e serviço de dados não publicam mais porta; só o proxy expõe 80 e 443
 - Produção: CSP duplicada da API retirada do proxy, já que o backend envia a 
 - API: teto global de requisições por IP, com resposta 429 e cabeçalhos `RateLimit-*`, configurável por ambiente
+- Backend: senha definida por outra pessoa deixa de valer no primeiro login com Google, e as sessões abertas caem; conta já vinculada a outra conta Google responde 403 (migration `021`)
+- Backend: envio de PDFs limitado a 30 por hora por conta (429) e cota de 200 MB por conta (413), configuráveis por `UPLOADS_POR_HORA` e `DOCUMENTOS_COTA_MB`
 
 ### Adicionado
 - Backend: recuperação de senha por e-mail (`/api/auth/esqueci-senha` e `/api/auth/redefinir-senha`), usada pela tela "Esqueci minha senha"
@@ -63,6 +65,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - CI: Trivy analisa as três imagens mesmo se uma falhar, e o cache do buildx só é gravado no push
 - CI: checkout com histórico completo no job de segredos, e relatório baixável no job de SCA
 - CI: base de vulnerabilidades do Trivy configurada por `TRIVY_DB_REPOSITORY` — a entrada `db-repository` não existe na action e era ignorada em silêncio
+- CI/CD: todos os passos do Trivy baixam a base pelo GHCR; o passo HIGH do CI e os dois passos do CD ainda usavam o mirror público, que tem limite de requisições
 
 ### Alterado
 - Backend: passada de clean code (comentários e nomes)
