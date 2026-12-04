@@ -52,6 +52,14 @@ function getUser()   { try { return JSON.parse(localStorage.getItem('sisgep_user
 function setUser(u)  { localStorage.setItem('sisgep_user', JSON.stringify(u)); }
 function clearUser() { localStorage.removeItem('sisgep_user'); }
 
+/* A CSP não aceita style="..." no HTML montado aqui. Cor que vem de tabela
+   do código (tipo de UEP, tipo de atividade) vai em data-cor e é aplicada pelo
+   DOM, que a CSP permite. */
+function pintarPorDataCor(raiz) {
+  var els = raiz.querySelectorAll('[data-cor]');
+  for (var i = 0; i < els.length; i++) els[i].style.background = els[i].getAttribute('data-cor');
+}
+
 /* Wrapper fetch com o cookie de sessão e tratamento de erros */
 function apiFetch(endpoint, options) {
   options = options || {};
@@ -283,18 +291,18 @@ function buildSetorGrid(uepsPreCarregadas) {
     return;
   }
 
-  grid.innerHTML = '<p style="padding:1rem;color:#888">Carregando UEPs…</p>';
+  grid.innerHTML = '<p class="setor-aviso">Carregando UEPs…</p>';
   apiFetch('/ueps').then(function(ueps) {
     pintarGradeDeSetores(ueps);
   }).catch(function(err) {
-    grid.innerHTML = '<p style="padding:1rem;color:#c00">Erro ao carregar UEPs: ' + escaparHtml(err.message) + '</p>';
+    grid.innerHTML = '<p class="setor-aviso u-texto-erro">Erro ao carregar UEPs: ' + escaparHtml(err.message) + '</p>';
   });
 }
 
 function pintarGradeDeSetores(ueps) {
   var grid = document.getElementById('setorGrid');
   if (!ueps || ueps.length === 0) {
-    grid.innerHTML = '<p style="padding:1rem;color:#888">Nenhuma UEP disponível pra você ainda. Fale com seu professor ou com a Diretoria.</p>';
+    grid.innerHTML = '<p class="setor-aviso">Nenhuma UEP disponível pra você ainda. Fale com seu professor ou com a Diretoria.</p>';
     return;
   }
   var html = '';
@@ -303,12 +311,13 @@ function pintarGradeDeSetores(ueps) {
     var cor   = TIPO_CORES[u.tipo] || '#555';
     var desc  = u.descricao || u.tipo || '';
     html += '<div class="setor-tile"' + acaoAttr('click', 'selectSetor', [u.id, u.nome]) + '>' +
-              '<div class="setor-badge" style="background:' + cor + '">' + escaparHtml(sigla) + '</div>' +
+              '<div class="setor-badge" data-cor="' + cor + '">' + escaparHtml(sigla) + '</div>' +
               '<h3>' + escaparHtml(u.nome) + '</h3><p>' + escaparHtml(desc) + '</p>' +
               '<svg class="icon s-arrow" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>' +
             '</div>';
   });
   grid.innerHTML = html;
+  pintarPorDataCor(grid);
 }
 
 /* Chamada logo depois de autenticar (login por senha, Google ou cadastro),
@@ -711,7 +720,7 @@ function renderSetor() {
 
   }).catch(function(err) {
     document.getElementById('tabelaAnimais').innerHTML =
-      '<tr><td colspan="6" style="color:#c00">Erro ao carregar dados: ' + escaparHtml(err.message) + '</td></tr>';
+      '<tr><td colspan="6" class="u-texto-erro">Erro ao carregar dados: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 
@@ -906,7 +915,7 @@ function renderEstoque() {
 
     renderMovimentacoes();
   }).catch(function(err) {
-    tbody.innerHTML = '<tr><td colspan="8" style="color:#c00">Erro ao carregar insumos: ' + escaparHtml(err.message) + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="u-texto-erro">Erro ao carregar insumos: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 
@@ -941,7 +950,7 @@ function renderMovimentacoes() {
     }).join('');
     tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhuma movimentação encontrada.</td></tr>';
   }).catch(function(err) {
-    tbody.innerHTML = '<tr><td colspan="6" style="color:#c00">Erro ao carregar histórico: ' + escaparHtml(err.message) + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="u-texto-erro">Erro ao carregar histórico: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 
@@ -1206,7 +1215,7 @@ function renderRelatorios() {
 
   // botões "+ relatório" da seção Unir PDFs (mesma lista de relatórios dos cartões)
   document.getElementById('uniaoRelatorios').innerHTML = RELATORIOS_TIPOS.map(function(r) {
-    return '<button type="button" class="btn outline" style="padding:8px 16px;font-size:13px;"' + acaoAttr('click', 'adicionarRelatorioNaUniao', [r.tipo]) + '>+ ' + r.titulo + '</button>';
+    return '<button type="button" class="btn outline btn-relatorio-uniao"' + acaoAttr('click', 'adicionarRelatorioNaUniao', [r.tipo]) + '>+ ' + r.titulo + '</button>';
   }).join('');
 
   apiFetch('/ueps').then(function(ueps) {
@@ -1452,7 +1461,7 @@ function renderDocumentos() {
   document.getElementById('blocoEnvioDoc').classList.toggle('hidden', !ehDiretoria && !ehProfessor);
 
   if (!ehDiretoria && !ehProfessor) {
-    lista.innerHTML = '<div class="nf-row"><span style="color:var(--gray-text);">Somente professores enviam documentos à Diretoria.</span></div>';
+    lista.innerHTML = '<div class="nf-row"><span class="u-texto-cinza">Somente professores enviam documentos à Diretoria.</span></div>';
     return;
   }
 
@@ -1468,10 +1477,10 @@ function renderDocumentos() {
     if (ehDiretoria) { renderTabelaUniao(); renderOrdemUniao(); }
   }).catch(function(err) {
     if (requisicao !== documentosRequisicaoAtual) return;
-    var linha = '<div class="nf-row"><span style="color:#c00">Erro ao carregar documentos: ' + escaparHtml(err.message) + '</span></div>';
+    var linha = '<div class="nf-row"><span class="u-texto-erro">Erro ao carregar documentos: ' + escaparHtml(err.message) + '</span></div>';
     lista.innerHTML = linha;
     if (ehDiretoria) document.getElementById('tabelaUniao').innerHTML =
-      '<tr><td colspan="6" style="color:#c00">Erro ao carregar documentos: ' + escaparHtml(err.message) + '</td></tr>';
+      '<tr><td colspan="6" class="u-texto-erro">Erro ao carregar documentos: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 
@@ -1479,7 +1488,7 @@ function renderListaDocumentos() {
   var ehDiretoria = currentRole === 'diretoria';
   var lista = document.getElementById('listaDocumentos');
   if (!DOCUMENTOS_CACHE.length) {
-    lista.innerHTML = '<div class="nf-row"><span style="color:var(--gray-text);">' +
+    lista.innerHTML = '<div class="nf-row"><span class="u-texto-cinza">' +
       (ehDiretoria ? 'Nenhum documento por aqui ainda.' : 'Você ainda não enviou nenhum documento.') + '</span></div>';
     return;
   }
@@ -1492,9 +1501,9 @@ function renderListaDocumentos() {
     if (d.tamanho_bytes) partes.push(formatarTamanho(d.tamanho_bytes));
     return '<div class="nf-row">' +
         '<span><b>' + escaparHtml(tituloDocumento(d)) + '</b><br><span class="meta">' + escaparHtml(partes.join(' · ')) + '</span></span>' +
-        '<span style="display:flex;gap:16px;align-items:center;flex:none;">' +
+        '<span class="nf-acoes">' +
           '<span class="link-ver"' + acaoAttr('click', 'abrirDocumento', [id]) + '>Abrir</span>' +
-          (souDonoDoDocumento(d) ? '<span class="link-ver" style="color:var(--if-red);"' + acaoAttr('click', 'removerDocumento', [id]) + '>Remover</span>' : '') +
+          (souDonoDoDocumento(d) ? '<span class="link-ver link-perigo"' + acaoAttr('click', 'removerDocumento', [id]) + '>Remover</span>' : '') +
         '</span>' +
       '</div>';
   }).join('');
@@ -1594,8 +1603,8 @@ function renderTabelaUniao() {
     var detalhe = [DOCUMENTO_TIPOS[d.tipo] || 'PDF'];
     if (d.tamanho_bytes) detalhe.push(formatarTamanho(d.tamanho_bytes));
     return '<tr>' +
-        '<td><input type="checkbox" ' + (marcado ? 'checked ' : '') + acaoAttr('change', 'alternarSelecaoUniao', [id, MARCADO]) + ' aria-label="Selecionar para unir" style="width:18px;height:18px;accent-color:var(--primary);cursor:pointer;"></td>' +
-        '<td class="brinco">' + escaparHtml(tituloDocumento(d)) + '<br><span style="font-weight:400;font-size:12px;color:var(--gray-text);">' + escaparHtml(detalhe.join(' · ')) + '</span></td>' +
+        '<td><input type="checkbox" ' + (marcado ? 'checked ' : '') + acaoAttr('change', 'alternarSelecaoUniao', [id, MARCADO]) + ' aria-label="Selecionar para unir" class="uniao-check"></td>' +
+        '<td class="brinco">' + escaparHtml(tituloDocumento(d)) + '<br><span class="doc-detalhe">' + escaparHtml(detalhe.join(' · ')) + '</span></td>' +
         '<td>' + escaparHtml(souDonoDoDocumento(d) ? 'Você' : (d.enviado_por_nome || '—')) + '</td>' +
         '<td>' + escaparHtml(d.uep_nome || '—') + '</td>' +
         '<td>' + formatarDataBR(d.created_at) + '</td>' +
@@ -1683,17 +1692,16 @@ function renderOrdemUniao() {
   var lista = document.getElementById('uniaoOrdem');
   var botao = document.getElementById('btnUnirPdfs');
   if (!UNIR_SELECAO.length) {
-    lista.innerHTML = '<div class="nf-row"><span style="color:var(--gray-text);">Nenhum documento selecionado.</span></div>';
+    lista.innerHTML = '<div class="nf-row"><span class="u-texto-cinza">Nenhum documento selecionado.</span></div>';
   } else {
     lista.innerHTML = UNIR_SELECAO.map(function(item, i) {
       var ultimo = i === UNIR_SELECAO.length - 1;
-      var setaOff = 'style="opacity:.3;pointer-events:none;"';
       return '<div class="nf-row">' +
           '<span><b>' + (i + 1) + '.</b> ' + escaparHtml(item.nome) + (item.detalhe ? ' <span class="meta">(' + escaparHtml(item.detalhe) + ')</span>' : '') + '</span>' +
-          '<span style="display:flex;gap:16px;align-items:center;flex:none;">' +
-            '<span class="link-ver" ' + (i === 0 ? setaOff : '') + acaoAttr('click', 'moverNaUniao', [i, -1]) + ' title="Subir">↑</span>' +
-            '<span class="link-ver" ' + (ultimo ? setaOff : '') + acaoAttr('click', 'moverNaUniao', [i, 1]) + ' title="Descer">↓</span>' +
-            '<span class="link-ver" style="color:var(--if-red);"' + acaoAttr('click', 'removerDaUniao', [i]) + ' title="Tirar da junção">✕</span>' +
+          '<span class="nf-acoes">' +
+            '<span class="link-ver' + (i === 0 ? ' seta-desligada' : '') + '"' + acaoAttr('click', 'moverNaUniao', [i, -1]) + ' title="Subir">↑</span>' +
+            '<span class="link-ver' + (ultimo ? ' seta-desligada' : '') + '"' + acaoAttr('click', 'moverNaUniao', [i, 1]) + ' title="Descer">↓</span>' +
+            '<span class="link-ver link-perigo"' + acaoAttr('click', 'removerDaUniao', [i]) + ' title="Tirar da junção">✕</span>' +
           '</span>' +
         '</div>';
     }).join('');
@@ -1942,6 +1950,7 @@ function pintarCalendario() {
   });
   if (!marcaHojeFeita) html += marcaHoje(); // hoje é depois de todas as atividades do mês
   alvo.innerHTML = html;
+  pintarPorDataCor(alvo);
 }
 
 /* Um bloco colorido da agenda: "Vacina — B-011" + horário / observação */
@@ -1951,7 +1960,7 @@ function blocoDaAtividadeCal(a, iso) {
   var titulo = tipo.rotulo + (brinco ? ' — ' + brinco : '');
   var sub = [a.hora ? String(a.hora).slice(0, 5) : 'O dia todo'];
   if (a.observacao) sub.push(a.observacao);
-  return '<button type="button" class="ag-evento" data-data="' + iso + '" style="background:' + tipo.solido + ';"' + acaoAttr('click', 'abrirModalAtividade', [Number(a.id)]) + '>' +
+  return '<button type="button" class="ag-evento" data-data="' + iso + '" data-cor="' + tipo.solido + '"' + acaoAttr('click', 'abrirModalAtividade', [Number(a.id)]) + '>' +
     '<span class="sr-only">' + escaparHtml(calDataLonga(iso)) + ': </span>' +
     '<span class="tit">' + escaparHtml(titulo) + '</span>' +
     '<span class="sub">' + escaparHtml(sub.join(' · ')) + '</span></button>';
@@ -2250,12 +2259,12 @@ function renderControleAcesso() {
           '<td>' + escaparHtml(u.email) + '</td>' +
           '<td><div class="uep-chips">' + chipsHtml + '</div></td>' +
           '<td>' + statusAcessoBadge(u) + '</td>' +
-          '<td><span class="link-ver" style="color:var(--if-red);"' + acaoAttr('click', 'removerAcesso', [u.id]) + '>remover</span></td>' +
+          '<td><span class="link-ver link-perigo"' + acaoAttr('click', 'removerAcesso', [u.id]) + '>remover</span></td>' +
         '</tr>';
     });
     tbody.innerHTML = linhas || '<tr><td colspan="5">Nenhum professor cadastrado.</td></tr>';
   }).catch(function(err) {
-    tbody.innerHTML = '<tr><td colspan="5" style="color:#c00">Erro ao carregar dados: ' + escaparHtml(err.message) + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="u-texto-erro">Erro ao carregar dados: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 
@@ -2267,10 +2276,10 @@ function renderControleAcesso() {
    clica em "aprovar" (PATCH /users/:id { ativo: true }). */
 function statusAcessoBadge(u) {
   if (u.ativo === false) {
-    return '<span class="tag" style="background:#b58900;color:#fff;">Pendente</span> ' +
+    return '<span class="tag tag-pendente">Pendente</span> ' +
            '<span class="link-ver"' + acaoAttr('click', 'aprovarAcesso', [u.id]) + '>aprovar</span>';
   }
-  return '<span class="tag" style="background:#2f9e41;color:#fff;">Ativo</span>';
+  return '<span class="tag tag-ativo">Ativo</span>';
 }
 
 /* Chamado ao clicar em "aprovar" na coluna Status — libera o acesso de uma
@@ -2483,7 +2492,7 @@ function renderMinhaEquipe() {
           '<td>' + escaparHtml(u.nome) + '</td>' +
           '<td>' + escaparHtml(u.email) + '</td>' +
           '<td>' + roleBadge(roleFrontend) + '</td>' +
-          '<td><select class="fake-select" style="min-width:150px;"' + acaoAttr('change', 'alterarPerfilEquipe', [u.id, VALOR]) + '>' +
+          '<td><select class="fake-select select-perfil"' + acaoAttr('change', 'alterarPerfilEquipe', [u.id, VALOR]) + '>' +
                 buildEquipeRoleOptions(roleFrontend) +
               '</select></td>' +
           '<td>' + statusAcessoBadge(u) + '</td>' +
@@ -2495,7 +2504,7 @@ function renderMinhaEquipe() {
     });
     tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhum integrante na equipe ainda.</td></tr>';
   }).catch(function(err) {
-    tbody.innerHTML = '<tr><td colspan="6" style="color:#c00">Erro ao carregar equipe: ' + escaparHtml(err.message) + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="u-texto-erro">Erro ao carregar equipe: ' + escaparHtml(err.message) + '</td></tr>';
   });
 }
 

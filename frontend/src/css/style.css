@@ -549,6 +549,16 @@ button,select,.tab,.user-menu-item{touch-action:manipulation;}
 .btn.cal-btn-mes{padding:6px 14px;}
 .btn.cal-btn-hoje{padding:6px 16px;}
 .eqe-email{margin-top:6px;font-size:14.5px;font-weight:400;letter-spacing:0;color:#1c1c1c;}
+.setor-aviso{padding:1rem;color:#888;}
+.btn.btn-relatorio-uniao{padding:8px 16px;font-size:13px;}
+.nf-acoes{display:flex;gap:16px;align-items:center;flex:none;}
+.link-ver.link-perigo{color:var(--if-red);}
+.uniao-check{width:18px;height:18px;accent-color:var(--primary);cursor:pointer;}
+.doc-detalhe{font-weight:400;font-size:12px;color:var(--gray-text);}
+.seta-desligada{opacity:.3;pointer-events:none;}
+.tag.tag-pendente{background:#b58900;color:#fff;}
+.tag.tag-ativo{background:#2f9e41;color:#fff;}
+select.fake-select.select-perfil{min-width:150px;}
 
 /* utilitários */
 .u-oculto{display:none;}
@@ -562,6 +572,7 @@ button,select,.tab,.user-menu-item{touch-action:manipulation;}
 .u-quebra{flex-wrap:wrap;}
 .u-resize-v{resize:vertical;}
 .u-texto-cinza{color:var(--gray-text);}
+.u-texto-erro{color:#c00;}
 .u-texto-comum{text-transform:none;letter-spacing:0;font-weight:400;}
 .u-fs-12-5{font-size:12.5px;}
 .u-fs-13{font-size:13px;}
