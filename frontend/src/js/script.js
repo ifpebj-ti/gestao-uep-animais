@@ -576,13 +576,15 @@ function trocarSetor() {
    7. MENU DO USUÁRIO (cabeçalho do app)
    ===================================================================== */
 
-function toggleUserMenu(e) {
-  e.stopPropagation(); // evita que o clique no botão já feche o menu pelo listener abaixo
+function toggleUserMenu() {
   document.getElementById('userMenu').classList.toggle('show');
 }
 
 // Fecha o menu do usuário ao clicar em qualquer outro lugar da página
-document.addEventListener('click', function () {
+// (o clique no próprio botão é ignorado aqui, senão ele fecharia o menu que
+// acabou de abrir: as ações por data-click também escutam no documento)
+document.addEventListener('click', function (e) {
+  if (e.target.closest && e.target.closest('[data-click="toggleUserMenu"]')) return;
   document.getElementById('userMenu').classList.remove('show');
 });
 
