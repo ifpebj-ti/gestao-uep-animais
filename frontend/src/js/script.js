@@ -3520,6 +3520,8 @@ function carregarGoogle() {
 }
 
 /* ---------- ao carregar a página ---------- */
+// versões antigas guardavam o JWT aqui; a sessão agora é o cookie HttpOnly
+try { localStorage.removeItem('sisgep_token'); } catch (e) {}
 carregarGoogle();
 aplicarConfig(lerConfig());
 restaurarSessao();
