@@ -62,7 +62,8 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Produção: rotação de logs dos contêineres (10 MB por arquivo, 3 arquivos)
 
 ### Corrigido
-- Frontend: depois de um deploy o navegador podia juntar o `index.html` novo com um `style.css` antigo do cache e quebrar as telas; o nginx passa a mandar `Cache-Control: no-cache`, e HTML, CSS e JS são sempre conferidos com o servidor (304 quando nada mudou)
+- Frontend: depois de um deploy o navegador podia juntar o `index.html` novo com um `style.css` antigo do cache e quebrar as telas; o nginx passa a mandar `Cache-Control: no-cache`, e HTML, CSS e JS são sempre conferidos com o servidor (304 quando nada mudou); o `index.html` carrega `style.css?v=...` e `script.js?v=...` para descartar a cópia antiga uma vez
+- Frontend: a cobertura mínima de 55% nos testes do front nunca reprovava o CI (o código de saída ficava 0); agora reprova, e também quando nenhuma linha é medida
 - Frontend: painel mostra alertas reais de estoque
 - Frontend: removido bloco de CSS duplicado que quebrava o lint
 - Compose: backend e data aguardam o Postgres ficar saudável (TCP) antes de iniciar
