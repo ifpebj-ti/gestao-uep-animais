@@ -65,16 +65,23 @@ jobs:
       # Gate 1: qualquer CRITICAL derruba a esteira (mesmo sem correcao).
       - name: Analise de vulnerabilidades (Trivy) - CRITICAL
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        # A base de vulnerabilidades vem do GHCR, autenticada pelo login acima:
+        # o mirror publico tem limite de requisicoes e derrubava o job. Vai como
+        # variavel de ambiente porque "db-repository" nao e entrada declarada
+        # nesta versao da action (era ignorada, com aviso no log).
+        env:
+          TRIVY_DB_REPOSITORY: "ghcr.io/aquasecurity/trivy-db"
         with:
           image-ref: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}
           severity: "CRITICAL"
           exit-code: "1"
-          db-repository: "ghcr.io/aquasecurity/trivy-db"
 
       # Gate 2: HIGH so derruba quando ja existe versao corrigida
       # (ignore-unfixed); sem correcao publicada nao ha o que atualizar.
       - name: Analise de vulnerabilidades (Trivy) - HIGH com correcao
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_DB_REPOSITORY: "ghcr.io/aquasecurity/trivy-db"
         with:
           image-ref: ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}
           severity: "HIGH"

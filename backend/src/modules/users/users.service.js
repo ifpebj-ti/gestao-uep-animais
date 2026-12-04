@@ -283,7 +283,7 @@ export const usersService = {
     }
     validarNovaSenha(novaSenha, target.email);
     const passwordHash = await bcrypt.hash(novaSenha, SALT_ROUNDS);
-    await usersRepository.updatePassword(target.id, passwordHash);
+    await usersRepository.updatePassword(target.id, passwordHash, { porTerceiro: true });
     // o titular fica sabendo (quando há SMTP configurado)
     enviarEmailEmSegundoPlano({
       para: target.email,

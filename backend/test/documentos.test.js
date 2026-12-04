@@ -41,3 +41,14 @@ test("normalizarNomeArquivo: UTF-8, sem pasta, termina em .pdf", () => {
   assert.equal(normalizarNomeArquivo(""), "documento.pdf");
   assert.ok(normalizarNomeArquivo("a".repeat(300) + ".pdf").length <= 255);
 });
+
+test("cotaDeDocumentosBytes usa DOCUMENTOS_COTA_MB e cai no padrao com valor invalido", async () => {
+  const { cotaDeDocumentosBytes, COTA_PADRAO_MB } = await import("../src/modules/documentos/documentos.service.js");
+  const MB = 1024 * 1024;
+  assert.equal(cotaDeDocumentosBytes({}), COTA_PADRAO_MB * MB);
+  assert.equal(cotaDeDocumentosBytes({ DOCUMENTOS_COTA_MB: "50" }), 50 * MB);
+  assert.equal(cotaDeDocumentosBytes({ DOCUMENTOS_COTA_MB: "0.5" }), MB / 2);
+  for (const ruim of ["0", "-3", "abc", ""]) {
+    assert.equal(cotaDeDocumentosBytes({ DOCUMENTOS_COTA_MB: ruim }), COTA_PADRAO_MB * MB, ruim);
+  }
+});
