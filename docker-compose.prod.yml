@@ -46,6 +46,8 @@ services:
       LOGIN_MAX_FALHAS_CONTA: ${LOGIN_MAX_FALHAS_CONTA:-5}
       LOGIN_MAX_FALHAS_IP: ${LOGIN_MAX_FALHAS_IP:-20}
       EXPORTACOES_POR_MINUTO: ${EXPORTACOES_POR_MINUTO:-10}
+      UPLOADS_POR_HORA: ${UPLOADS_POR_HORA:-30}
+      DOCUMENTOS_COTA_MB: ${DOCUMENTOS_COTA_MB:-200}
       # Recuperação de senha e avisos por e-mail (sem SMTP a API responde 503 na recuperação)
       APP_URL: ${APP_URL:-}
       SMTP_HOST: ${SMTP_HOST:-}

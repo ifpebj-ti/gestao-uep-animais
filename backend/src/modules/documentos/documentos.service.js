@@ -11,6 +11,19 @@ import { validarPdf, unirPdfs } from "./documentos.pdf.js";
 export const DOCUMENTO_TIPOS = Object.freeze(["NOTA_FISCAL", "OUTRO"]);
 export const UNIAO_MAX_ITENS = 30;
 
+const MB = 1024 * 1024;
+export const COTA_PADRAO_MB = 200;
+
+/** Espaço total que cada conta pode ocupar com PDFs (DOCUMENTOS_COTA_MB, padrão 200 MB). */
+export function cotaDeDocumentosBytes(env = process.env) {
+  const mb = Number(env.DOCUMENTOS_COTA_MB);
+  return Math.floor((Number.isFinite(mb) && mb > 0 ? mb : COTA_PADRAO_MB) * MB);
+}
+
+function formatarMb(bytes) {
+  return `${(bytes / MB).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
+}
+
 /*
  * Documentos dos professores e da Diretoria (Sprint 13). Regras de acesso:
  *   enviar   -> PROFESSOR e ADMIN (rota já barra os demais)
@@ -73,6 +86,17 @@ export const documentosService = {
     const repetido = await documentosRepository.findPorHash(user.id, sha256);
     if (repetido) {
       throw ApiError.conflict(`Este PDF já foi enviado por você (documento ${repetido.id}, "${repetido.nome_original}").`);
+    }
+
+    // Cota de armazenamento por conta: sem ela uma conta enchia o banco.
+    const cota = cotaDeDocumentosBytes();
+    const usados = await documentosRepository.bytesEnviadosPor(user.id);
+    if (usados + arquivo.buffer.length > cota) {
+      throw new ApiError(
+        413,
+        `Você atingiu o limite de ${formatarMb(cota)} em documentos (usados: ${formatarMb(usados)}). ` +
+          "Apague documentos antigos antes de enviar outro."
+      );
     }
 
     return documentosRepository.create({

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { limitarExportacao } from "../../middlewares/limiteExportacao.js";
+import { limitarExportacao, limitarUpload } from "../../middlewares/limiteExportacao.js";
 import multer from "multer";
 import { authenticate } from "../../middlewares/authMiddleware.js";
 import { authorize } from "../../middlewares/rbacMiddleware.js";
@@ -30,6 +30,7 @@ router.get(
 
 router.post(
   "/",
+  limitarUpload,
   upload.single("arquivo"),
   asyncHandler(async (req, res) => {
     const doc = await documentosService.enviar(req.user, req.file, req.body ?? {});

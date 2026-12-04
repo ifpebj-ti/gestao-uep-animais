@@ -58,6 +58,15 @@ export const documentosRepository = {
     return rows[0] ?? null;
   },
 
+  /** Total, em bytes, dos PDFs guardados por essa pessoa (cota de armazenamento). */
+  async bytesEnviadosPor(enviadoPor) {
+    const { rows } = await query(
+      `SELECT COALESCE(SUM(tamanho_bytes), 0)::bigint AS total FROM documentos WHERE enviado_por = $1`,
+      [enviadoPor]
+    );
+    return Number(rows[0].total);
+  },
+
   async create({ nomeOriginal, tipo, descricao, tamanhoBytes, sha256, conteudo, uepId, enviadoPor }) {
     const { rows } = await query(
       `INSERT INTO documentos

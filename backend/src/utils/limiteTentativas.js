@@ -109,8 +109,16 @@ export const limites = {
     bloqueioMs: 60 * 1000,
     bloqueioMaximoMs: 10 * 60 * 1000,
   }),
+  // Envio de PDFs: até 30 por hora por conta (cada um tem até 10 MB).
+  uploadsPorConta: new JanelaDeFalhas({
+    maximo: inteiroDaEnv("UPLOADS_POR_HORA", 30) + 1,
+    janelaMs: UMA_HORA,
+    bloqueioMs: QUINZE_MIN,
+    bloqueioMaximoMs: UMA_HORA,
+  }),
   reiniciar() {
     this.exportacoesPorConta.reiniciar();
+    this.uploadsPorConta.reiniciar();
     this.loginPorConta.reiniciar();
     this.loginPorIp.reiniciar();
     this.recuperacaoPorIp.reiniciar();
