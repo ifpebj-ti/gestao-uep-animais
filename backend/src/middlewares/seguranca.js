@@ -59,6 +59,24 @@ export function resolverOrigensCors(env = process.env) {
   });
 }
 
+/* Contra CSRF, além do SameSite=Strict do cookie de sessão: requisição que
+   muda dados vinda de uma página de outra origem é recusada antes de chegar
+   nas rotas. O CORS sozinho não basta, porque ele só esconde a resposta; a
+   escrita já teria acontecido. Sem Origin (curl, scripts, testes) passa: quem
+   não é navegador não carrega o cookie de ninguém. */
+const METODOS_SEGUROS = new Set(["GET", "HEAD", "OPTIONS"]);
+export function conferirOrigem(origensPermitidas) {
+  const permitidas = new Set(origensPermitidas);
+  return (req, _res, next) => {
+    if (METODOS_SEGUROS.has(req.method)) return next();
+    const origem = req.headers.origin;
+    if (origem && !permitidas.has(origem)) {
+      return next(ApiError.forbidden("Origem da requisição não permitida."));
+    }
+    next();
+  };
+}
+
 export function securityTxt(contato, agora = new Date()) {
   const expira = new Date(agora.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString();
   return `Contact: ${contato}\nExpires: ${expira}\nPreferred-Languages: pt-BR, en\n`;

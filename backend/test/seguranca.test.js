@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolverOrigensCors, rotasCanonicas, cabecalhosDeSeguranca, securityTxt } from "../src/middlewares/seguranca.js";
+import { conferirOrigem, resolverOrigensCors, rotasCanonicas, cabecalhosDeSeguranca, securityTxt } from "../src/middlewares/seguranca.js";
 
 test("CORS_ORIGINS: padrão local, lista válida e erros na subida", () => {
   assert.deepEqual(resolverOrigensCors({}), ["http://localhost:8080", "http://127.0.0.1:5500"]);
@@ -44,4 +44,22 @@ test("securityTxt tem contato e validade de um ano", () => {
   const txt = securityTxt("mailto:seg@ifpe.edu.br", new Date("2026-01-01T00:00:00Z"));
   assert.match(txt, /Contact: mailto:seg@ifpe.edu.br/);
   assert.match(txt, /Expires: 2027-01-01T00:00:00.000Z/);
+});
+
+test("conferirOrigem recusa escrita vinda de outra origem e deixa o resto passar", () => {
+  const meio = conferirOrigem(["https://uepanimais.me"]);
+  const rodar = (method, origin) => {
+    let erro = "não chamou next";
+    meio({ method, headers: origin ? { origin } : {} }, {}, (e) => { erro = e; });
+    return erro;
+  };
+  assert.equal(rodar("POST", "https://uepanimais.me"), undefined);
+  assert.equal(rodar("DELETE"), undefined, "sem Origin (curl, scripts) passa");
+  assert.equal(rodar("GET", "https://outro.site"), undefined, "leitura não muda nada");
+  assert.equal(rodar("OPTIONS", "https://outro.site"), undefined, "o preflight fica com o CORS");
+  for (const metodo of ["POST", "PUT", "PATCH", "DELETE"]) {
+    const erro = rodar(metodo, "https://outro.site");
+    assert.equal(erro?.statusCode, 403, metodo);
+  }
+  assert.equal(rodar("POST", "null")?.statusCode, 403, "Origin null (iframe sandbox, arquivo local) é recusada");
 });
