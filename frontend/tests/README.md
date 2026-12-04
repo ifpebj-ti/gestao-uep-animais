@@ -9,7 +9,8 @@ Testes de interface com [Playwright](https://playwright.dev/) rodando no Chromiu
 | `login.spec.js` | login inválido, abas por perfil (aluno, professor, diretoria), abas pelo teclado |
 | `calendario.spec.js` | agenda de atividades: listar (um mês por vez), criar, editar, remover, permissões (aluno x professor), filtros, navegação por mês e virada de ano, erros, foco do teclado |
 | `acessibilidade.spec.js` | auditoria automática axe-core (WCAG 2.1 A/AA): calendário, janela de atividade, login, esqueci minha senha e confirmação de exclusão |
-| `fluxos.spec.js` | sessão (F5, Voltar do navegador, token vencido, sair), Meu perfil e Configurações, confirmação de exclusão, editar/excluir animal e insumo, editar integrante da equipe, esqueci minha senha e layout no celular (375 px) |
+| `fluxos.spec.js` | sessão (F5, Voltar do navegador, token vencido, sair), menu do usuário, Meu perfil e Configurações, confirmação de exclusão, editar/excluir animal e insumo, editar integrante da equipe, esqueci minha senha e layout no celular (375 px) |
+| `seguranca.spec.js` | saída escapada (XSS armazenado) e CSP: cabeçalho sem `unsafe-inline` nos scripts, handler inline e `<script>` injetados não executam, `data-click` só chama ações da lista |
 
 ## Como rodar
 ```
@@ -26,6 +27,13 @@ A cobertura mínima de linhas é 55% e sobe pela variável `COBERTURA_MINIMA`
 1. `const { test, expect } = require('./apoio/fixtures');` (coleta a cobertura sozinho)
 2. `await mockarApi(page, { ... })` (calendário) ou `mockarApiCompleta(page, estado, usuario)` (animais, insumos, equipe, senha) e `await entrar(page, 'aluno@ifpe.test')` (perfis: `prof@`, `aluno@`, `dir@`)
 3. Se a tela chamar uma rota nova, adicione a resposta em `tests/apoio/api.js`.
+
+## CSP nos testes
+O servidor dos testes (`tests/apoio/servidor.js`) manda a mesma Content-Security-Policy do `Caddyfile`, e a
+fixture reprova o teste se o navegador bloquear qualquer coisa. Por isso não use `onclick="..."`, `onchange`
+etc. no HTML nem em strings do `script.js`: use `data-click="nomeDaFuncao"` (ou `data-change`, `data-submit`,
+`data-enter`) com `data-args`, e inclua a função na lista `ACOES` (seção 16 do `script.js`). No HTML montado
+pelo JS, gere os atributos com `acaoAttr('click', 'nomeDaFuncao', [args])`.
 
 ## Na esteira
 O job `test` do `.github/workflows/ci.yml` roda `npm ci`, instala o Chromium do Playwright e executa
