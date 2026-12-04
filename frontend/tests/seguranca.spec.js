@@ -63,3 +63,48 @@ test.describe('escape da saída (XSS armazenado)', function () {
     await expect(tabela.locator('i')).toHaveCount(0);
   });
 });
+
+// Segunda barreira (issue #170): mesmo que um dado escape do escaparHtml, a
+// CSP não deixa um handler inline nem um <script> injetado executar, e uma
+// ação por data-* só chama funções da lista ACOES do script.js.
+test.describe('CSP bloqueando scripts inline', function () {
+  test('a página vem com a CSP sem unsafe-inline nos scripts', async function ({ page }) {
+    const resposta = await page.goto('/');
+    const csp = resposta.headers()['content-security-policy'];
+    expect(csp).toContain("script-src 'self' https://accounts.google.com/gsi/client");
+    expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
+  });
+
+  test('HTML injetado com handler inline e <script> não executa', async function ({ page }) {
+    await abrirRebanhoCom(page, function () {});
+    await page.evaluate(function () {
+      var alvo = document.createElement('div');
+      alvo.innerHTML = '<img id="xss-img" src="x" onerror="window.__xssCsp = 1">' +
+        '<button id="xss-btn" onclick="window.__xssCsp = 2">x</button>';
+      document.body.appendChild(alvo);
+      var s = document.createElement('script');
+      s.textContent = 'window.__xssCsp = 3';
+      document.body.appendChild(s);
+    });
+    await page.locator('#xss-btn').click();
+    await expect.poll(function () { return page.cspViolacoes.length; }).toBeGreaterThanOrEqual(3);
+    expect(await page.evaluate(function () { return window.__xssCsp; })).toBeUndefined();
+    page.cspViolacoes.length = 0; // bloqueios provocados de propósito
+  });
+
+  test('data-click só chama ações da lista, nunca uma global qualquer', async function ({ page }) {
+    await abrirRebanhoCom(page, function () {});
+    const erros = [];
+    page.on('console', function (msg) { if (msg.type() === 'error') erros.push(msg.text()); });
+    await page.evaluate(function () {
+      var b = document.createElement('button');
+      b.id = 'xss-acao';
+      b.setAttribute('data-click', 'eval');
+      b.setAttribute('data-args', '["window.__xssAcao = 1"]');
+      document.body.appendChild(b);
+    });
+    await page.locator('#xss-acao').click();
+    expect(await page.evaluate(function () { return window.__xssAcao; })).toBeUndefined();
+    expect(erros.join('\n')).toContain('Ação desconhecida em data-click: eval');
+  });
+});
