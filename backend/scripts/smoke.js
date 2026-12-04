@@ -40,6 +40,17 @@ function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
+/* O login grava o token num cookie HttpOnly (ADR 0010), não no corpo. O smoke
+   pega o token do Set-Cookie e manda como Bearer, que a API continua aceitando. */
+function tokenDoSetCookie(res) {
+  for (const linha of res.headers.getSetCookie()) {
+    const [par] = linha.split(";");
+    const i = par.indexOf("=");
+    if (["sisgep_sessao", "__Host-sisgep_sessao"].includes(par.slice(0, i).trim())) return par.slice(i + 1) || null;
+  }
+  return null;
+}
+
 async function api(caminho, { metodo = "GET", token, body, esperado } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -59,7 +70,7 @@ async function api(caminho, { metodo = "GET", token, body, esperado } = {}) {
       `${metodo} ${caminho} devolveu ${res.status}, esperado ${esperado}. Corpo: ${texto.slice(0, 200)}`
     );
   }
-  return { status: res.status, dados };
+  return { status: res.status, dados, sessao: tokenDoSetCookie(res) };
 }
 
 // Requisição que devolve arquivo (PDF/Excel): status, headers e Buffer.
@@ -116,14 +127,15 @@ async function postCru(caminho, corpoTexto) {
   const emailAluno = `smoke.aluno.${Date.now()}@teste.com`;
 
   await checa(3, "POST /auth/login com o admin semente", async () => {
-    const { dados } = await api("/auth/login", {
+    const { dados, sessao } = await api("/auth/login", {
       metodo: "POST",
       body: { email: ADMIN_EMAIL, senha: ADMIN_PASSWORD },
       esperado: 200,
     });
-    assert(dados.token, "resposta sem token");
+    assert(sessao, "login sem cookie de sessão");
+    assert(dados.token === undefined, "o token não pode vir no corpo");
     assert(dados.user?.role === "ADMIN", `role esperado ADMIN, veio ${dados.user?.role}`);
-    tokenAdmin = dados.token;
+    tokenAdmin = sessao;
   });
 
   await checa(3, "POST /auth/login rejeita senha errada", async () => {
@@ -186,7 +198,7 @@ async function postCru(caminho, corpoTexto) {
       body: { nome: "Prof Base Smoke", email: emailProf, senha: "senha123", role: "PROFESSOR", uepIds: [ueps[0].id] },
       esperado: 201,
     })).dados;
-    tokenProfBase = (await api("/auth/login", { metodo: "POST", body: { email: emailProf, senha: "senha123" }, esperado: 200 })).dados.token;
+    tokenProfBase = (await api("/auth/login", { metodo: "POST", body: { email: emailProf, senha: "senha123" }, esperado: 200 })).sessao;
     alunoId = (await api("/users", {
       metodo: "POST",
       token: tokenProfBase,
@@ -194,7 +206,7 @@ async function postCru(caminho, corpoTexto) {
       esperado: 201,
     })).dados.id;
     await api(`/users/${profBase.id}`, { metodo: "PATCH", token: tokenAdmin, body: { uepIds: [] }, esperado: 200 });
-    tokenAluno = (await api("/auth/login", { metodo: "POST", body: { email: emailAluno, senha: "senha123" }, esperado: 200 })).dados.token;
+    tokenAluno = (await api("/auth/login", { metodo: "POST", body: { email: emailAluno, senha: "senha123" }, esperado: 200 })).sessao;
     const { dados: me } = await api("/users/me", { token: tokenAluno, esperado: 200 });
     assert(me.uep_id === null && me.ueps.length === 0, "o aluno deveria ficar sem UEP");
   });
@@ -281,10 +293,10 @@ async function postCru(caminho, corpoTexto) {
       body: { nome: "Prof CRUD", email, senha: "senha123", role: "PROFESSOR" },
       esperado: 201,
     });
-    const { dados: login } = await api("/auth/login", { metodo: "POST", body: { email, senha: "senha123" }, esperado: 200 });
-    await api("/ueps", { metodo: "POST", token: login.token, body: { nome: "Nao pode", tipo: "OUTRO" }, esperado: 403 });
-    await api(`/ueps/${uepId}`, { metodo: "PATCH", token: login.token, body: { descricao: "x" }, esperado: 403 });
-    await api(`/ueps/${uepId}`, { metodo: "DELETE", token: login.token, esperado: 403 });
+    const login = await api("/auth/login", { metodo: "POST", body: { email, senha: "senha123" }, esperado: 200 });
+    await api("/ueps", { metodo: "POST", token: login.sessao, body: { nome: "Nao pode", tipo: "OUTRO" }, esperado: 403 });
+    await api(`/ueps/${uepId}`, { metodo: "PATCH", token: login.sessao, body: { descricao: "x" }, esperado: 403 });
+    await api(`/ueps/${uepId}`, { metodo: "DELETE", token: login.sessao, esperado: 403 });
     await api(`/users/${prof.id}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
   });
 
@@ -315,7 +327,7 @@ async function postCru(caminho, corpoTexto) {
       esperado: 201,
     });
     profUep = prof;
-    tokenProfUep = (await api("/auth/login", { metodo: "POST", body: { email: prof.email, senha: "senha123" }, esperado: 200 })).dados.token;
+    tokenProfUep = (await api("/auth/login", { metodo: "POST", body: { email: prof.email, senha: "senha123" }, esperado: 200 })).sessao;
 
     const emailAluno = `smoke.alunouep.${sfx}@teste.com`;
     const { dados: aluno } = await api("/users", {
@@ -325,7 +337,7 @@ async function postCru(caminho, corpoTexto) {
     });
     alunoUepId = aluno.id;
     assert(aluno.uep_id === uepId, `aluno deveria estar na UEP ${uepId}, veio ${aluno.uep_id}`);
-    tokenAlunoUep = (await api("/auth/login", { metodo: "POST", body: { email: emailAluno, senha: "senha123" }, esperado: 200 })).dados.token;
+    tokenAlunoUep = (await api("/auth/login", { metodo: "POST", body: { email: emailAluno, senha: "senha123" }, esperado: 200 })).sessao;
 
     const { dados: todas } = await api("/ueps", { token: tokenAdmin, esperado: 200 });
     outraUepId = todas.find((u) => u.id !== uepId).id;
@@ -681,7 +693,7 @@ async function postCru(caminho, corpoTexto) {
   await checa(6, "Professores fazem login", async () => {
     const login = async (email) =>
       (await api("/auth/login", { metodo: "POST", body: { email, senha: senhaProf }, esperado: 200 }))
-        .dados.token;
+        .sessao;
     tokenProfA = await login(profA.email);
     tokenProfB = await login(profB.email);
   });
