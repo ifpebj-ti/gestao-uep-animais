@@ -5,6 +5,7 @@ import morgan from "morgan";
 import apiRoutes from "./routes/index.js";
 import { notFoundHandler, errorHandler } from "./middlewares/errorHandler.js";
 import { cabecalhosDeSeguranca, rotasCanonicas, resolverOrigensCors, securityTxt } from "./middlewares/seguranca.js";
+import { limiteGlobal } from "./middlewares/limiteGlobal.js";
 
 /*
  * Monta a aplicação Express sem abrir porta. O index.js é quem chama
@@ -32,6 +33,7 @@ const corsOrigins = resolverOrigensCors();
 
 app.use(cabecalhosDeSeguranca());
 app.use(rotasCanonicas);
+app.use(limiteGlobal);
 
 app.use(
   cors({
