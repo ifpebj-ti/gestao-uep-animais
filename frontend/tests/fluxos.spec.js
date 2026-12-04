@@ -66,10 +66,13 @@ test.describe('sessão e navegação', function () {
   });
 
   test('sair da conta: Voltar do navegador não reabre o app e o F5 continua no login', async function ({ page }) {
-    await comoProfessor(page);
+    const estado = await comoProfessor(page);
     await page.locator('.icon-btn').click();
     await page.locator('.user-menu-item.danger').click();
     await expect(page.locator('#auth-login')).toHaveClass(/active/);
+    // o cookie é HttpOnly: quem apaga é a API, no POST /auth/logout
+    await expect.poll(function () { return estado.logado; }).toBe(false);
+    expect(estado.chamadas.filter(function (c) { return c.p === '/auth/logout'; })).toHaveLength(1);
     await expect(page).toHaveURL(/#\/entrar$/);
     await page.goBack();
     await expect(page.locator('#app')).toBeHidden();
