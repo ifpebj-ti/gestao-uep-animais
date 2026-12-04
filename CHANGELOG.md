@@ -43,6 +43,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - API: teto global de requisições por IP, com resposta 429 e cabeçalhos `RateLimit-*`, configurável por ambiente
 - Backend: senha definida por outra pessoa deixa de valer no primeiro login com Google, e as sessões abertas caem; conta já vinculada a outra conta Google responde 403 (migration `021`)
 - Sessão em cookie `HttpOnly`, `Secure` e `SameSite=Strict` no lugar do token no `localStorage`; a API recusa escritas com `Origin` fora de `CORS_ORIGINS` e "Sair" encerra a sessão na API (ADR 0010)
+- Frontend: CSP sem `'unsafe-inline'` também nos estilos: os 131 `style="..."` viraram classes, sem mudança visual, e o botão do Google, cujo SDK injeta estilo inline, foi isolado em `google-login.html`, num iframe com CSP própria (#283, ADR 0011)
 - Frontend: CSP passa a bloquear (sai do Report-Only) e os scripts ficam sem `'unsafe-inline'`: os handlers `onclick="..."` viraram ações por `data-*` com lista fixa de funções, e o SDK do Google é carregado pelo `script.js`; os testes do front rodam com a mesma CSP e falham em qualquer bloqueio (#170)
 - Backend: envio de PDFs limitado a 30 por hora por conta (429) e cota de 200 MB por conta (413), configuráveis por `UPLOADS_POR_HORA` e `DOCUMENTOS_COTA_MB`
 
