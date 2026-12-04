@@ -42,6 +42,16 @@ export function definirVerificadorGoogle(verificador) {
   verificarCredencialGoogle = verificador === undefined ? criarVerificadorGoogle() : verificador;
 }
 
+/* A conta já está ligada a uma conta Google e quem entrou agora é outra,
+   com o mesmo e-mail (ex.: e-mail institucional reaproveitado para outra
+   pessoa). O "sub" do Google não muda; o e-mail, sim. */
+const MSG_OUTRA_CONTA_GOOGLE =
+  "Este e-mail já está vinculado a outra conta Google. Procure a Diretoria para revisar o acesso.";
+
+function assertMesmaContaGoogle(user, sub) {
+  if (!user || user.google_id !== sub) throw ApiError.forbidden(MSG_OUTRA_CONTA_GOOGLE);
+}
+
 const MSG_MUITAS_TENTATIVAS = "Muitas tentativas de login seguidas. Aguarde alguns minutos e tente de novo.";
 
 /* Força bruta (CONS-06/07): falhas contam por IP e por conta. Enquanto
@@ -166,7 +176,19 @@ export const authService = {
         ativo: false,
       });
     } else if (!user.google_id) {
-      await usersRepository.linkGoogleId(user.id, payload.sub);
+      // Primeiro login com Google numa conta que já existia. Se a senha
+      // dela foi escolhida por outra pessoa, o vínculo a descarta (ver
+      // linkGoogleId) e o token sai com a nova versão de sessão.
+      const vinculo = await usersRepository.linkGoogleId(user.id, payload.sub);
+      if (vinculo) {
+        user = { ...user, sessao_versao: vinculo.sessao_versao };
+      } else {
+        // outra requisição vinculou no meio do caminho: vale a regra abaixo
+        user = await usersRepository.findByEmail(email);
+        assertMesmaContaGoogle(user, payload.sub);
+      }
+    } else {
+      assertMesmaContaGoogle(user, payload.sub);
     }
 
     if (!user.ativo) {

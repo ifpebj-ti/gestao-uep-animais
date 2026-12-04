@@ -24,7 +24,7 @@ export async function redefinirSenha(email, senha) {
   const { rows } = await query(
     `UPDATE users
      SET password_hash = $2, sessao_versao = sessao_versao + 1,
-         senha_alterada_em = now(), updated_at = now()
+         senha_de_terceiro = true, senha_alterada_em = now(), updated_at = now()
      WHERE email = $1
      RETURNING email, role`,
     [email.trim().toLowerCase(), hash]

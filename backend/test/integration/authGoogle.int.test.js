@@ -113,25 +113,82 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     assert.ok(entrou.dados.token);
   });
 
+  /* Conta de equipe cadastrada pelo Professor, com uma senha que ele escolheu. */
+  async function contaDaEquipe(prefixo) {
+    const email = `int.${prefixo}.${sufixo()}@ifpe.edu.br`;
+    const criado = await api("/users", {
+      metodo: "POST", token: c.tokenProf,
+      body: { nome: "Integrante", email, senha: "senha123", role: "TECNICO" },
+    });
+    assert.equal(criado.status, 201);
+    return { id: criado.dados.id, email };
+  }
+
+  const removerDaEquipe = (id) => api(`/users/${id}`, { metodo: "DELETE", token: c.tokenProf });
+
   it("conta já cadastrada e ativa entra com token e fica vinculada ao Google", async () => {
+    const conta = await contaDaEquipe("gvinc");
     const sub = `g-${sufixo()}`;
-    aceitar({ email: c.prof.email, email_verified: true, sub, name: "Prof" });
+    aceitar({ email: conta.email, email_verified: true, sub, name: "Integrante" });
 
     const r = await google();
     assert.equal(r.status, 200);
     assert.ok(r.dados.token);
-    assert.equal(r.dados.user.email, c.prof.email);
-    assert.equal(r.dados.user.role, "PROFESSOR");
+    assert.equal(r.dados.user.email, conta.email);
+    assert.equal(r.dados.user.role, "TECNICO");
     assert.equal((await api("/users/me", { token: r.dados.token })).status, 200);
 
     const { query } = await import("../../src/config/db.js");
-    const { rows } = await query("SELECT google_id FROM users WHERE id = $1", [c.prof.id]);
+    const { rows } = await query("SELECT google_id FROM users WHERE id = $1", [conta.id]);
     assert.equal(rows[0].google_id, sub);
 
     // segundo login com o vínculo já feito
     assert.equal((await google()).status, 200);
-    // a senha da conta continua funcionando
-    assert.ok(await login(c.prof.email, "senha123"));
+    await removerDaEquipe(conta.id);
+  });
+
+  it("item 2: a senha escolhida por quem cadastrou a conta deixa de valer no primeiro login com Google", async () => {
+    const conta = await contaDaEquipe("gterc");
+    // quem cadastrou conhece a senha e tem uma sessão aberta na conta
+    const tokenDeQuemCadastrou = await login(conta.email, "senha123");
+    assert.ok(tokenDeQuemCadastrou);
+
+    aceitar({ email: conta.email, email_verified: true, sub: `g-${sufixo()}` });
+    const r = await google();
+    assert.equal(r.status, 200);
+    assert.equal((await api("/users/me", { token: r.dados.token })).status, 200, "o token do titular vale");
+
+    assert.equal((await api("/users/me", { token: tokenDeQuemCadastrou })).status, 401, "a sessão antiga cai");
+    const porSenha = await api("/auth/login", { metodo: "POST", body: { email: conta.email, senha: "senha123" } });
+    assert.equal(porSenha.status, 401, "a senha antiga não entra mais");
+    await removerDaEquipe(conta.id);
+  });
+
+  it("item 2: a senha que o próprio titular escolheu continua valendo depois do vínculo", async () => {
+    const conta = await contaDaEquipe("gprop");
+    const token = await login(conta.email, "senha123");
+    const troca = await api("/users/me/senha", {
+      metodo: "PATCH", token, body: { senhaAtual: "senha123", novaSenha: "minhaSenha99" },
+    });
+    assert.equal(troca.status, 200);
+
+    aceitar({ email: conta.email, email_verified: true, sub: `g-${sufixo()}` });
+    assert.equal((await google()).status, 200);
+    assert.ok(await login(conta.email, "minhaSenha99"));
+    await removerDaEquipe(conta.id);
+  });
+
+  it("item 2: outra conta Google com o mesmo e-mail é recusada (403)", async () => {
+    const conta = await contaDaEquipe("goutra");
+    aceitar({ email: conta.email, email_verified: true, sub: `g-primeira-${sufixo()}` });
+    assert.equal((await google()).status, 200);
+
+    aceitar({ email: conta.email, email_verified: true, sub: `g-segunda-${sufixo()}` });
+    const r = await google();
+    assert.equal(r.status, 403);
+    assert.equal(r.dados.token, undefined);
+    assert.match(r.dados.error, /outra conta Google/);
+    await removerDaEquipe(conta.id);
   });
 
   it("conta desativada pela Diretoria não recebe token pelo Google", async () => {
