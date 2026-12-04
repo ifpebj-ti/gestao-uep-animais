@@ -2,9 +2,12 @@ import { verifyToken } from "../utils/jwt.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { usersRepository } from "../modules/users/users.repository.js";
+import { lerCookieDeSessao } from "../utils/sessaoCookie.js";
 
 /**
- * Exige um Bearer token válido e uma conta que ainda exista e esteja ativa.
+ * Exige um token válido e uma conta que ainda exista e esteja ativa.
+ * O token vem do cookie HttpOnly de sessão (navegador) ou de um
+ * Authorization: Bearer (scripts e ferramentas que falam com a API).
  * Popula req.user = { id, email, role, uepId }.
  *
  * O papel e o e-mail vêm do BANCO, não do token: assim, quando a Diretoria
@@ -18,12 +21,12 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
   if (req.authVerificado) return next();
 
   const header = req.headers.authorization;
+  const bearer = header && header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : null;
+  const token = lerCookieDeSessao(req) || bearer;
 
-  if (!header || !header.startsWith("Bearer ")) {
+  if (!token) {
     throw ApiError.unauthorized("Token de acesso ausente");
   }
-
-  const token = header.slice("Bearer ".length).trim();
 
   let payload;
   try {
