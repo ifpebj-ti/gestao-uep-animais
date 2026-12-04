@@ -55,8 +55,8 @@ async function seedDemoUsers(client) {
 
     const hash = await bcrypt.hash(senha, 10);
     await client.query(
-      `INSERT INTO users (nome, email, password_hash, role)
-       VALUES ($1, $2, $3, $4)`,
+      `INSERT INTO users (nome, email, password_hash, role, senha_de_terceiro)
+       VALUES ($1, $2, $3, $4, true)`,
       [conta.nome, email, hash, conta.role]
     );
     console.log(`Usuário semente criado: ${email} (${conta.role})`);

@@ -103,8 +103,8 @@ export const usersRepository = {
 
   async create({ nome, email, passwordHash, role, ativo = true, uepId = null, professorId = null }) {
     const { rows } = await query(
-      `INSERT INTO users (nome, email, password_hash, role, ativo, uep_id, professor_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO users (nome, email, password_hash, role, ativo, uep_id, professor_id, senha_de_terceiro)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, true)
        RETURNING ${PUBLIC_COLUMNS}`,
       [nome, email, passwordHash, role, ativo, uepId, professorId]
     );
@@ -126,12 +126,24 @@ export const usersRepository = {
   },
 
   /* Associa um google_id a uma conta já existente (criada por e-mail/senha
-     ou por concessão de acesso) que ainda não tinha logado com Google. */
+     ou por concessão de acesso) que ainda não tinha logado com Google.
+     Se a senha foi escolhida por outra pessoa (senha_de_terceiro), ela é
+     descartada e as sessões abertas caem: quem cadastrou a conta com o
+     e-mail do titular deixa de conseguir entrar nela. Só vincula se a conta
+     ainda não tinha Google; devolve null quando outra requisição já vinculou. */
   async linkGoogleId(id, googleId) {
-    await query(`UPDATE users SET google_id = $2, updated_at = now() WHERE id = $1`, [
-      id,
-      googleId,
-    ]);
+    const { rows } = await query(
+      `UPDATE users
+       SET google_id = $2,
+           password_hash = CASE WHEN senha_de_terceiro THEN NULL ELSE password_hash END,
+           sessao_versao = CASE WHEN senha_de_terceiro THEN sessao_versao + 1 ELSE sessao_versao END,
+           senha_de_terceiro = false,
+           updated_at = now()
+       WHERE id = $1 AND google_id IS NULL
+       RETURNING sessao_versao`,
+      [id, googleId]
+    );
+    return rows[0] ?? null;
   },
 
   /* Atualiza só nome/role/ativo. UEP não entra mais aqui: pra Professor é
@@ -204,14 +216,15 @@ export const usersRepository = {
   },
 
   /* Trocar a senha encerra todas as sessões abertas da conta (quem tinha o
-     token antigo, inclusive um invasor, é deslogado na próxima requisição). */
-  async updatePassword(id, passwordHash) {
+     token antigo, inclusive um invasor, é deslogado na próxima requisição).
+     porTerceiro: a senha foi definida por outra pessoa (ver linkGoogleId). */
+  async updatePassword(id, passwordHash, { porTerceiro = false } = {}) {
     await query(
       `UPDATE users
        SET password_hash = $2, sessao_versao = sessao_versao + 1,
-           senha_alterada_em = now(), updated_at = now()
+           senha_de_terceiro = $3, senha_alterada_em = now(), updated_at = now()
        WHERE id = $1`,
-      [id, passwordHash]
+      [id, passwordHash, porTerceiro]
     );
   },
 
