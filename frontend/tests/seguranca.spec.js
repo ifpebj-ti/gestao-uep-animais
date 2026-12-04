@@ -108,3 +108,22 @@ test.describe('CSP bloqueando scripts inline', function () {
     expect(erros.join('\n')).toContain('Ação desconhecida em data-click: eval');
   });
 });
+
+test.describe('sessão em cookie HttpOnly', function () {
+  test('o token não fica no localStorage nem vai em cabeçalho Authorization', async function ({ page }) {
+    const cabecalhos = [];
+    page.on('request', function (req) {
+      if (req.url().indexOf('http://api.teste/') === 0) cabecalhos.push(req.headers().authorization || null);
+    });
+    await page.addInitScript(function () {
+      if (!sessionStorage.getItem('jaRodou')) { localStorage.setItem('sisgep_token', 'jwt.antigo.vazado'); sessionStorage.setItem('jaRodou', '1'); }
+    });
+    await abrirRebanhoCom(page, function () {});
+
+    const guardado = await page.evaluate(function () { return JSON.stringify(localStorage); });
+    expect(guardado).not.toContain('sisgep_token');
+    expect(guardado).not.toContain('jwt.antigo.vazado');
+    expect(cabecalhos.length).toBeGreaterThan(0);
+    expect(cabecalhos.filter(Boolean)).toEqual([]);
+  });
+});
