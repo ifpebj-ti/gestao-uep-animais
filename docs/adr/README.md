@@ -14,6 +14,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0008](0008-exclusao-logica-de-ueps.md) | Exclusão lógica de UEP com confirmação no backend | Aceito |
 | [0009](0009-entrada-de-contas-e-registro-de-atividades.md) | Entrada de contas sem autocadastro e registro de atividades pela equipe | Aceito |
 | [0010](0010-sessao-em-cookie-httponly.md) | Sessão em cookie HttpOnly | Aceito |
+| [0011](0011-csp-estrita-e-botao-do-google-isolado.md) | CSP estrita nos estilos e botão do Google isolado | Aceito |
 
 ## Como escrever um ADR novo
 
