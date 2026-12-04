@@ -25,7 +25,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Backend: PDF repetido recusado no envio de documentos
 - Backend: responsável pela UEP precisa ter vínculo com ela; aviso por e-mail às outras contas da Diretoria em exclusão de UEP e troca de senha de Professor
 - CI: Trivy passa a barrar vulnerabilidades HIGH com correção disponível e a action fica fixada por commit
-- CI: SAST com Semgrep bloqueante no backend e no serviço de dados
+- CI: SAST com Semgrep bloqueante no backend, no serviço de dados e no frontend
 - CI: gate de SCA, varredura de segredos (Gitleaks) e DAST (OWASP ZAP) em `security.yml`
 - DAST: ZAP baseline no frontend e na API, com relatórios publicados em `docs/seguranca`
 - Testes de segurança com coleção Bruno (autenticação, autorização e injeção)
@@ -34,7 +34,12 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Seed: em produção não cria nem mantém contas demo com senha padrão
 - Imagem do backend sem npm, yarn e corepack, e container executado sem root
 - Frontend: imagem base atualizada para `nginx:1.29-alpine` (libxml2 HIGH; Alpine 3.21 sem suporte)
+- Frontend: dados vindos da API escapados antes de irem para o `innerHTML`, e `textContent` onde o conteúdo é texto puro (XSS armazenado)
 - Dependências: alertas moderate do `minimatch`/`glob` corrigidos via `overrides` (frontend e backend)
+- Produção: cabeçalhos de segurança no proxy (HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), CSP em Report-Only no frontend e remoção de `Server`, `X-Powered-By` e `Via`
+- Produção: nginx do frontend deixa de revelar a versão (`server_tokens off`)
+- Produção: frontend, backend e serviço de dados não publicam mais porta; só o proxy expõe 80 e 443
+- Produção: CSP duplicada da API retirada do proxy, já que o backend envia a aplicada
 
 ### Adicionado
 - Backend: recuperação de senha por e-mail (`/api/auth/esqueci-senha` e `/api/auth/redefinir-senha`), usada pela tela "Esqueci minha senha"
@@ -48,6 +53,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Backend: acompanhamento da agenda do calendário de atividades
 - Frontend: melhorias de navegação, sessão, calendário, confirmações, recuperação de senha e layout mobile
 - Docs: decisões de arquitetura em `docs/adr`, DoD no template de PR e diagrama de arquitetura no README
+- Produção: rotação de logs dos contêineres (10 MB por arquivo, 3 arquivos)
 
 ### Corrigido
 - Frontend: painel mostra alertas reais de estoque
@@ -55,6 +61,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Compose: backend e data aguardam o Postgres ficar saudável (TCP) antes de iniciar
 - CI: Trivy analisa as três imagens mesmo se uma falhar, e o cache do buildx só é gravado no push
 - CI: checkout com histórico completo no job de segredos, e relatório baixável no job de SCA
+- CI: base de vulnerabilidades do Trivy configurada por `TRIVY_DB_REPOSITORY` — a entrada `db-repository` não existe na action e era ignorada em silêncio
 
 ### Alterado
 - Backend: passada de clean code (comentários e nomes)
