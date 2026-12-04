@@ -4,7 +4,7 @@ import cors from "cors";
 import morgan from "morgan";
 import apiRoutes from "./routes/index.js";
 import { notFoundHandler, errorHandler } from "./middlewares/errorHandler.js";
-import { cabecalhosDeSeguranca, rotasCanonicas, resolverOrigensCors, securityTxt } from "./middlewares/seguranca.js";
+import { cabecalhosDeSeguranca, conferirOrigem, rotasCanonicas, resolverOrigensCors, securityTxt } from "./middlewares/seguranca.js";
 import { limiteGlobal } from "./middlewares/limiteGlobal.js";
 
 /*
@@ -45,6 +45,7 @@ app.use(
     maxAge: 600,
   })
 );
+app.use(conferirOrigem(corsOrigins));
 
 app.use(express.json());
 

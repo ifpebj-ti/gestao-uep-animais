@@ -1,5 +1,6 @@
 import { usersService } from "./users.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
+import { gravarCookieDeSessao } from "../../utils/sessaoCookie.js";
 import { parseBooleanoOpcional } from "../../utils/validacao.js";
 
 /* req.user ({ id, role }) vem do token JWT (authenticate) e é passado como
@@ -43,7 +44,10 @@ export const usersController = {
   }),
 
   changeOwnPassword: asyncHandler(async (req, res) => {
-    res.json(await usersService.changeOwnPassword(req.user.id, req.body));
+    // as outras sessões caem; esta continua com um cookie novo
+    const { token } = await usersService.changeOwnPassword(req.user.id, req.body);
+    gravarCookieDeSessao(res, token);
+    res.status(204).send();
   }),
 
   removeSelf: asyncHandler(async (req, res) => {

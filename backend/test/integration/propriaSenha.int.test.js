@@ -27,19 +27,19 @@ describe("Integração: troca da própria senha", { skip: MOTIVO_SKIP }, () => {
     assert.equal((await trocar(undefined, { senhaAtual: "senha123", novaSenha: "nova12345" })).status, 401);
   });
 
-  it("troca, devolve token novo e derruba as outras sessões", async () => {
+  it("troca, grava um cookie de sessão novo e derruba as outras sessões", async () => {
     const outraSessao = await login(c.aluno.email, "senha123");
     const t = await login(c.aluno.email, "senha123");
     const r = await trocar(t, { senhaAtual: "senha123", novaSenha: "nova12345" });
-    assert.equal(r.status, 200);
-    assert.ok(r.dados.token);
-    assert.equal((await api("/users/me", { token: r.dados.token })).status, 200);
+    assert.equal(r.status, 204);
+    assert.ok(r.sessao);
+    assert.equal((await api("/users/me", { cookie: r.sessao })).status, 200);
     assert.equal((await api("/users/me", { token: t })).status, 401);
     assert.equal((await api("/users/me", { token: outraSessao })).status, 401);
     assert.ok(await login(c.aluno.email, "nova12345"));
     // devolve a senha do cenário
     const t2 = await login(c.aluno.email, "nova12345");
-    assert.equal((await trocar(t2, { senhaAtual: "nova12345", novaSenha: "senha123" })).status, 200);
+    assert.equal((await trocar(t2, { senhaAtual: "nova12345", novaSenha: "senha123" })).status, 204);
   });
 
   it("a Diretoria também troca a própria senha", async () => {
@@ -55,7 +55,7 @@ describe("Integração: troca da própria senha", { skip: MOTIVO_SKIP }, () => {
     try {
       const t = await login(email, "admin-temp-123");
       const r = await trocar(t, { senhaAtual: "admin-temp-123", novaSenha: "admin-nova-456" });
-      assert.equal(r.status, 200);
+      assert.equal(r.status, 204);
       assert.ok(await login(email, "admin-nova-456"));
     } finally {
       await query("DELETE FROM users WHERE email = $1", [email]);

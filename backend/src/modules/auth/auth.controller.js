@@ -2,6 +2,14 @@ import { authService } from "./auth.service.js";
 import { recuperacaoService } from "./recuperacao.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { registrarEvento, ipDe } from "../auditoria/auditoria.service.js";
+import { gravarCookieDeSessao, apagarCookieDeSessao } from "../../utils/sessaoCookie.js";
+
+/* O token vai só no cookie HttpOnly: o corpo leva os dados do usuário, nunca
+   o token, para que nenhum script da página consiga ler a sessão. */
+function semToken(res, { token, ...resto }) {
+  if (token) gravarCookieDeSessao(res, token);
+  return resto;
+}
 
 /* Login e Google não passam pelo middleware de auditoria (não há usuário
    autenticado ainda), então registram aqui o sucesso e a falha. */
@@ -35,11 +43,12 @@ export const authController = {
     const result = await comAuditoria(req, "auth.login", req.body?.email, () =>
       authService.login(req.body, { ip: ipDe(req) })
     );
-    res.json(result);
+    res.json(semToken(res, result));
   }),
 
   logout: asyncHandler(async (req, res) => {
     await authService.logout(req.user.id);
+    apagarCookieDeSessao(res);
     res.status(204).send();
   }),
 
@@ -72,7 +81,7 @@ export const authController = {
       authService.loginWithGoogle(req.body?.credential, { ip: ipDe(req) })
     );
     // conta recém-criada e pendente de aprovação -> 202 (aceito, mas ainda
-    // não pode ser usado); conta ativa -> 200 normal, com token.
-    res.status(result.pendente ? 202 : 200).json(result);
+    // não pode ser usado); conta ativa -> 200 normal, com o cookie de sessão.
+    res.status(result.pendente ? 202 : 200).json(semToken(res, result));
   }),
 };

@@ -23,7 +23,9 @@ export function setup() {
     { headers: { "Content-Type": "application/json" } }
   );
   check(res, { "login 200": (r) => r.status === 200 });
-  return { token: res.json("token") };
+  // o token vem no cookie de sessão (HttpOnly), não no corpo; aqui ele vai como Bearer
+  const cookie = res.cookies["__Host-sisgep_sessao"] || res.cookies["sisgep_sessao"] || [];
+  return { token: cookie.length ? cookie[0].value : null };
 }
 
 export default function (data) {

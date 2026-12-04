@@ -16,7 +16,8 @@ function ano() { return new Date().getFullYear(); }
 // opcoes.atividades: lista inicial; opcoes.falhar: status para forçar erro nas rotas de atividades
 async function mockarApi(page, opcoes) {
   opcoes = opcoes || {};
-  const estado = { atividades: (opcoes.atividades || []).slice(), ultimoCorpo: null, seq: 100, falhar: opcoes.falhar || null };
+  // logado: quem entrou, como se a API tivesse gravado o cookie de sessão
+  const estado = { atividades: (opcoes.atividades || []).slice(), ultimoCorpo: null, seq: 100, falhar: opcoes.falhar || null, logado: null };
 
   // config.js é gerado no container; nos testes apontamos para a API falsa
   await page.route('**/js/config.js', function (rota) {
@@ -29,15 +30,17 @@ async function mockarApi(page, opcoes) {
     const caminho = url.pathname.replace('/api', '');
     const metodo = req.method();
     const json = function (status, corpo) { return rota.fulfill({ status: status, contentType: 'application/json', body: JSON.stringify(corpo) }); };
-    const token = (req.headers().authorization || '').replace('Bearer ', '');
-    const eu = Object.values(USUARIOS).filter(function (u) { return u.email === token; })[0];
+    const eu = estado.logado;
 
     if (caminho === '/auth/login' && metodo === 'POST') {
       const email = JSON.parse(req.postData()).email;
       const u = USUARIOS[email];
       if (!u) return json(401, { error: 'E-mail ou senha inválidos' });
-      return json(200, { token: email, user: Object.assign({ ueps: UEPS }, u) });
+      estado.logado = u;
+      return json(200, { user: Object.assign({ ueps: UEPS }, u) });
     }
+    if (!eu) return json(401, { error: 'Token de acesso ausente' });
+    if (caminho === '/auth/logout' && metodo === 'POST') { estado.logado = null; return rota.fulfill({ status: 204 }); }
     if (caminho === '/users/me') return json(200, Object.assign({ ueps: UEPS }, eu));
     if (caminho === '/ueps') return json(200, UEPS);
     if (caminho === '/ueps/1/animais') return json(200, ANIMAIS);
