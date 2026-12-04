@@ -3361,6 +3361,158 @@ if (window.MutationObserver) {
 }
 rotularTabelas();
 
+/* =====================================================================
+   16. AÇÕES POR data-* (CSP sem 'unsafe-inline', issue #170)
+   O HTML não tem mais onclick="..."/onchange="...": com a CSP valendo, o
+   navegador não executaria nenhum deles. Cada elemento diz o que fazer em
+   atributos, e um único listener no documento chama a função:
+     data-click / data-change / data-submit / data-enter = nome da ação
+     data-args = argumentos, de dois jeitos:
+       - no index.html, lista separada por vírgula: "rebanho,@event"
+         (número vira número, true/false viram booleano; @el, @event, @value e @checked viram o
+         elemento, o evento, o valor e o "checked" do campo);
+       - no HTML montado pelo JS, JSON gerado por acaoAttr(), em que o
+         elemento/valor são os marcadores EL, VALOR e MARCADO (objetos, que
+         um texto vindo da API nunca consegue imitar).
+   Só as funções da lista ACOES podem ser chamadas: um HTML injetado não
+   consegue apontar para eval, setTimeout ou qualquer outra global.
+   ===================================================================== */
+var EL = { $: 'el' };
+var VALOR = { $: 'value' };
+var MARCADO = { $: 'checked' };
+
+/* Atributos de ação para o HTML montado em string: ' data-click="nome" data-args="[...]"' */
+function acaoAttr(evento, nome, args) {
+  return ' data-' + evento + '="' + escaparHtml(nome) + '"' +
+    (args && args.length ? ' data-args="' + escaparHtml(JSON.stringify(args)) + '"' : '');
+}
+
+/* Navegação pelas abas que também recarregam o conteúdo da tela */
+function irParaCalendario(e) { go('calendario', e); renderCalendario(true); }
+function irParaAbaComDocumentos(id, e) { go(id, e); renderDocumentos(); }
+/* Atalhos do painel: ativam a aba como se ela tivesse sido clicada */
+function irParaAba(id) { go(id, { currentTarget: document.getElementById('tab-' + id) }); }
+function escolherPdfsLocais() { document.getElementById('uniaoArquivosLocais').click(); }
+function removerAtividadeAberta() { removerAtividade(calEditandoId); }
+
+var ACOES = {
+  // autenticação e conta
+  handleLogin: handleLogin, abrirEsqueciSenha: abrirEsqueciSenha, showAuth: showAuth,
+  handleCadastro: handleCadastro, updateCadastroEmailField: updateCadastroEmailField,
+  handleEsqueciSenha: handleEsqueciSenha, handleRedefinirSenha: handleRedefinirSenha,
+  selectSetor: selectSetor, trocarSetor: trocarSetor, toggleUserMenu: toggleUserMenu,
+  abrirModalPerfil: abrirModalPerfil, fecharModalPerfil: fecharModalPerfil,
+  abrirModalConfig: abrirModalConfig, fecharModalConfig: fecharModalConfig, salvarConfig: salvarConfig,
+  logout: logout,
+  // navegação
+  go: go, irParaCalendario: irParaCalendario, irParaAbaComDocumentos: irParaAbaComDocumentos,
+  irParaAba: irParaAba, irParaPagina: irParaPagina,
+  // rebanho
+  abrirModalAnimal: abrirModalAnimal, fecharModalAnimal: fecharModalAnimal, salvarAnimal: salvarAnimal,
+  verAnimal: verAnimal, excluirAnimal: excluirAnimal, confirmarRemoverAnimal: confirmarRemoverAnimal,
+  aplicarFiltros: aplicarFiltros, limparFiltros: limparFiltros,
+  // estoque
+  abrirModalInsumo: abrirModalInsumo, fecharModalInsumo: fecharModalInsumo, confirmarInsumo: confirmarInsumo,
+  excluirInsumo: excluirInsumo, abrirModalMovimentacao: abrirModalMovimentacao,
+  fecharModalMovimentacao: fecharModalMovimentacao, confirmarMovimentacao: confirmarMovimentacao,
+  atualizarUnidadeMovimentacao: atualizarUnidadeMovimentacao, renderMovimentacoes: renderMovimentacoes,
+  // calendário
+  calMudarMes: calMudarMes, calIrParaHoje: calIrParaHoje, calAplicarFiltros: calAplicarFiltros,
+  abrirModalAtividade: abrirModalAtividade, fecharModalAtividade: fecharModalAtividade,
+  salvarAtividade: salvarAtividade, atualizarCamposAtividade: atualizarCamposAtividade,
+  removerAtividadeAberta: removerAtividadeAberta,
+  // documentos, relatórios e união de PDFs
+  enviarDocumento: enviarDocumento, abrirDocumento: abrirDocumento, removerDocumento: removerDocumento,
+  baixarRelatorio: baixarRelatorio, atualizarPeriodoPersonalizado: atualizarPeriodoPersonalizado,
+  adicionarRelatorioNaUniao: adicionarRelatorioNaUniao, renderTabelaUniao: renderTabelaUniao,
+  alternarSelecaoUniao: alternarSelecaoUniao, escolherPdfsLocais: escolherPdfsLocais,
+  adicionarPdfsLocais: adicionarPdfsLocais, moverNaUniao: moverNaUniao, removerDaUniao: removerDaUniao,
+  unirPdfsSelecionados: unirPdfsSelecionados,
+  // controle de acesso (Diretoria) e equipe (Professor)
+  concederAcesso: concederAcesso, removerAcesso: removerAcesso, aprovarAcesso: aprovarAcesso,
+  removerUepDoUsuario: removerUepDoUsuario, adicionarUepAoUsuario: adicionarUepAoUsuario,
+  removerUepNovoAcesso: removerUepNovoAcesso, adicionarUepNovoAcesso: adicionarUepNovoAcesso,
+  concederAcessoEquipe: concederAcessoEquipe, abrirModalEquipe: abrirModalEquipe,
+  fecharModalEquipe: fecharModalEquipe, salvarMembroEquipe: salvarMembroEquipe,
+  removerMembroEquipe: removerMembroEquipe, alterarPerfilEquipe: alterarPerfilEquipe
+};
+
+/* O listener fica no documento, então e.currentTarget seria o document:
+   as ações recebem um evento com currentTarget = o elemento da ação. */
+function eventoDaAcao(e, el) {
+  return {
+    type: e.type, target: e.target, currentTarget: el, key: e.key,
+    preventDefault: function() { e.preventDefault(); },
+    stopPropagation: function() { e.stopPropagation(); }
+  };
+}
+
+function lerArgumentosDaAcao(el, e) {
+  var bruto = el.getAttribute('data-args');
+  if (!bruto) return [];
+  if (bruto.charAt(0) === '[') {
+    var lista = JSON.parse(bruto);
+    return lista.map(function(a) {
+      if (a && typeof a === 'object' && a.$ === 'el') return el;
+      if (a && typeof a === 'object' && a.$ === 'value') return el.value;
+      if (a && typeof a === 'object' && a.$ === 'checked') return el.checked;
+      return a;
+    });
+  }
+  return bruto.split(',').map(function(t) {
+    t = t.trim();
+    if (t === '@el') return el;
+    if (t === '@event') return eventoDaAcao(e, el);
+    if (t === '@value') return el.value;
+    if (t === '@checked') return el.checked;
+    if (t === 'true' || t === 'false') return t === 'true';
+    return /^-?\d+$/.test(t) ? Number(t) : t;
+  });
+}
+
+function executarAcao(el, atributo, e) {
+  var nome = el.getAttribute(atributo);
+  if (!nome) return;
+  if (!Object.prototype.hasOwnProperty.call(ACOES, nome)) {
+    console.error('Ação desconhecida em ' + atributo + ': ' + nome);
+    return;
+  }
+  var args;
+  try { args = lerArgumentosDaAcao(el, e); } catch (erro) {
+    console.error('Argumentos inválidos para a ação ' + nome, erro);
+    return;
+  }
+  ACOES[nome].apply(el, args);
+}
+
+function elementoDaAcao(e, atributo) {
+  var alvo = e.target;
+  if (alvo && alvo.nodeType !== 1) alvo = alvo.parentElement;
+  return alvo && alvo.closest ? alvo.closest('[' + atributo + ']') : null;
+}
+
+document.addEventListener('click', function(e) {
+  var el = elementoDaAcao(e, 'data-click');
+  if (el) executarAcao(el, 'data-click', e);
+});
+document.addEventListener('change', function(e) {
+  var el = elementoDaAcao(e, 'data-change');
+  if (el) executarAcao(el, 'data-change', e);
+});
+/* Todo formulário com data-submit não recarrega a página (antes: onsubmit="return false"
+   ou event.preventDefault() no próprio atributo); a ação, se houver, roda em seguida. */
+document.addEventListener('submit', function(e) {
+  var form = elementoDaAcao(e, 'data-submit');
+  if (!form) return;
+  e.preventDefault();
+  executarAcao(form, 'data-submit', e);
+});
+document.addEventListener('keyup', function(e) {
+  if (e.key !== 'Enter') return;
+  var el = elementoDaAcao(e, 'data-enter');
+  if (el) executarAcao(el, 'data-enter', e);
+});
+
 /* ---------- ao carregar a página ---------- */
 aplicarConfig(lerConfig());
 restaurarSessao();
