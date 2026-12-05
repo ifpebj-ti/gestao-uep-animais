@@ -26,6 +26,6 @@ O sistema precisa ficar no ar em nuvem pública com HTTPS (requisito do Document
 - **Positivas:** custo zero no nível gratuito da Oracle, HTTPS automático e deploy repetível: atualizar é `docker compose pull && docker compose up -d`. As imagens são as mesmas que passaram pelo CI e pelo Trivy.
 - **Negativas e riscos aceitos:**
   - Ponto único de falha: se a VM cair, o sistema todo cai. Não há réplica nem balanceador.
-  - Backup do volume do PostgreSQL é responsabilidade manual da equipe (`pg_dump`).
+  - Backup do PostgreSQL: diário pela cron da VM, com cópia criptografada fora dela (ver [0014](0014-backup-fora-da-vm.md)).
   - O deploy na VM ainda é manual, por SSH; não há entrega contínua automática.
   - Depende do nível gratuito da Oracle, que pode recuperar VMs ociosas.
