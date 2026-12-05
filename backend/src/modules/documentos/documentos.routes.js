@@ -6,8 +6,9 @@ import { authorize } from "../../middlewares/rbacMiddleware.js";
 import { ROLES } from "../../config/roles.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { enviarArquivo } from "../../utils/download.js";
-import { documentosService } from "./documentos.service.js";
+import { documentosService, normalizarNomeArquivo } from "./documentos.service.js";
 import { TAMANHO_MAXIMO } from "./documentos.pdf.js";
+import { registrarEvento, eventoDaRequisicao } from "../auditoria/auditoria.service.js";
 
 const router = Router();
 
@@ -33,8 +34,23 @@ router.post(
   limitarUpload,
   upload.single("arquivo"),
   asyncHandler(async (req, res) => {
-    const doc = await documentosService.enviar(req.user, req.file, req.body ?? {});
-    res.status(201).json(doc);
+    try {
+      const doc = await documentosService.enviar(req.user, req.file, req.body ?? {});
+      res.status(201).json(doc);
+    } catch (err) {
+      // PDF com conteúdo executável (#306): a recusa é um 400, que a trilha
+      // de escritas não grava; aqui fica registrado quem tentou e o quê.
+      if (err.conteudoAtivo) {
+        await registrarEvento(
+          eventoDaRequisicao(req, "documentos.conteudo_ativo_recusado", {
+            alvoTipo: "documentos",
+            statusHttp: 400,
+            detalhes: { arquivo: normalizarNomeArquivo(req.file?.originalname), conteudo: err.conteudoAtivo },
+          })
+        );
+      }
+      throw err;
+    }
   })
 );
 
