@@ -53,6 +53,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ### Adicionado
 - Backend: recuperação de senha por e-mail (`/api/auth/esqueci-senha` e `/api/auth/redefinir-senha`), usada pela tela "Esqueci minha senha"
 - Backend: troca da própria senha (`PATCH /api/users/me/senha`) e autoexclusão de conta (`DELETE /api/users/me`)
+- Backend: comando no servidor para listar, criar, desativar e reativar contas da Diretoria, com registro na auditoria (`src/db/conta-diretoria.js`; CONS-16, ADR 0013)
 - Backend: Diretoria lista contas de equipe sem professor e a própria Diretoria
 - Testes: login com Google coberto e cobertura mínima do backend subiu para 90%; regressão de upload acima de 10 MB e multipart malformado
 - CI/CD: imagens multiplataforma (amd64 e arm64) publicadas no GHCR

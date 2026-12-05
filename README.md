@@ -150,6 +150,26 @@ IP do servidor e libere as portas 80 e 443 no firewall. Não exponha as portas
 
 Para usar uma versão específica, defina `IMAGE_TAG` no `.env` (ex.: `IMAGE_TAG=0.3.0`).
 
+### Contas da Diretoria
+
+A Diretoria não cria nem desativa outra conta da Diretoria pelo sistema: isso
+é feito na VM, na pasta do projeto (ADR 0013). Mantenha sempre **duas contas
+ativas**, para uma recuperar a outra.
+
+```bash
+docker compose exec -it backend node src/db/conta-diretoria.js listar
+docker compose exec -it backend node src/db/conta-diretoria.js criar nome@ifpe.edu.br "Nome Completo"
+docker compose exec -it backend node src/db/conta-diretoria.js desativar nome@ifpe.edu.br
+docker compose exec -it backend node src/db/conta-diretoria.js reativar nome@ifpe.edu.br
+docker compose exec -it backend node src/db/redefinir-senha.js nome@ifpe.edu.br
+```
+
+- `criar` e `redefinir-senha` pedem a senha no terminal, duas vezes.
+- `desativar` encerra as sessões abertas da conta e recusa a última conta ativa.
+- Senha da Diretoria perdida: quem tem acesso à VM roda o `redefinir-senha.js`
+  para a conta. Enquanto isso, a outra conta ativa segue gerenciando o sistema.
+- Criar, desativar e reativar ficam registrados na trilha de auditoria.
+
 ## Testes e lint
 
 ```bash
