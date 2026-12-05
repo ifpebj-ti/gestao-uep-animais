@@ -200,3 +200,51 @@ test.describe('botão do Google isolado no iframe', function () {
     await expect(page.locator('#googleLoginFrame')).toHaveCount(0);
   });
 });
+
+// Estilos e fontes saem do próprio site (issue #284): nada de CSS de CDN,
+// que mudaria a página sem passar por esta CSP nem por revisão.
+test.describe('fontes do próprio site', function () {
+  test('a CSP aceita estilos e fontes só do próprio site', async function ({ page }) {
+    const csp = (await page.goto('/')).headers()['content-security-policy'];
+    expect(csp).toContain("style-src 'self';");
+    expect(csp).toContain("font-src 'self';");
+  });
+
+  test('a tela de login não pede nada a outro domínio e as fontes carregam', async function ({ page, baseURL }) {
+    const origem = new URL(baseURL).origin;
+    const externos = [];
+    page.on('request', function (req) {
+      const url = req.url();
+      if (/^https?:/.test(url) && new URL(url).origin !== origem) externos.push(url);
+    });
+    await page.goto('/');
+    await page.evaluate(function () { return document.fonts.ready; });
+
+    const fontes = await page.evaluate(async function () {
+      const pedidos = ['400 16px Rawline', 'italic 400 16px Rawline', '600 16px Rawline', '700 16px Rawline', '800 16px Rawline', '800 16px "Open Sans"'];
+      const resultado = {};
+      for (const pedido of pedidos) {
+        const faces = await document.fonts.load(pedido, 'SISGEP ção');
+        resultado[pedido] = faces.length > 0 && faces.every(function (f) { return f.status === 'loaded'; });
+      }
+      return resultado;
+    });
+
+    expect(externos).toEqual([]);
+    expect(Object.values(fontes).every(Boolean), JSON.stringify(fontes)).toBe(true);
+  });
+});
+
+// Comentário HTML vai junto para o navegador: não pode contar quem vê o quê
+// nem listar as rotas da API (issue #174, alerta do ZAP).
+test.describe('comentários do HTML publicado', function () {
+  const SENSIVEL = /backend|\/api\/|diretoria|professor|perfil|\brole|admin|aluno|t[eé]cnico|estagi/i;
+
+  for (const caminho of ['/', '/google-login.html']) {
+    test('nenhum comentário de ' + caminho + ' descreve perfis ou rotas da API', async function ({ page }) {
+      const html = await (await page.request.get(caminho)).text();
+      const comentarios = html.match(/<!--[\s\S]*?-->/g) || [];
+      expect(comentarios.filter(function (c) { return SENSIVEL.test(c); })).toEqual([]);
+    });
+  }
+});
