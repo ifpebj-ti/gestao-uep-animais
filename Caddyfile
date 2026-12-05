@@ -41,3 +41,22 @@ api.{$APP_DOMAIN} {
     encode gzip
     reverse_proxy backend:3000
 }
+
+# HTTP -> HTTPS com destino fixo (CONS-24). O redirecionamento automático do
+# Caddy montava o Location com o Host recebido e aceitava qualquer Host
+# (Host: site-falso.example virava https://site-falso.example/...). Aqui o
+# destino é sempre o domínio publicado, e um Host desconhecido não recebe
+# resposta. A emissão e a renovação do certificado continuam funcionando.
+http://{$APP_DOMAIN} {
+    import seguranca
+    redir https://{$APP_DOMAIN}{uri} 308
+}
+
+http://api.{$APP_DOMAIN} {
+    import seguranca
+    redir https://api.{$APP_DOMAIN}{uri} 308
+}
+
+http:// {
+    abort
+}
