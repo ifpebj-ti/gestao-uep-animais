@@ -6,7 +6,7 @@ RUN apk update && apk upgrade --no-cache
 
 COPY src/ /usr/share/nginx/html/
 
-# Oculta a versão do nginx (server_tokens off)
+# Oculta a versão do nginx e deixa os redirecionamentos relativos (ver nginx-security.conf)
 COPY nginx-security.conf /etc/nginx/conf.d/00-server-tokens.conf
 
 # HTML, CSS e JS sempre conferidos com o servidor (ver nginx-cache.conf)
