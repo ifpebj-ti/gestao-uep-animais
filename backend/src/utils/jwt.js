@@ -33,6 +33,14 @@ const ALGORITMO = "HS256";
 const SECRET = resolverSegredo();
 const EXPIRES_IN = process.env.JWT_EXPIRES_IN || "8h";
 
+/* Teto de uma sessão renovada, contado do login: passou disso, a renovação
+   para e a pessoa entra de novo quando o token vencer. */
+export function resolverSessaoMaximaSegundos(env = process.env) {
+  const horas = Number(env.SESSAO_MAXIMA_HORAS);
+  return (Number.isFinite(horas) && horas > 0 ? horas : 12) * 3600;
+}
+const SESSAO_MAXIMA_SEGUNDOS = resolverSessaoMaximaSegundos();
+
 export function signToken(payload) {
   return jwt.sign(payload, SECRET, { expiresIn: EXPIRES_IN, algorithm: ALGORITMO });
 }
@@ -41,8 +49,26 @@ export function verifyToken(token) {
   return jwt.verify(token, SECRET, { algorithms: [ALGORITMO] });
 }
 
+const agoraEmSegundos = () => Math.floor(Date.now() / 1000);
+
 /* Token de sessão de um usuário do banco. "ver" é a versão de sessão da
-   conta: quando ela muda (troca de senha, logout), o token deixa de valer. */
-export function tokenDeSessao(user) {
-  return signToken({ sub: user.id, email: user.email, role: user.role, ver: user.sessao_versao ?? 0 });
+   conta: quando ela muda (troca de senha, logout), o token deixa de valer.
+   "ini" é a hora do login, mantida nas renovações (teto da sessão). */
+export function tokenDeSessao(user, { inicio } = {}) {
+  return signToken({
+    sub: user.id,
+    email: user.email,
+    role: user.role,
+    ver: user.sessao_versao ?? 0,
+    ini: inicio ?? agoraEmSegundos(),
+  });
+}
+
+/* Renova quando já passou metade da validade do token, até o teto da sessão.
+   Token sem "ini" (emitido antes desta regra) conta do próprio iat. */
+export function deveRenovar(payload, { agora = agoraEmSegundos(), sessaoMaxima = SESSAO_MAXIMA_SEGUNDOS } = {}) {
+  if (!payload?.exp || !payload?.iat) return false;
+  const inicio = payload.ini ?? payload.iat;
+  if (agora - inicio >= sessaoMaxima) return false;
+  return payload.exp - agora < (payload.exp - payload.iat) / 2;
 }
