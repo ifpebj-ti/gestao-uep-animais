@@ -31,7 +31,9 @@ export function resolverSegredo(env = process.env) {
 const ALGORITMO = "HS256";
 
 const SECRET = resolverSegredo();
-const EXPIRES_IN = process.env.JWT_EXPIRES_IN || "8h";
+// Token curto (CONS-27, #166): renovado enquanto a pessoa usa o sistema
+// (ver deveRenovar), então 2 h é o tempo máximo parado antes de cair.
+const EXPIRES_IN = process.env.JWT_EXPIRES_IN || "2h";
 
 /* Teto de uma sessão renovada, contado do login: passou disso, a renovação
    para e a pessoa entra de novo quando o token vencer. */
