@@ -253,6 +253,7 @@ Tags de imagem publicadas: `main` e `sha-<commit>` a cada push na `main`; `X.Y.Z
 - Recuperação de senha por e-mail com link de uso único, e política de senha (8 a 72 bytes, letras e números, sem senhas conhecidas)
 - Trilha de auditoria somente inserção para logins e toda escrita da API, consultável pela Diretoria em `GET /api/auditoria`
 - Exclusão lógica de UEP com confirmação no backend; autocadastro público desligado
+- Documentos enviados só como PDF de verdade, sem conteúdo executável (JavaScript, ações automáticas, anexos), e com cota por conta
 - Cabeçalhos de segurança na própria API, CORS conferido na subida e limite de relatórios por minuto
 - Controle de acesso por perfil (Diretoria > Professor > Equipe)
 - HTTPS com certificado Let's Encrypt emitido e renovado automaticamente pelo proxy Caddy; só as portas 22, 80 e 443 ficam abertas no firewall
