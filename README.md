@@ -150,6 +150,26 @@ IP do servidor e libere as portas 80 e 443 no firewall. Não exponha as portas
 
 Para usar uma versão específica, defina `IMAGE_TAG` no `.env` (ex.: `IMAGE_TAG=0.3.0`).
 
+### Backup do banco
+
+O `scripts/backup-db.sh` roda todo dia às 03:00 UTC pela cron da VM:
+
+```bash
+0 3 * * * /home/ubuntu/gestao-uep-animais/scripts/backup-db.sh >> /home/ubuntu/backups/backup.log 2>&1
+```
+
+- Guarda os dumps em `~/backups`: 7 dias de diários e 4 semanas de semanais.
+- Com `BACKUP_REMOTO` no `.env`, envia cada backup para o Object Storage da
+  Oracle, criptografado com o [age](https://age-encryption.org) (ADR 0014).
+  A VM tem só a chave pública: abrir um backup exige a chave privada, guardada
+  pela equipe fora da VM.
+- O bucket tem retenção travada de 30 dias e apaga os arquivos com 35. A VM
+  só cria e lista arquivos nele, sem chave guardada (instance principal).
+- Restaurar: `./scripts/restaurar-db.sh <arquivo.sql.gz>`. Um backup do bucket
+  é aberto antes com `age -d -i <chave-privada> -o backup.sql.gz <arquivo.age>`.
+- Acompanhar: `tail -5 ~/backups/backup.log`. Uma falha no envio aparece como
+  `ERRO`, e o backup local continua gravado.
+
 ### Contas da Diretoria
 
 A Diretoria não cria nem desativa outra conta da Diretoria pelo sistema: isso

@@ -9,6 +9,9 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Adicionado
+- DevOps: cópia diária do backup do banco fora da VM, criptografada com age e enviada ao Object Storage da Oracle com retenção travada (#302, ADR 0014)
+
 ## [0.5.0] - 2026-12-05
 
 Correções do relatório de segurança de 30/11/2026 (CONS-01 a CONS-38) e endurecimento da produção.

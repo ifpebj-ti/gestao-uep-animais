@@ -17,6 +17,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0011](0011-csp-estrita-e-botao-do-google-isolado.md) | CSP estrita nos estilos e botão do Google isolado | Aceito |
 | [0012](0012-sessao-curta-renovada-pelo-uso.md) | Sessão curta renovada pelo uso | Aceito |
 | [0013](0013-contas-da-diretoria-pelo-servidor.md) | Contas da Diretoria geridas pelo servidor | Aceito |
+| [0014](0014-backup-fora-da-vm.md) | Backup criptografado fora da VM | Aceito |
 
 ## Como escrever um ADR novo
 

@@ -2,7 +2,8 @@
 # Backup diário do Postgres de produção.
 #
 # Gera um dump comprimido em ~/backups, mantém os últimos 7 dias e
-# guarda uma cópia semanal (domingo) por 4 semanas.
+# guarda uma cópia semanal (domingo) por 4 semanas. Depois, envia uma
+# cópia criptografada para fora da VM (scripts/enviar-backup.sh, ADR 0014).
 #
 # Uso manual:   ./scripts/backup-db.sh
 # Na cron:      0 3 * * * /home/ubuntu/gestao-uep-animais/scripts/backup-db.sh >> /home/ubuntu/backups/backup.log 2>&1
@@ -47,3 +48,10 @@ find "$DESTINO/diario"  -name 'uep_*.sql.gz' -mtime +"$MANTER_DIARIOS"          
 find "$DESTINO/semanal" -name 'uep_*.sql.gz' -mtime +$((MANTER_SEMANAIS * 7))    -delete
 
 echo "[$(date -Is)] fim: $ARQUIVO ($TAMANHO); $(ls -1 "$DESTINO/diario" | wc -l) diarios, $(ls -1 "$DESTINO/semanal" | wc -l) semanais"
+
+# Cópia criptografada fora da VM (ADR 0014). Uma falha no envio fica no log,
+# mas não desfaz o backup local, que já está gravado.
+if ! bash "$PROJETO/scripts/enviar-backup.sh" "$ARQUIVO"; then
+  echo "[$(date -Is)] ERRO: o envio para fora da VM falhou; o backup local continua em $ARQUIVO" >&2
+  exit 1
+fi
