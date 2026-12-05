@@ -47,6 +47,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Frontend: CSP passa a bloquear (sai do Report-Only) e os scripts ficam sem `'unsafe-inline'`: os handlers `onclick="..."` viraram ações por `data-*` com lista fixa de funções, e o SDK do Google é carregado pelo `script.js`; os testes do front rodam com a mesma CSP e falham em qualquer bloqueio (#170)
 - Backend: envio de PDFs limitado a 30 por hora por conta (429) e cota de 200 MB por conta (413), configuráveis por `UPLOADS_POR_HORA` e `DOCUMENTOS_COTA_MB`
 - Frontend: fontes Rawline e Open Sans servidas pelo próprio site, sem CSS do CDN do gov.br nem do Google Fonts; a CSP passa a aceitar estilos e fontes só de `'self'` (#284, CONS-25)
+- Frontend: o HTML publicado não traz mais comentários sobre perfis e rotas da API, com teste que reprova a volta (#174); o `script.js` não leva mais um endereço local da API como reserva, e o nginx redireciona `/js` e `/css` com caminho relativo, sem trocar `https` por `http` (CONS-23, CONS-25)
 
 ### Adicionado
 - Backend: recuperação de senha por e-mail (`/api/auth/esqueci-senha` e `/api/auth/redefinir-senha`), usada pela tela "Esqueci minha senha"

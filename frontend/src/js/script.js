@@ -2,9 +2,9 @@
    0. API — configuração e helpers de comunicação com o backend
    ===================================================================== */
 // API_BASE vem de js/config.js (gerado no container a partir de API_URL,
-// ver frontend/.env.example); o valor fixo abaixo so e usado se, por
-// algum motivo, config.js nao tiver carregado.
-var API_BASE = (window.__APP_CONFIG__ && window.__APP_CONFIG__.API_BASE) || 'http://localhost:3000/api';
+// ver frontend/.env.example). Sem config.js, cai no /api do próprio site:
+// um endereço fixo aqui iria para o navegador de todo mundo (CONS-25).
+var API_BASE = (window.__APP_CONFIG__ && window.__APP_CONFIG__.API_BASE) || '/api';
 
 /* Mapa frontend-role → backend-role e vice-versa */
 var ROLE_MAP = {

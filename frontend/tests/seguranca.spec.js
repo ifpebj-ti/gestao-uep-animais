@@ -234,3 +234,17 @@ test.describe('fontes do próprio site', function () {
     expect(Object.values(fontes).every(Boolean), JSON.stringify(fontes)).toBe(true);
   });
 });
+
+// Comentário HTML vai junto para o navegador: não pode contar quem vê o quê
+// nem listar as rotas da API (issue #174, alerta do ZAP).
+test.describe('comentários do HTML publicado', function () {
+  const SENSIVEL = /backend|\/api\/|diretoria|professor|perfil|\brole|admin|aluno|t[eé]cnico|estagi/i;
+
+  for (const caminho of ['/', '/google-login.html']) {
+    test('nenhum comentário de ' + caminho + ' descreve perfis ou rotas da API', async function ({ page }) {
+      const html = await (await page.request.get(caminho)).text();
+      const comentarios = html.match(/<!--[\s\S]*?-->/g) || [];
+      expect(comentarios.filter(function (c) { return SENSIVEL.test(c); })).toEqual([]);
+    });
+  }
+});
