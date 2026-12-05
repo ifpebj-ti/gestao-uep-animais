@@ -5,11 +5,6 @@ const base = require('@playwright/test');
 const MCR = require('monocart-coverage-reports');
 const config = require('./cobertura');
 
-// O axe-core (acessibilidade.spec.js) baixa por fetch() as folhas de estilo
-// externas da página para conferir contraste, e o connect-src barra. O app
-// nunca faz isso: só esses pedidos, das duas folhas do index.html, são ignorados.
-const BUSCA_DO_AXE = /^Connecting to 'https:\/\/(cdngovbr-ds\.estaleiro\.serpro\.gov\.br\/design-system\/fonts\/rawline\/css\/rawline\.css|fonts\.googleapis\.com\/css2\?[^']*)' violates the following Content Security Policy directive: "connect-src/;
-
 const test = base.test.extend({
   page: async function ({ page }, use) {
     const coletar = process.env.COVERAGE !== '0';
@@ -21,7 +16,6 @@ const test = base.test.extend({
     page.on('console', function (msg) {
       const texto = msg.text();
       if (msg.type() !== 'error' || !/Content Security Policy/i.test(texto)) return;
-      if (BUSCA_DO_AXE.test(texto)) return;
       page.cspViolacoes.push(texto);
     });
 
