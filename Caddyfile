@@ -15,13 +15,13 @@
 
 {$APP_DOMAIN} {
     import seguranca
-    # CSP bloqueando (#170, #283): scripts e estilos só do próprio site e das
-    # fontes/CSS externos, sem 'unsafe-inline' — o front não tem onclick="...",
+    # CSP bloqueando (#170, #283, #284): scripts, estilos e fontes só do próprio
+    # site, sem 'unsafe-inline' e sem CDN — o front não tem onclick="...",
     # <script> inline nem style="..." (ações por data-*, classes no style.css).
     # Um HTML injetado não executa nem muda a aparência da página.
     # A mesma política é aplicada nos testes do front (frontend/tests/apoio/servidor.js).
     @paginas not path /google-login.html
-    header @paginas Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://cdngovbr-ds.estaleiro.serpro.gov.br https://fonts.googleapis.com; font-src 'self' data: https://cdngovbr-ds.estaleiro.serpro.gov.br https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.{$APP_DOMAIN}; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    header @paginas Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://api.{$APP_DOMAIN}; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     # Botão do Google (iframe da tela de login): o SDK do Google injeta estilo
     # inline, então só esta página aceita 'unsafe-inline' nos estilos. Ela não
     # mostra dado da API nem da URL, não fala com a API e só abre dentro do site.

@@ -12,8 +12,8 @@ const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' https://cdngovbr-ds.estaleiro.serpro.gov.br https://fonts.googleapis.com",
-  "font-src 'self' data: https://cdngovbr-ds.estaleiro.serpro.gov.br https://fonts.gstatic.com",
+  "style-src 'self'",
+  "font-src 'self'",
   "img-src 'self' data: blob: https:",
   "connect-src 'self' http://api.teste",
   "frame-src 'self'",
