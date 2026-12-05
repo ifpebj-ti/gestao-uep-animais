@@ -5,9 +5,13 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
-> **Sobre as versões:** as releases `v0.x.0` (minor) são marcos de entrega e estão descritas neste arquivo. As versões patch (`v0.x.1`, `v0.x.2`, …) são geradas automaticamente pelo pipeline de CD a cada merge na `main`, com imagens publicadas no GHCR com a mesma versão e notas geradas na página de [Releases](https://github.com/ifpebj-ti/gestao-uep-animais/releases). Por isso, elas não são listadas individualmente aqui.
+> **Sobre as versões:** as releases `v0.x.0` (minor) são marcos de entrega e estão descritas neste arquivo. As versões patch (`v0.x.1`, `v0.x.2`, …) são geradas automaticamente pelo pipeline de CD a cada merge na `main`, com imagens publicadas no GHCR com a mesma versão e notas geradas na página de [Releases](https://github.com/ifpebj-ti/gestao-uep-animais/releases). Por isso, elas não são listadas individualmente aqui. O `version` dos `package.json` do backend e do frontend acompanha o marco minor atual; a versão exata em produção é a tag da imagem.
 
 ## [Não lançado]
+
+## [0.5.0] - 2026-12-05
+
+Correções do relatório de segurança de 30/11/2026 (CONS-01 a CONS-38) e endurecimento da produção.
 
 ### Segurança
 - Backend: correções do relatório de segurança de 30/11 (CONS-01 a CONS-38, parte de backend); decisões nos ADRs 0006 a 0009
