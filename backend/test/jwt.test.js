@@ -64,3 +64,32 @@ test("resolverSegredo: em produção avisa quando o segredo é curto", async () 
   assert.equal(avisos.length, 1);
   assert.match(avisos[0], /menos de 32/);
 });
+
+test("tokenDeSessao guarda a hora do login em ini e a mantém na renovação", async () => {
+  const { tokenDeSessao } = await import("../src/utils/jwt.js");
+  const conta = { id: 1, email: "a", role: "ADMIN" };
+  const novo = verifyToken(tokenDeSessao(conta));
+  assert.ok(Math.abs(novo.ini - novo.iat) <= 1);
+  assert.equal(verifyToken(tokenDeSessao(conta, { inicio: 1000 })).ini, 1000);
+});
+
+test("deveRenovar: só depois da metade da validade e antes do teto da sessão", async () => {
+  const { deveRenovar } = await import("../src/utils/jwt.js");
+  const iat = 10_000;
+  const exp = iat + 7200; // 2 h
+  const opcoes = (agora) => ({ agora, sessaoMaxima: 12 * 3600 });
+  assert.equal(deveRenovar({ iat, exp, ini: iat }, opcoes(iat + 60)), false, "token novo");
+  assert.equal(deveRenovar({ iat, exp, ini: iat }, opcoes(iat + 3500)), false, "antes da metade");
+  assert.equal(deveRenovar({ iat, exp, ini: iat }, opcoes(iat + 3700)), true, "depois da metade");
+  assert.equal(deveRenovar({ iat, exp, ini: iat - 11 * 3600 }, opcoes(iat + 3700)), false, "passou do teto");
+  assert.equal(deveRenovar({ iat, exp }, opcoes(iat + 3700)), true, "sem ini conta do iat");
+  assert.equal(deveRenovar({ sub: 1 }, opcoes(iat)), false, "sem exp não renova");
+});
+
+test("resolverSessaoMaximaSegundos: 12 h por padrão, configurável em horas", async () => {
+  const { resolverSessaoMaximaSegundos } = await import("../src/utils/jwt.js");
+  assert.equal(resolverSessaoMaximaSegundos({}), 12 * 3600);
+  assert.equal(resolverSessaoMaximaSegundos({ SESSAO_MAXIMA_HORAS: "4" }), 4 * 3600);
+  assert.equal(resolverSessaoMaximaSegundos({ SESSAO_MAXIMA_HORAS: "abc" }), 12 * 3600);
+  assert.equal(resolverSessaoMaximaSegundos({ SESSAO_MAXIMA_HORAS: "-1" }), 12 * 3600);
+});

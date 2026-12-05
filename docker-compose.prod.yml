@@ -38,7 +38,8 @@ services:
       DB_USER: ${DB_USER:?defina DB_USER no .env}
       DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-2h}
+      SESSAO_MAXIMA_HORAS: ${SESSAO_MAXIMA_HORAS:-12}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       CORS_ORIGINS: ${CORS_ORIGINS:?defina CORS_ORIGINS no .env}
       # API atrás de 1 proxy (Caddy): o limite de tentativas usa o IP real do cliente
