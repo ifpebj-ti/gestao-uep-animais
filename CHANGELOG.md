@@ -46,6 +46,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Frontend: CSP sem `'unsafe-inline'` também nos estilos: os 131 `style="..."` viraram classes, sem mudança visual, e o botão do Google, cujo SDK injeta estilo inline, foi isolado em `google-login.html`, num iframe com CSP própria (#283, ADR 0011)
 - Frontend: CSP passa a bloquear (sai do Report-Only) e os scripts ficam sem `'unsafe-inline'`: os handlers `onclick="..."` viraram ações por `data-*` com lista fixa de funções, e o SDK do Google é carregado pelo `script.js`; os testes do front rodam com a mesma CSP e falham em qualquer bloqueio (#170)
 - Backend: envio de PDFs limitado a 30 por hora por conta (429) e cota de 200 MB por conta (413), configuráveis por `UPLOADS_POR_HORA` e `DOCUMENTOS_COTA_MB`
+- Backend: token de sessão de 2 h, renovado no cookie enquanto a pessoa usa o sistema, com teto de 12 h desde o login (`JWT_EXPIRES_IN`, `SESSAO_MAXIMA_HORAS`; #166, CONS-27, ADR 0012)
 
 ### Adicionado
 - Backend: recuperação de senha por e-mail (`/api/auth/esqueci-senha` e `/api/auth/redefinir-senha`), usada pela tela "Esqueci minha senha"
