@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.5.0",
   "description": "Frontend estático (HTML/CSS/JS) da Gestão UEP",
   "scripts": {
     "lint:css": "stylelint \"src/**/*.css\"",
