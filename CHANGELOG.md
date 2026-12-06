@@ -11,6 +11,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ### Segurança
 - Backend: PDF com conteúdo executável (JavaScript, ações automáticas, anexos, XFA) recusado no envio de documentos, com registro na trilha de auditoria (#306, ADR 0015)
+- DevOps: DNSSEC e registro CAA no domínio, só com a Let's Encrypt autorizada a emitir certificado (#305)
 
 ### Adicionado
 - DevOps: cópia diária do backup do banco fora da VM, criptografada com age e enviada ao Object Storage da Oracle com retenção travada (#302, ADR 0014)

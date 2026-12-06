@@ -150,6 +150,25 @@ IP do servidor e libere as portas 80 e 443 no firewall. Não exponha as portas
 
 Para usar uma versão específica, defina `IMAGE_TAG` no `.env` (ex.: `IMAGE_TAG=0.3.0`).
 
+### Domínio e DNS
+
+O domínio `uepanimais.me` e o DNS ficam no **Namecheap** (BasicDNS), em
+Domain List > uepanimais.me > Manage > Advanced DNS. Quem tem acesso é a
+conta Namecheap que registrou o domínio, administrada por Jakelyne
+Cavalcanti (DevSecOps / Infra).
+
+- **Registros `A`:** `@` e `api` apontam para o IP da VM.
+- **DNSSEC ligado:** as respostas do DNS são assinadas, e um resolvedor
+  envenenado não consegue desviar o domínio. Antes de trocar os nameservers
+  (por exemplo, para a Cloudflare), desligue o DNSSEC no Namecheap e espere
+  o DS sair do `.me`; trocar com ele ligado deixa o site fora do ar.
+- **CAA:** só a Let's Encrypt emite certificado (`0 issue "letsencrypt.org"`),
+  nenhuma autoridade emite certificado curinga (`0 issuewild ";"`) e as
+  tentativas recusadas são avisadas por e-mail (`iodef`). Se trocar a
+  autoridade do Caddy, atualize o CAA antes.
+- Conferir: [dnsviz.net](https://dnsviz.net/d/uepanimais.me/dnssec/) mostra a
+  cadeia DNSSEC; `dig CAA uepanimais.me` mostra as autoridades permitidas.
+
 ### Backup do banco
 
 O `scripts/backup-db.sh` roda todo dia às 03:00 UTC pela cron da VM:
@@ -257,6 +276,7 @@ Tags de imagem publicadas: `main` e `sha-<commit>` a cada push na `main`; `X.Y.Z
 - Cabeçalhos de segurança na própria API, CORS conferido na subida e limite de relatórios por minuto
 - Controle de acesso por perfil (Diretoria > Professor > Equipe)
 - HTTPS com certificado Let's Encrypt emitido e renovado automaticamente pelo proxy Caddy; só as portas 22, 80 e 443 ficam abertas no firewall
+- Domínio com DNSSEC e registro CAA (só a Let's Encrypt emite certificado), contra desvio de DNS e certificado emitido para impostor
 - Segredos fora do repositório (`.env` com `chmod 600`) e varredura de segredos (Secret Scanning) ativa no GitHub
 - SAST (Semgrep), SCA, varredura de segredos no histórico (Gitleaks) e DAST (ZAP) rodando no CI
 - Testes de autenticação, autorização e injeção na API com Bruno e relatórios do ZAP em [`docs/seguranca`](./docs/seguranca)
