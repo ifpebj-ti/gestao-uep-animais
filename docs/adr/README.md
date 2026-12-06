@@ -18,6 +18,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0012](0012-sessao-curta-renovada-pelo-uso.md) | Sessão curta renovada pelo uso | Aceito |
 | [0013](0013-contas-da-diretoria-pelo-servidor.md) | Contas da Diretoria geridas pelo servidor | Aceito |
 | [0014](0014-backup-fora-da-vm.md) | Backup criptografado fora da VM | Aceito |
+| [0015](0015-pdf-sem-conteudo-ativo.md) | PDFs com conteúdo ativo recusados no envio | Aceito |
 
 ## Como escrever um ADR novo
 

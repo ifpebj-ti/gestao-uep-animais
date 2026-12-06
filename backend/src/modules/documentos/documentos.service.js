@@ -64,7 +64,7 @@ export const documentosService = {
       throw ApiError.badRequest("Escolha o arquivo PDF que você quer enviar (campo 'arquivo').");
     }
     const nomeOriginal = normalizarNomeArquivo(arquivo.originalname);
-    await validarPdf(arquivo.buffer, nomeOriginal);
+    await validarPdf(arquivo.buffer, nomeOriginal, { semConteudoAtivo: true });
 
     const tipo = parseEnumOpcional(campos.tipo, DOCUMENTO_TIPOS, "tipo") ?? "OUTRO";
     const descricao = parseTexto(campos.descricao, "descricao", { max: 120 });

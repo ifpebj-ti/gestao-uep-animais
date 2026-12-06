@@ -9,6 +9,9 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Segurança
+- Backend: PDF com conteúdo executável (JavaScript, ações automáticas, anexos, XFA) recusado no envio de documentos, com registro na trilha de auditoria (#306, ADR 0015)
+
 ### Adicionado
 - DevOps: cópia diária do backup do banco fora da VM, criptografada com age e enviada ao Object Storage da Oracle com retenção travada (#302, ADR 0014)
 
