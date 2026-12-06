@@ -87,8 +87,11 @@ export async function validarPdf(buffer, nome = "arquivo", { semConteudoAtivo = 
     throw ApiError.badRequest(`${nome} não é um arquivo PDF.`);
   }
   let doc;
+  let paginas;
   try {
     doc = await PDFDocument.load(buffer, { updateMetadata: false });
+    // um PDF sem estrutura abre, mas quebra ao contar as páginas
+    paginas = doc.getPageCount();
   } catch (err) {
     if (/encrypted/i.test(err.message)) {
       throw ApiError.badRequest(`${nome} está protegido por senha e não pode ser usado.`);
@@ -106,7 +109,7 @@ export async function validarPdf(buffer, nome = "arquivo", { semConteudoAtivo = 
       throw erro;
     }
   }
-  return doc.getPageCount();
+  return paginas;
 }
 
 /**
