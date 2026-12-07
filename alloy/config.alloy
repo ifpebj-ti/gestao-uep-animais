@@ -47,11 +47,12 @@ prometheus.exporter.unix "vm" {
 // Os contêineres são lidos direto dos cgroups. Pelo Docker, o cAdvisor
 // exigiria o socket do containerd, que dá controle de todos os contêineres;
 // sem ele, cada contêiner aparece pelo ID curto (o CONTAINER ID do docker ps).
+// A rede fica de fora: pelos cgroups, o cAdvisor não vê o tráfego de cada contêiner.
 prometheus.exporter.cadvisor "conteineres" {
   docker_only                 = false
   raw_cgroup_prefix_allowlist = ["/system.slice/docker-", "/docker/"]
   storage_duration            = "2m"
-  enabled_metrics             = ["cpu", "memory", "network", "diskIO"]
+  enabled_metrics             = ["cpu", "memory", "diskIO"]
 }
 
 prometheus.scrape "metricas" {
@@ -63,7 +64,7 @@ prometheus.scrape "metricas" {
 prometheus.relabel "enxuto" {
   rule {
     source_labels = ["__name__"]
-    regex         = "node_cpu_seconds_total|node_load(1|5|15)|node_memory_(MemTotal|MemAvailable|SwapTotal|SwapFree)_bytes|node_filesystem_(size|avail)_bytes|node_disk_(read|written)_bytes_total|node_network_(receive|transmit)_bytes_total|node_uname_info|container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_network_(receive|transmit)_bytes_total|container_fs_(reads|writes)_bytes_total|up"
+    regex         = "node_cpu_seconds_total|node_load(1|5|15)|node_memory_(MemTotal|MemAvailable|SwapTotal|SwapFree)_bytes|node_filesystem_(size|avail)_bytes|node_disk_(read|written)_bytes_total|node_network_(receive|transmit)_bytes_total|node_uname_info|container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_fs_(reads|writes)_bytes_total|up"
     action        = "keep"
   }
   // cgroup de contêiner do Docker: /system.slice/docker-<id>.scope (systemd)

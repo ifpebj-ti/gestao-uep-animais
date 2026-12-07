@@ -38,6 +38,7 @@ gestao-uep-animais/
 ├── data/                  # Serviço de dados e relatórios (Python/Flask)
 ├── docs/                  # ADRs (docs/adr) e evidências de segurança (docs/seguranca)
 ├── alloy/                 # Agente de observabilidade (métricas, logs e traces)
+├── grafana/               # Painel do Grafana Cloud para importar
 ├── .github/               # CI, CD, segurança, Dependabot, templates de issue e PR
 ├── docker-compose.yml     # Ambiente de desenvolvimento (build local)
 └── docker-compose.prod.yml# Ambiente de produção (imagens do GHCR)
@@ -219,15 +220,20 @@ de retenção; ADR 0017). Na VM roda só o agente **Grafana Alloy**, ligado pelo
 `docker-compose.observabilidade.yml` no `COMPOSE_FILE` e pelas variáveis
 `GRAFANA_CLOUD_*` do `.env`.
 
-- **Métricas:** CPU, memória, disco e rede da VM e de cada contêiner, a cada
-  60 s. Os contêineres aparecem pelo ID curto (`container_id`, o CONTAINER ID
-  do `docker ps`), o mesmo que vai nos logs.
+- **Métricas:** CPU, memória, disco e rede da VM e CPU, memória e disco de
+  cada contêiner, a cada 60 s. Os contêineres aparecem pelo ID curto
+  (`container_id`, o CONTAINER ID do `docker ps`), o mesmo que vai nos logs.
 - **Logs:** stdout de todos os contêineres, com `service_name` igual ao nome
   do serviço no compose (`backend`, `frontend`, `db`...).
 - **Traces:** cada requisição da API, com o Express e as consultas ao
   Postgres (`backend/src/telemetria.js`), em `gestao-uep-backend`.
 - **Dados pessoais:** o agente troca IPs e e-mails por `<ip>` e `<email>` e
   tira a query string antes de enviar. Não escreva dados pessoais nos logs.
+- **Painel:** `grafana/painel-sisgep.json`, com a VM, os contêineres, a API
+  e os logs. No Grafana: **Dashboards → New → Import**, enviar o arquivo e
+  salvar. As fontes de dados (`-prom`, `-logs`, `-traces`) são escolhidas no
+  topo do painel. Ao mudar o painel no Grafana, exporte o JSON
+  (**Share → Export**, sem marcar a opção de uso externo) e atualize o arquivo.
 - O agente tem limite de 200 MB de memória. Conferir o consumo:
   `docker stats --no-stream`.
 - Desligar: tirar o arquivo do `COMPOSE_FILE` e rodar
