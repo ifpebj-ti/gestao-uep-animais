@@ -903,9 +903,10 @@ function renderMovimentacoes() {
   var filtroTipo = document.getElementById('filtroTipoMov').value;
   var filtroInsumo = document.getElementById('filtroInsumoMov').value;
 
-  var qs = '';
-  if (filtroTipo)   qs += (qs ? '&' : '?') + 'tipo=' + filtroTipo;
-  if (filtroInsumo) qs += (qs ? '&' : '?') + 'insumoId=' + filtroInsumo;
+  var filtros = [];
+  if (filtroTipo)   filtros.push('tipo=' + encodeURIComponent(filtroTipo));
+  if (filtroInsumo) filtros.push('insumoId=' + encodeURIComponent(filtroInsumo));
+  var qs = filtros.length ? '?' + filtros.join('&') : '';
 
   tbody.innerHTML = '<tr><td colspan="6">Carregando…</td></tr>';
 
