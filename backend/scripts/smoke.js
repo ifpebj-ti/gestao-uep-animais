@@ -62,7 +62,7 @@ async function api(caminho, { metodo = "GET", token, body, esperado } = {}) {
   });
 
   const texto = await res.text();
-  let dados = null;
+  let dados;
   try { dados = texto ? JSON.parse(texto) : null; } catch { dados = texto; }
 
   if (esperado !== undefined && res.status !== esperado) {
