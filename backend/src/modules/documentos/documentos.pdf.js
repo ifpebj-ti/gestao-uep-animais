@@ -124,7 +124,7 @@ export async function unirPdfs(partes, titulo = "União de documentos") {
     let origem;
     try {
       origem = await PDFDocument.load(parte.buffer, { updateMetadata: false });
-    } catch (err) {
+    } catch {
       throw ApiError.badRequest(`${parte.nome} não é um PDF legível.`);
     }
     const paginas = await final.copyPages(origem, origem.getPageIndices());

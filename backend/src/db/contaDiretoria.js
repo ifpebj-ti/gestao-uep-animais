@@ -55,7 +55,7 @@ export async function criarDiretoria({ nome, email, senha }) {
     );
     conta = rows[0];
   } catch (err) {
-    if (err.code === "23505") throw new Error(`Já existe uma conta com o e-mail ${dados.email}.`);
+    if (err.code === "23505") throw new Error(`Já existe uma conta com o e-mail ${dados.email}.`, { cause: err });
     throw err;
   }
   await auditar("diretoria criada no servidor", conta);

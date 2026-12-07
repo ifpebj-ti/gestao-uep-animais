@@ -36,7 +36,7 @@ export const authenticate = asyncHandler(async (req, res, next) => {
   let payload;
   try {
     payload = verifyToken(token);
-  } catch (err) {
+  } catch {
     throw ApiError.unauthorized("Token inválido ou expirado");
   }
 
