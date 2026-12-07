@@ -41,4 +41,6 @@ USER node
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "node src/db/migrate.js && node src/index.js"]
+# --import carrega os traces (src/telemetria.js) antes do app; sem
+# OTEL_EXPORTER_OTLP_ENDPOINT ele não faz nada.
+CMD ["sh", "-c", "node src/db/migrate.js && node --import ./src/telemetria.js src/index.js"]
