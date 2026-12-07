@@ -12,7 +12,7 @@ A #51 pede um painel com métricas de CPU, memória e disco da VM e dos contêin
 
 - **Painéis e armazenamento no Grafana Cloud, plano gratuito.** A VM roda só um coletor; o Grafana, o banco de métricas (Prometheus), os logs (Loki) e os traces (Tempo) ficam no Grafana Cloud, com 14 dias de retenção.
 - **Um agente na VM: Grafana Alloy** (`alloy/config.alloy`, `docker-compose.observabilidade.yml`), com limite de 200 MB de memória. Ele:
-  - lê CPU, memória, disco e rede da VM (node exporter embutido) e dos contêineres (cAdvisor embutido, direto dos cgroups), a cada 60 s, e só envia as séries usadas nos painéis. Cada contêiner aparece pelo ID curto (`container_id`, o CONTAINER ID do `docker ps`), também presente nos logs;
+  - lê CPU, memória, disco e rede da VM (node exporter embutido) e CPU, memória e disco dos contêineres (cAdvisor embutido, direto dos cgroups, que não trazem a rede de cada contêiner), a cada 60 s, e só envia as séries usadas nos painéis. Cada contêiner aparece pelo ID curto (`container_id`, o CONTAINER ID do `docker ps`), também presente nos logs;
   - lê o stdout de todos os contêineres;
   - recebe os traces da API por OTLP;
   - envia tudo ao Grafana Cloud por um único endpoint OTLP, com um token que só escreve.
@@ -33,7 +33,7 @@ A #51 pede um painel com métricas de CPU, memória e disco da VM e dos contêin
 
 ## Consequências
 
-- **Positivas:** painéis de CPU, memória, disco e rede da VM e de cada contêiner, busca nos logs de todos os serviços e o caminho de cada requisição da API até o banco, sem custo.
+- **Positivas:** painéis de CPU, memória, disco e rede da VM e de CPU, memória e disco de cada contêiner, busca nos logs de todos os serviços e o caminho de cada requisição da API até o banco, sem custo.
 - **Negativas:**
   - o agente usa até 200 MB numa VM que já usa swap; a API ganha algumas dezenas de MB com o OpenTelemetry;
   - logs e traces saem da VM para um terceiro (Grafana Labs). Os filtros tiram IP, e-mail e query string, mas um dado pessoal num formato não previsto pode passar. Ao acrescentar logs, não escreva dados pessoais neles;
