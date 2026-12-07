@@ -37,6 +37,7 @@ gestao-uep-animais/
 ├── backend/               # API REST (Node.js/Express), migrations e testes
 ├── data/                  # Serviço de dados e relatórios (Python/Flask)
 ├── docs/                  # ADRs (docs/adr) e evidências de segurança (docs/seguranca)
+├── alloy/                 # Agente de observabilidade (métricas, logs e traces)
 ├── .github/               # CI, CD, segurança, Dependabot, templates de issue e PR
 ├── docker-compose.yml     # Ambiente de desenvolvimento (build local)
 └── docker-compose.prod.yml# Ambiente de produção (imagens do GHCR)
@@ -204,6 +205,26 @@ O `scripts/backup-db.sh` roda todo dia às 03:00 UTC pela cron da VM:
   é aberto antes com `age -d -i <chave-privada> -o backup.sql.gz <arquivo.age>`.
 - Acompanhar: `tail -5 ~/backups/backup.log`. Uma falha no envio aparece como
   `ERRO`, e o backup local continua gravado.
+
+### Observabilidade
+
+Métricas, logs e traces ficam no **Grafana Cloud** (plano gratuito, 14 dias
+de retenção; ADR 0017). Na VM roda só o agente **Grafana Alloy**, ligado pelo
+`docker-compose.observabilidade.yml` no `COMPOSE_FILE` e pelas variáveis
+`GRAFANA_CLOUD_*` do `.env`.
+
+- **Métricas:** CPU, memória, disco e rede da VM e de cada contêiner, a cada
+  60 s.
+- **Logs:** stdout de todos os contêineres, com `service_name` igual ao nome
+  do serviço no compose (`backend`, `frontend`, `db`...).
+- **Traces:** cada requisição da API, com o Express e as consultas ao
+  Postgres (`backend/src/telemetria.js`), em `gestao-uep-backend`.
+- **Dados pessoais:** o agente troca IPs e e-mails por `<ip>` e `<email>` e
+  tira a query string antes de enviar. Não escreva dados pessoais nos logs.
+- O agente tem limite de 200 MB de memória. Conferir o consumo:
+  `docker stats --no-stream`.
+- Desligar: tirar o arquivo do `COMPOSE_FILE` e rodar
+  `docker compose up -d --remove-orphans`. A aplicação não depende dele.
 
 ### Contas da Diretoria
 

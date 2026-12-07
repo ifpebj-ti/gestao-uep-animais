@@ -1,0 +1,180 @@
+// Agente de observabilidade (#51, ADR 0017). Coleta métricas da VM e dos
+// contêineres, logs dos contêineres e traces da API, tira os dados pessoais
+// e envia tudo ao Grafana Cloud por um único endpoint OTLP.
+//
+// Variáveis (no .env da VM): GRAFANA_CLOUD_OTLP_ENDPOINT,
+// GRAFANA_CLOUD_INSTANCE_ID e GRAFANA_CLOUD_API_TOKEN.
+
+// ---------------------------------------------------------------------------
+// Saída: Grafana Cloud
+// ---------------------------------------------------------------------------
+otelcol.auth.basic "grafana_cloud" {
+  username = sys.env("GRAFANA_CLOUD_INSTANCE_ID")
+  password = sys.env("GRAFANA_CLOUD_API_TOKEN")
+}
+
+otelcol.exporter.otlphttp "grafana_cloud" {
+  client {
+    endpoint = sys.env("GRAFANA_CLOUD_OTLP_ENDPOINT")
+    auth     = otelcol.auth.basic.grafana_cloud.handler
+  }
+}
+
+otelcol.processor.batch "envio" {
+  output {
+    metrics = [otelcol.exporter.otlphttp.grafana_cloud.input]
+    logs    = [otelcol.exporter.otlphttp.grafana_cloud.input]
+    traces  = [otelcol.exporter.otlphttp.grafana_cloud.input]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Métricas: CPU, memória, disco e rede da VM e dos contêineres, a cada 60 s.
+// Só as séries usadas nos painéis seguem, para caber no plano gratuito.
+// ---------------------------------------------------------------------------
+prometheus.exporter.unix "vm" {
+  procfs_path    = "/host/proc"
+  sysfs_path     = "/host/sys"
+  rootfs_path    = "/host/root"
+  set_collectors = ["cpu", "meminfo", "filesystem", "loadavg", "netdev", "diskstats", "uname"]
+
+  filesystem {
+    mount_points_exclude = "^/(dev|proc|run|sys|var/lib/docker/.+)($|/)"
+    fs_types_exclude     = "^(autofs|cgroup2?|devpts|devtmpfs|fusectl|mqueue|nsfs|overlay|proc|pstore|squashfs|sysfs|tmpfs|tracefs)$"
+  }
+}
+
+prometheus.exporter.cadvisor "conteineres" {
+  docker_host      = "tcp://docker-proxy:2375"
+  docker_only      = true
+  storage_duration = "2m"
+  enabled_metrics  = ["cpu", "memory", "network", "diskIO"]
+}
+
+prometheus.scrape "metricas" {
+  targets         = array.concat(prometheus.exporter.unix.vm.targets, prometheus.exporter.cadvisor.conteineres.targets)
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.enxuto.receiver]
+}
+
+prometheus.relabel "enxuto" {
+  rule {
+    source_labels = ["__name__"]
+    regex         = "node_cpu_seconds_total|node_load(1|5|15)|node_memory_(MemTotal|MemAvailable|SwapTotal|SwapFree)_bytes|node_filesystem_(size|avail)_bytes|node_disk_(read|written)_bytes_total|node_network_(receive|transmit)_bytes_total|node_uname_info|container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_network_(receive|transmit)_bytes_total|container_fs_(reads|writes)_bytes_total|up"
+    action        = "keep"
+  }
+  // cadvisor também mede os cgroups do sistema; só os contêineres têm nome
+  rule {
+    source_labels = ["__name__", "name"]
+    regex         = "container_.+;"
+    action        = "drop"
+  }
+  forward_to = [otelcol.receiver.prometheus.metricas.receiver]
+}
+
+otelcol.receiver.prometheus "metricas" {
+  output {
+    metrics = [otelcol.processor.batch.envio.input]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Logs: stdout de todos os contêineres do projeto, sem IP nem e-mail.
+// O Docker é lido pelo docker-proxy, que só permite consultas.
+// ---------------------------------------------------------------------------
+discovery.docker "conteineres" {
+  host = "tcp://docker-proxy:2375"
+}
+
+discovery.relabel "logs" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service_name"
+  }
+}
+
+loki.source.docker "conteineres" {
+  host          = "tcp://docker-proxy:2375"
+  targets       = discovery.docker.conteineres.targets
+  relabel_rules = discovery.relabel.logs.rules
+  forward_to    = [loki.process.privacidade.receiver]
+}
+
+loki.process "privacidade" {
+  // log HTTP (morgan e nginx, formato combined): o IP abre a linha
+  stage.replace {
+    expression = "^(\\S+) - \\S+ \\["
+    replace    = "<ip>"
+  }
+  // aviso do limite global de requisições
+  stage.replace {
+    expression = "teto atingido por (\\S+) em"
+    replace    = "<ip>"
+  }
+  // logs em JSON do Caddy
+  stage.replace {
+    expression = "\"(?:remote_ip|client_ip)\":\"([^\"]+)\""
+    replace    = "<ip>"
+  }
+  stage.replace {
+    expression = "([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})"
+    replace    = "<email>"
+  }
+  forward_to = [otelcol.receiver.loki.logs.receiver]
+}
+
+otelcol.receiver.loki "logs" {
+  output {
+    logs = [otelcol.processor.batch.envio.input]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Traces: a API envia por OTLP (backend/src/telemetria.js). Antes de sair da
+// VM, saem o IP de quem acessou e a query string, e e-mails viram <email>.
+// ---------------------------------------------------------------------------
+otelcol.receiver.otlp "api" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.transform.privacidade.input]
+  }
+}
+
+otelcol.processor.transform "privacidade" {
+  error_mode = "ignore"
+
+  trace_statements {
+    context    = "span"
+    statements = [
+      `delete_key(attributes, "client.address")`,
+      `delete_key(attributes, "client.port")`,
+      `delete_key(attributes, "network.peer.address")`,
+      `delete_key(attributes, "network.peer.port")`,
+      `delete_key(attributes, "url.query")`,
+      `delete_key(attributes, "http.client_ip")`,
+      `delete_key(attributes, "net.peer.ip")`,
+      `delete_key(attributes, "http.target")`,
+      `replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "<email>")`,
+    ]
+  }
+
+  trace_statements {
+    context    = "spanevent"
+    statements = [
+      `replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "<email>")`,
+    ]
+  }
+
+  output {
+    traces = [otelcol.processor.batch.envio.input]
+  }
+}

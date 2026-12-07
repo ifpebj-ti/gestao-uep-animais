@@ -8,7 +8,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0002](0002-postgresql.md) | PostgreSQL 16 como banco único, com migrations SQL próprias | Aceito |
 | [0003](0003-servico-de-dados-flask.md) | Serviço de dados separado em Python/Flask | Aceito, com revisão pendente |
 | [0004](0004-deploy-vm-oracle-caddy.md) | Deploy em VM da Oracle Cloud com Docker Compose e Caddy | Aceito |
-| [0005](0005-observabilidade.md) | Observabilidade por logs em stdout e healthchecks | Proposto |
+| [0005](0005-observabilidade.md) | Observabilidade por logs em stdout e healthchecks | Substituído por 0017 |
 | [0006](0006-sessao-revogavel-e-protecao-do-login.md) | Sessão revogável e proteção do login | Aceito |
 | [0007](0007-trilha-de-auditoria.md) | Trilha de auditoria somente inserção | Aceito |
 | [0008](0008-exclusao-logica-de-ueps.md) | Exclusão lógica de UEP com confirmação no backend | Aceito |
@@ -20,6 +20,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0014](0014-backup-fora-da-vm.md) | Backup criptografado fora da VM | Aceito |
 | [0015](0015-pdf-sem-conteudo-ativo.md) | PDFs com conteúdo ativo recusados no envio | Aceito |
 | [0016](0016-cloudflare-na-frente-da-vm.md) | Cloudflare na frente da VM | Aceito |
+| [0017](0017-observabilidade-com-grafana-cloud.md) | Observabilidade com Grafana Cloud | Aceito |
 
 ## Como escrever um ADR novo
 
