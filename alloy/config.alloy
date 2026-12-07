@@ -44,11 +44,14 @@ prometheus.exporter.unix "vm" {
   }
 }
 
+// Os contêineres são lidos direto dos cgroups. Pelo Docker, o cAdvisor
+// exigiria o socket do containerd, que dá controle de todos os contêineres;
+// sem ele, cada contêiner aparece pelo ID curto (o CONTAINER ID do docker ps).
 prometheus.exporter.cadvisor "conteineres" {
-  docker_host      = "tcp://docker-proxy:2375"
-  docker_only      = true
-  storage_duration = "2m"
-  enabled_metrics  = ["cpu", "memory", "network", "diskIO"]
+  docker_only                 = false
+  raw_cgroup_prefix_allowlist = ["/system.slice/docker-", "/docker/"]
+  storage_duration            = "2m"
+  enabled_metrics             = ["cpu", "memory", "network", "diskIO"]
 }
 
 prometheus.scrape "metricas" {
@@ -63,11 +66,23 @@ prometheus.relabel "enxuto" {
     regex         = "node_cpu_seconds_total|node_load(1|5|15)|node_memory_(MemTotal|MemAvailable|SwapTotal|SwapFree)_bytes|node_filesystem_(size|avail)_bytes|node_disk_(read|written)_bytes_total|node_network_(receive|transmit)_bytes_total|node_uname_info|container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_network_(receive|transmit)_bytes_total|container_fs_(reads|writes)_bytes_total|up"
     action        = "keep"
   }
-  // cadvisor também mede os cgroups do sistema; só os contêineres têm nome
+  // cgroup de contêiner do Docker: /system.slice/docker-<id>.scope (systemd)
+  // ou /docker/<id>; vira container_id com os 12 primeiros caracteres
   rule {
-    source_labels = ["__name__", "name"]
+    source_labels = ["__name__", "id"]
+    regex         = "container_.+;/(?:system\\.slice/docker-|docker/)([0-9a-f]{12})[0-9a-f]*(?:\\.scope)?"
+    target_label  = "container_id"
+    replacement   = "$1"
+  }
+  // o resto (cgroups do sistema) sai
+  rule {
+    source_labels = ["__name__", "container_id"]
     regex         = "container_.+;"
     action        = "drop"
+  }
+  rule {
+    regex  = "id"
+    action = "labeldrop"
   }
   forward_to = [otelcol.receiver.prometheus.metricas.receiver]
 }
@@ -97,6 +112,12 @@ discovery.relabel "logs" {
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
     target_label  = "service_name"
+  }
+  // mesmo ID curto das métricas, para cruzar logs e consumo de cada contêiner
+  rule {
+    source_labels = ["__meta_docker_container_id"]
+    regex         = "([0-9a-f]{12}).*"
+    target_label  = "container_id"
   }
 }
 
@@ -131,6 +152,38 @@ loki.process "privacidade" {
 }
 
 otelcol.receiver.loki "logs" {
+  output {
+    logs = [otelcol.processor.groupbyattrs.logs.input]
+  }
+}
+
+// Na conversão para OTLP, as etiquetas do Loki viram atributos de cada linha,
+// e o Grafana Cloud só indexa o serviço que vem como atributo de recurso
+// (service.name); sem isso, tudo cai em service_name="unknown_service".
+// Aqui as linhas são agrupadas por contêiner e as etiquetas sobem para o
+// recurso, com os nomes do padrão OpenTelemetry.
+otelcol.processor.groupbyattrs "logs" {
+  keys = ["service_name", "container", "container_id"]
+  output {
+    logs = [otelcol.processor.transform.logs_recurso.input]
+  }
+}
+
+otelcol.processor.transform "logs_recurso" {
+  error_mode = "ignore"
+
+  log_statements {
+    context    = "resource"
+    statements = [
+      `set(attributes["service.name"], attributes["service_name"]) where attributes["service_name"] != nil`,
+      `set(attributes["container.name"], attributes["container"]) where attributes["container"] != nil`,
+      `set(attributes["container.id"], attributes["container_id"]) where attributes["container_id"] != nil`,
+      `delete_key(attributes, "service_name")`,
+      `delete_key(attributes, "container")`,
+      `delete_key(attributes, "container_id")`,
+    ]
+  }
+
   output {
     logs = [otelcol.processor.batch.envio.input]
   }

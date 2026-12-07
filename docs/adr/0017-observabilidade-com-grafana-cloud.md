@@ -12,7 +12,7 @@ A #51 pede um painel com métricas de CPU, memória e disco da VM e dos contêin
 
 - **Painéis e armazenamento no Grafana Cloud, plano gratuito.** A VM roda só um coletor; o Grafana, o banco de métricas (Prometheus), os logs (Loki) e os traces (Tempo) ficam no Grafana Cloud, com 14 dias de retenção.
 - **Um agente na VM: Grafana Alloy** (`alloy/config.alloy`, `docker-compose.observabilidade.yml`), com limite de 200 MB de memória. Ele:
-  - lê CPU, memória, disco e rede da VM (node exporter embutido) e dos contêineres (cAdvisor embutido), a cada 60 s, e só envia as séries usadas nos painéis;
+  - lê CPU, memória, disco e rede da VM (node exporter embutido) e dos contêineres (cAdvisor embutido, direto dos cgroups), a cada 60 s, e só envia as séries usadas nos painéis. Cada contêiner aparece pelo ID curto (`container_id`, o CONTAINER ID do `docker ps`), também presente nos logs;
   - lê o stdout de todos os contêineres;
   - recebe os traces da API por OTLP;
   - envia tudo ao Grafana Cloud por um único endpoint OTLP, com um token que só escreve.
@@ -29,6 +29,7 @@ A #51 pede um painel com métricas de CPU, memória e disco da VM e dos contêin
 - **Grafana, Loki e Tempo na própria VM:** não cabem na memória. Voltam a ser opção numa VM maior (Ampere A1 do plano gratuito da Oracle, até 24 GB), sem dados com terceiros.
 - **Só logs, healthchecks e monitor de uptime (ADR 0005):** não cumpre a #51, sem painel, histórico nem traces.
 - **Montar o `docker.sock` direto no agente:** mais simples, mas quem comprometesse o agente controlaria todos os contêineres da VM.
+- **Métricas dos contêineres com o nome, pelo Docker:** o cAdvisor do Alloy só identifica os contêineres do Docker com o socket do containerd, que não passa pelo proxy e dá o mesmo controle do `docker.sock`. Ficou o ID curto: o nome se encontra com `docker ps` ou pelo mesmo `container_id` nos logs, e o ID muda quando o contêiner é recriado num deploy.
 
 ## Consequências
 

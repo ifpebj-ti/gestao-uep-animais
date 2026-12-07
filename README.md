@@ -214,7 +214,8 @@ de retenção; ADR 0017). Na VM roda só o agente **Grafana Alloy**, ligado pelo
 `GRAFANA_CLOUD_*` do `.env`.
 
 - **Métricas:** CPU, memória, disco e rede da VM e de cada contêiner, a cada
-  60 s.
+  60 s. Os contêineres aparecem pelo ID curto (`container_id`, o CONTAINER ID
+  do `docker ps`), o mesmo que vai nos logs.
 - **Logs:** stdout de todos os contêineres, com `service_name` igual ao nome
   do serviço no compose (`backend`, `frontend`, `db`...).
 - **Traces:** cada requisição da API, com o Express e as consultas ao
