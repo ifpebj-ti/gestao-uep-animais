@@ -153,6 +153,38 @@ loki.process "privacidade" {
 
 otelcol.receiver.loki "logs" {
   output {
+    logs = [otelcol.processor.groupbyattrs.logs.input]
+  }
+}
+
+// Na conversão para OTLP, as etiquetas do Loki viram atributos de cada linha,
+// e o Grafana Cloud só indexa o serviço que vem como atributo de recurso
+// (service.name); sem isso, tudo cai em service_name="unknown_service".
+// Aqui as linhas são agrupadas por contêiner e as etiquetas sobem para o
+// recurso, com os nomes do padrão OpenTelemetry.
+otelcol.processor.groupbyattrs "logs" {
+  keys = ["service_name", "container", "container_id"]
+  output {
+    logs = [otelcol.processor.transform.logs_recurso.input]
+  }
+}
+
+otelcol.processor.transform "logs_recurso" {
+  error_mode = "ignore"
+
+  log_statements {
+    context    = "resource"
+    statements = [
+      `set(attributes["service.name"], attributes["service_name"]) where attributes["service_name"] != nil`,
+      `set(attributes["container.name"], attributes["container"]) where attributes["container"] != nil`,
+      `set(attributes["container.id"], attributes["container_id"]) where attributes["container_id"] != nil`,
+      `delete_key(attributes, "service_name")`,
+      `delete_key(attributes, "container")`,
+      `delete_key(attributes, "container_id")`,
+    ]
+  }
+
+  output {
     logs = [otelcol.processor.batch.envio.input]
   }
 }
