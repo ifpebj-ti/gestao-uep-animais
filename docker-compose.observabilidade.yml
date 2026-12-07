@@ -1,0 +1,64 @@
+# Observabilidade (#51, ADR 0017): métricas, logs e traces enviados ao
+# Grafana Cloud. Opcional; entra no COMPOSE_FILE do .env junto com os outros:
+# COMPOSE_FILE=docker-compose.prod.yml:docker-compose.proxy.yml:docker-compose.observabilidade.yml
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Agente que coleta e envia. Tem limite de memória para não disputar a VM
+  # com a aplicação: passando do limite, só ele é reiniciado.
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    environment:
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT:?defina GRAFANA_CLOUD_OTLP_ENDPOINT no .env}
+      GRAFANA_CLOUD_INSTANCE_ID: ${GRAFANA_CLOUD_INSTANCE_ID:?defina GRAFANA_CLOUD_INSTANCE_ID no .env}
+      GRAFANA_CLOUD_API_TOKEN: ${GRAFANA_CLOUD_API_TOKEN:?defina GRAFANA_CLOUD_API_TOKEN no .env}
+      GOMEMLIMIT: 150MiB
+    mem_limit: 200m
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data
+      # métricas da VM (somente leitura)
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+      # métricas dos contêineres (cAdvisor)
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    depends_on:
+      - docker-proxy
+
+  # O Alloy lê a lista de contêineres e os logs pela API do Docker. Em vez de
+  # montar o docker.sock nele (o que daria controle total do Docker), passa
+  # por este proxy, que só aceita consultas (GET) a contêineres e à versão.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      CONTAINERS: 1
+      INFO: 1
+      VERSION: 1
+      POST: 0
+    mem_limit: 32m
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # A API passa a enviar traces ao Alloy (backend/src/telemetria.js).
+  backend:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
+      OTEL_SERVICE_NAME: gestao-uep-backend
+
+volumes:
+  alloy_data:
