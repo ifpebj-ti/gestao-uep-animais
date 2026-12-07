@@ -24,7 +24,6 @@ async function comoProfessor(page) {
   await entrarNoSetor(page, 'Bovinocultura');
   return estado;
 }
-const telaAtiva = function (page) { return page.evaluate(function () { return document.querySelector('.screen.active').id; }); };
 
 test.describe('sessão e navegação', function () {
   test('setores mostram a sigla CN para a Cunicultura e o setor escolhido abre o painel', async function ({ page }) {
