@@ -39,6 +39,7 @@ gestao-uep-animais/
 ├── docs/                  # ADRs (docs/adr) e evidências de segurança (docs/seguranca)
 ├── alloy/                 # Agente de observabilidade (métricas, logs e traces)
 ├── grafana/               # Painel do Grafana Cloud para importar
+├── docker-compose.gerenciamento.yml # Portainer (plataforma de gerenciamento)
 ├── .github/               # CI, CD, segurança, Dependabot, templates de issue e PR
 ├── docker-compose.yml     # Ambiente de desenvolvimento (build local)
 └── docker-compose.prod.yml# Ambiente de produção (imagens do GHCR)
@@ -238,6 +239,36 @@ de retenção; ADR 0017). Na VM roda só o agente **Grafana Alloy**, ligado pelo
   `docker stats --no-stream`.
 - Desligar: tirar o arquivo do `COMPOSE_FILE` e rodar
   `docker compose up -d --remove-orphans`. A aplicação não depende dele.
+
+### Plataforma de gerenciamento
+
+O **Portainer CE** mostra os contêineres da VM com estado, logs e consumo, e
+reinicia, para e inicia serviços pelo navegador, em `https://painel.<domínio>`
+(ADR 0018). Ele não publica porta: o acesso passa pela Cloudflare e pelo Caddy,
+como o resto do site.
+
+Para ligar, na VM, na pasta do projeto:
+
+1. Na Cloudflare, crie o registro **A** `painel` com o IP da VM, com o proxy
+   ligado (nuvem laranja), igual aos de `@` e `api`.
+2. Crie a senha do administrador (fica só na VM, fora do Git) e guarde-a no
+   gerenciador de senhas da equipe:
+   ```bash
+   openssl rand -base64 24 | tr -d '\n' > portainer-admin.txt && chmod 600 portainer-admin.txt
+   cat portainer-admin.txt; echo
+   ```
+3. Acrescente `:docker-compose.gerenciamento.yml` ao `COMPOSE_FILE` do `.env` e suba:
+   ```bash
+   docker compose up -d && docker compose up -d --force-recreate caddy
+   ```
+4. Entre em `https://painel.<domínio>` com o usuário `admin` e a senha do
+   arquivo. Em **Settings**, desmarque o envio de estatísticas anônimas.
+
+- Quem entra no Portainer controla o Docker da VM: não compartilhe a senha
+  fora da equipe.
+- Limite de 128 MB de memória. Conferir: `docker stats --no-stream`.
+- Desligar: tirar o arquivo do `COMPOSE_FILE` e rodar
+  `docker compose up -d --remove-orphans`.
 
 ### Contas da Diretoria
 
