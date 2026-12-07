@@ -59,6 +59,16 @@ api.{$APP_DOMAIN} {
     }
 }
 
+# Plataforma de gerenciamento (#248, ADR 0018): Portainer, com login próprio.
+# Só responde se o docker-compose.gerenciamento.yml estiver no COMPOSE_FILE;
+# sem ele, a página dá 502 e o resto do site segue normal.
+painel.{$APP_DOMAIN} {
+    import seguranca
+    reverse_proxy portainer:9000 {
+        header_up X-Forwarded-For {client_ip}
+    }
+}
+
 # HTTP -> HTTPS com destino fixo (CONS-24). O redirecionamento automático do
 # Caddy montava o Location com o Host recebido e aceitava qualquer Host
 # (Host: site-falso.example virava https://site-falso.example/...). Aqui o
@@ -72,6 +82,11 @@ http://{$APP_DOMAIN} {
 http://api.{$APP_DOMAIN} {
     import seguranca
     redir https://api.{$APP_DOMAIN}{uri} 308
+}
+
+http://painel.{$APP_DOMAIN} {
+    import seguranca
+    redir https://painel.{$APP_DOMAIN}{uri} 308
 }
 
 http:// {
