@@ -175,14 +175,20 @@ Jakelyne Cavalcanti (DevSecOps / Infra).
 - **DNSSEC ligado na Cloudflare,** com o DS cadastrado no Namecheap. Antes
   de trocar os nameservers de novo, remova o DS no Namecheap e espere ele
   sair do `.me`; trocar com ele ativo deixa o site fora do ar.
+- **Firewall:** na Security List da Oracle, as portas 80 e 443 aceitam só as
+  15 faixas IPv4 da Cloudflare (regras com a descrição `Cloudflare`). A
+  porta 22 continua aberta. Se a Cloudflare publicar faixas novas, atualize
+  a Security List e o `Caddyfile`.
 - **Se a Cloudflare sair do ar:** deixe os registros em "DNS only" (nuvem
   cinza) e reabra as portas 80 e 443 para `0.0.0.0/0` na Security List da
   Oracle (detalhes no ADR 0016).
-- **CAA:** só a Let's Encrypt emite certificado (`0 issue "letsencrypt.org"`),
-  nenhuma autoridade emite certificado curinga (`0 issuewild ";"`) e as
-  tentativas recusadas são avisadas por e-mail (`iodef`). A Cloudflare
-  acrescenta as autoridades dos certificados dela. Se trocar a autoridade
-  do Caddy, atualize o CAA antes.
+- **CAA:** nos nossos registros, só a Let's Encrypt emite certificado
+  (`0 issue "letsencrypt.org"`), e as tentativas recusadas são avisadas por
+  e-mail (`iodef`). A Cloudflare acrescenta sozinha as autoridades do
+  certificado da borda dela (Let's Encrypt, Google, SSL.com, Sectigo e
+  DigiCert), também para curinga (`*.uepanimais.me`): por isso o
+  `0 issuewild ";"` não impede essas autoridades. Se trocar a autoridade do
+  Caddy, atualize o CAA antes.
 - Conferir: [dnsviz.net](https://dnsviz.net/d/uepanimais.me/dnssec/) mostra a
   cadeia DNSSEC; `dig CAA uepanimais.me` mostra as autoridades permitidas.
 
@@ -314,7 +320,7 @@ Tags de imagem publicadas: `main` e `sha-<commit>` a cada push na `main`; `X.Y.Z
 - Cabeçalhos de segurança na própria API, CORS conferido na subida e limite de relatórios por minuto
 - Controle de acesso por perfil (Diretoria > Professor > Equipe)
 - HTTPS com certificado Let's Encrypt emitido e renovado automaticamente pelo proxy Caddy; só as portas 22, 80 e 443 ficam abertas no firewall
-- Domínio com DNSSEC e registro CAA (só a Let's Encrypt emite certificado), contra desvio de DNS e certificado emitido para impostor
+- Domínio com DNSSEC e registro CAA (só a Let's Encrypt e as autoridades da Cloudflare emitem certificado), contra desvio de DNS e certificado emitido para impostor
 - Domínio atrás da Cloudflare contra DDoS, com a VM aceitando conexões web só da Cloudflare e o IP real do usuário preservado para o limite de tentativas
 - Segredos fora do repositório (`.env` com `chmod 600`) e varredura de segredos (Secret Scanning) ativa no GitHub
 - SAST (Semgrep), SCA, varredura de segredos no histórico (Gitleaks) e DAST (ZAP) rodando no CI
