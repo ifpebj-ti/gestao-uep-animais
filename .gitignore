@@ -26,3 +26,6 @@ coverage/
 # Testes do frontend (Playwright)
 test-results/
 playwright-report/
+
+# Senha do admin do Portainer (docker-compose.gerenciamento.yml)
+portainer-admin.txt

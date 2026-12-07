@@ -1,0 +1,43 @@
+# Plataforma de gerenciamento dos contêineres (#248, ADR 0018): Portainer CE,
+# aberto só pelo Caddy em https://painel.<domínio>, sem porta publicada.
+# Opcional; entra no COMPOSE_FILE do .env junto com os outros:
+# COMPOSE_FILE=docker-compose.prod.yml:docker-compose.proxy.yml:docker-compose.gerenciamento.yml
+#
+# Antes de subir, crie na pasta do projeto o arquivo com a senha do usuário
+# admin (ver README, "Plataforma de gerenciamento"). Sem ele, o compose não sobe.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  portainer:
+    # imagem sem shell nem gerenciador de pacotes; atualizar a versão à mão
+    image: portainer/portainer-ce:2.45.4
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - -H
+      - unix:///var/run/docker.sock
+      # o Caddy fala com ele por HTTP na rede interna; o HTTPS é do Caddy
+      - --http-enabled
+      # o admin já nasce com a senha do arquivo: sem isso, quem abrisse a
+      # página antes da equipe criaria o primeiro administrador
+      - --admin-password-file
+      - /run/secrets/portainer_admin
+    secrets:
+      - portainer_admin
+    mem_limit: 128m
+    volumes:
+      # para reiniciar contêineres e ler logs, o Portainer precisa do
+      # docker.sock com escrita: quem entra nele controla o Docker da VM
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+
+secrets:
+  portainer_admin:
+    file: ${PORTAINER_SENHA_ARQUIVO:-./portainer-admin.txt}
+
+volumes:
+  portainer_data:
