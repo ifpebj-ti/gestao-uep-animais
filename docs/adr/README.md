@@ -19,6 +19,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0013](0013-contas-da-diretoria-pelo-servidor.md) | Contas da Diretoria geridas pelo servidor | Aceito |
 | [0014](0014-backup-fora-da-vm.md) | Backup criptografado fora da VM | Aceito |
 | [0015](0015-pdf-sem-conteudo-ativo.md) | PDFs com conteúdo ativo recusados no envio | Aceito |
+| [0016](0016-cloudflare-na-frente-da-vm.md) | Cloudflare na frente da VM | Aceito |
 
 ## Como escrever um ADR novo
 

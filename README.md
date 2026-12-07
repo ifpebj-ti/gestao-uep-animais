@@ -148,24 +148,40 @@ Antes de subir, aponte os registros DNS `A` do domínio e de `api.<domínio>` pa
 IP do servidor e libere as portas 80 e 443 no firewall. Não exponha as portas
 3000, 5000 e 8080 publicamente: o acesso é só pelo proxy.
 
+Em produção, o domínio fica atrás da Cloudflare (ADR 0016), e as portas 80 e
+443 aceitam só as faixas de IP dela. O Caddy lê o IP de quem acessa no
+`CF-Connecting-IP`, só de conexões vindas dessas faixas. Depois de mudar o
+`Caddyfile`, recrie o Caddy: o arquivo é montado no contêiner, e só o
+`up -d` não o relê:
+
+```bash
+docker compose up -d --force-recreate caddy
+```
+
 Para usar uma versão específica, defina `IMAGE_TAG` no `.env` (ex.: `IMAGE_TAG=0.3.0`).
 
 ### Domínio e DNS
 
-O domínio `uepanimais.me` e o DNS ficam no **Namecheap** (BasicDNS), em
-Domain List > uepanimais.me > Manage > Advanced DNS. Quem tem acesso é a
-conta Namecheap que registrou o domínio, administrada por Jakelyne
-Cavalcanti (DevSecOps / Infra).
+O domínio `uepanimais.me` é registrado no **Namecheap**, e o DNS fica na
+**Cloudflare** (plano gratuito, ADR 0016). Quem tem acesso às duas contas é
+Jakelyne Cavalcanti (DevSecOps / Infra).
 
-- **Registros `A`:** `@` e `api` apontam para o IP da VM.
-- **DNSSEC ligado:** as respostas do DNS são assinadas, e um resolvedor
-  envenenado não consegue desviar o domínio. Antes de trocar os nameservers
-  (por exemplo, para a Cloudflare), desligue o DNSSEC no Namecheap e espere
-  o DS sair do `.me`; trocar com ele ligado deixa o site fora do ar.
+- **Registros `A`:** `@` e `api` apontam para o IP da VM, em modo proxy
+  (nuvem laranja). Quem acessa fala com a Cloudflare, não com a VM.
+- **SSL/TLS em "Full (strict)":** a Cloudflare confere o certificado da
+  VM. "Always Use HTTPS" e HSTS ficam desligados lá, porque o Caddy já faz
+  os dois.
+- **DNSSEC ligado na Cloudflare,** com o DS cadastrado no Namecheap. Antes
+  de trocar os nameservers de novo, remova o DS no Namecheap e espere ele
+  sair do `.me`; trocar com ele ativo deixa o site fora do ar.
+- **Se a Cloudflare sair do ar:** deixe os registros em "DNS only" (nuvem
+  cinza) e reabra as portas 80 e 443 para `0.0.0.0/0` na Security List da
+  Oracle (detalhes no ADR 0016).
 - **CAA:** só a Let's Encrypt emite certificado (`0 issue "letsencrypt.org"`),
   nenhuma autoridade emite certificado curinga (`0 issuewild ";"`) e as
-  tentativas recusadas são avisadas por e-mail (`iodef`). Se trocar a
-  autoridade do Caddy, atualize o CAA antes.
+  tentativas recusadas são avisadas por e-mail (`iodef`). A Cloudflare
+  acrescenta as autoridades dos certificados dela. Se trocar a autoridade
+  do Caddy, atualize o CAA antes.
 - Conferir: [dnsviz.net](https://dnsviz.net/d/uepanimais.me/dnssec/) mostra a
   cadeia DNSSEC; `dig CAA uepanimais.me` mostra as autoridades permitidas.
 
@@ -277,6 +293,7 @@ Tags de imagem publicadas: `main` e `sha-<commit>` a cada push na `main`; `X.Y.Z
 - Controle de acesso por perfil (Diretoria > Professor > Equipe)
 - HTTPS com certificado Let's Encrypt emitido e renovado automaticamente pelo proxy Caddy; só as portas 22, 80 e 443 ficam abertas no firewall
 - Domínio com DNSSEC e registro CAA (só a Let's Encrypt emite certificado), contra desvio de DNS e certificado emitido para impostor
+- Domínio atrás da Cloudflare contra DDoS, com a VM aceitando conexões web só da Cloudflare e o IP real do usuário preservado para o limite de tentativas
 - Segredos fora do repositório (`.env` com `chmod 600`) e varredura de segredos (Secret Scanning) ativa no GitHub
 - SAST (Semgrep), SCA, varredura de segredos no histórico (Gitleaks) e DAST (ZAP) rodando no CI
 - Testes de autenticação, autorização e injeção na API com Bruno e relatórios do ZAP em [`docs/seguranca`](./docs/seguranca)

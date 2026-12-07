@@ -12,6 +12,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ### Segurança
 - Backend: PDF com conteúdo executável (JavaScript, ações automáticas, anexos, XFA) recusado no envio de documentos, com registro na trilha de auditoria (#306, ADR 0015)
 - DevOps: DNSSEC e registro CAA no domínio, só com a Let's Encrypt autorizada a emitir certificado (#305)
+- DevOps: domínio atrás da Cloudflare contra DDoS, com o Caddy lendo o IP real do usuário no `CF-Connecting-IP` só de conexões vindas da Cloudflare (#303, ADR 0016)
 
 ### Adicionado
 - DevOps: cópia diária do backup do banco fora da VM, criptografada com age e enviada ao Object Storage da Oracle com retenção travada (#302, ADR 0014)
