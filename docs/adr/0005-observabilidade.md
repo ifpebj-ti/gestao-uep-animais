@@ -1,6 +1,6 @@
 # 0005. Observabilidade por logs em stdout e healthchecks
 
-- **Status:** Proposto
+- **Status:** Substituído por [0017](0017-observabilidade-com-grafana-cloud.md)
 - **Data:** 2026-11-23
 
 ## Contexto
