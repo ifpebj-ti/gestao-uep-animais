@@ -10,6 +10,9 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Segurança
+- DevOps: esteira endurecida (#185): GitHub Actions fixadas por SHA de commit (o Dependabot atualiza), imagens do Gitleaks e do ZAP fixadas por versão e digest, e o ZAP sem `-I`, reprovando risco alto e alerta novo, com as regras analisadas em `.zap/rules.tsv`
+- DevOps: nginx do frontend e serviço de dados rodando sem root, como o backend: os três contêineres da aplicação não usam root (#185)
+- Frontend: formulários de login, cadastro e senha enviam por POST; antes, um Enter antes de o JavaScript carregar mandava e-mail e senha na URL (achado do ZAP, #185)
 - Backend: PDF com conteúdo executável (JavaScript, ações automáticas, anexos, XFA) recusado no envio de documentos, com registro na trilha de auditoria (#306, ADR 0015)
 - DevOps: DNSSEC e registro CAA no domínio, só com a Let's Encrypt autorizada a emitir certificado (#305)
 - DevOps: domínio atrás da Cloudflare contra DDoS, com o Caddy lendo o IP real do usuário no `CF-Connecting-IP` só de conexões vindas da Cloudflare (#303, ADR 0016)
