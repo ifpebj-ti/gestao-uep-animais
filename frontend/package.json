@@ -12,7 +12,7 @@
   "license": "Apache-2.0",
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "1.60",
+    "@playwright/test": "1.65",
     "cross-env": "^10.1.0",
     "htmlhint": "^1.1.4",
     "monocart-coverage-reports": "^3.2.1",
