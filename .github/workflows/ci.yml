@@ -143,11 +143,11 @@ jobs:
           npm install
           npm test
 
-      - name: Testes do servico de dados (cobertura minima 70%)
+      - name: Testes do servico de dados (cobertura minima 90%)
         working-directory: ./data
         run: |
           pip install -r requirements-dev.txt --break-system-packages
-          pytest test/ -v --cov=scripts --cov-report=term-missing --cov-fail-under=70
+          pytest test/ -v --cov=scripts --cov-report=term-missing --cov-fail-under=90
 
   # 3b. TESTES DO FRONTEND — Playwright + Chromium com a API simulada (nao precisa de
   #     banco nem de backend). Job proprio em ubuntu-24.04 porque o Playwright ainda nao
