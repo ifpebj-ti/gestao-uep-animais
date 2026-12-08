@@ -22,6 +22,10 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: teste de restauração do backup (`scripts/testar-restauracao.sh`), que abre o backup criptografado e o restaura num Postgres descartável, contando as linhas de cada tabela; o backup de 08/12/2026 voltou íntegro (#249)
 - DevOps: painel do Grafana versionado em `grafana/painel-sisgep.json`, com CPU, memória, disco e rede da VM, CPU, memória e disco dos contêineres, requisições, duração e erros da API e erros nos logs (#51)
 
+### Alterado
+- Frontend: o nginx deixa de registrar como erro cada arquivo inexistente (`log_not_found off`); os robôs que testam `/.env`, `/.git/config` e afins só aparecem como 404 no log de acesso (#51)
+- DevOps: o painel do Grafana busca só erros de verdade (nível error ou pior no log de cada serviço, ou resposta 5xx), em vez de qualquer linha com "erro" no texto (#51)
+
 ## [0.5.0] - 2026-12-05
 
 Correções do relatório de segurança de 30/11/2026 (CONS-01 a CONS-38) e endurecimento da produção.

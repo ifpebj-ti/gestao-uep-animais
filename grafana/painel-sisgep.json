@@ -1171,7 +1171,7 @@
       "id": 22,
       "type": "timeseries",
       "title": "Linhas com erro por serviço",
-      "description": "Linhas com 'error' ou 'erro' em cada serviço.",
+      "description": "Linhas de erro de cada serviço: nível error ou pior no log do serviço, ou resposta 5xx.",
       "datasource": {
         "type": "loki",
         "uid": "${logs}"
@@ -1189,7 +1189,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "sum by (service_name) (count_over_time({service_name=~\"$servico\"} |~ \"(?i)erro\" [$__auto]))",
+          "expr": "sum by (service_name) (count_over_time({service_name=~\"$servico\"} |~ `level=(error|fatal)|\"level\":\"(error|fatal|panic)\"|[[](error|crit|alert|emerg)[]]|(ERROR|FATAL|PANIC): |^(Erro|Falha) |HTTP/[0-9.]+\" 5[0-9][0-9] ` [$__auto]))",
           "legendFormat": "{{service_name}}",
           "range": true
         }
@@ -1231,7 +1231,7 @@
       "id": 23,
       "type": "logs",
       "title": "Erros nos logs",
-      "description": "Últimas linhas com 'error' ou 'erro'. IPs e e-mails já chegam trocados por <ip> e <email>.",
+      "description": "Últimas linhas de erro: nível error ou pior no log do serviço, ou resposta 5xx. IPs e e-mails já chegam trocados por <ip> e <email>.",
       "datasource": {
         "type": "loki",
         "uid": "${logs}"
@@ -1249,7 +1249,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "{service_name=~\"$servico\"} |~ \"(?i)erro\"",
+          "expr": "{service_name=~\"$servico\"} |~ `level=(error|fatal)|\"level\":\"(error|fatal|panic)\"|[[](error|crit|alert|emerg)[]]|(ERROR|FATAL|PANIC): |^(Erro|Falha) |HTTP/[0-9.]+\" 5[0-9][0-9] `",
           "legendFormat": "",
           "range": true
         }
