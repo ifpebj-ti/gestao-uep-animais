@@ -19,6 +19,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: observabilidade com Grafana Cloud: agente Alloy na VM com métricas da VM e dos contêineres, logs de todos os serviços sem IP e e-mail, e traces da API com OpenTelemetry (#51, ADR 0017)
 - DevOps: plataforma de gerenciamento dos contêineres com Portainer CE em `painel.<domínio>`, só pelo Caddy e sem porta publicada, com o administrador criado na subida (#248, ADR 0018)
 - DevOps: teste de carga com cenários de 100, 1.000 e 10.000 requisições (`loadtest/k6-carga.js`) e análise dos resultados em `loadtest/README.md`: o limite por IP barra a carga primeiro, e o gargalo é a CPU da VM (#52)
+- DevOps: teste de restauração do backup (`scripts/testar-restauracao.sh`), que abre o backup criptografado e o restaura num Postgres descartável, contando as linhas de cada tabela; o backup de 08/12/2026 voltou íntegro (#249)
 - DevOps: painel do Grafana versionado em `grafana/painel-sisgep.json`, com CPU, memória, disco e rede da VM, CPU, memória e disco dos contêineres, requisições, duração e erros da API e erros nos logs (#51)
 
 ## [0.5.0] - 2026-12-05
