@@ -340,7 +340,7 @@ A esteira tem dois workflows, cada um com o seu badge no topo deste README.
 
 **CD** — [`cd.yml`](./.github/workflows/cd.yml): roda a cada push na `main` e em tags `vX.Y.Z`:
 
-1. **Publicar** — build da imagem, Trivy (bloqueia vulnerabilidade crítica) e envio ao GHCR (`ghcr.io/ifpebj-ti/gestao-uep-animais/<serviço>`), em amd64 e arm64
+1. **Publicar** — build da imagem, Trivy (bloqueia vulnerabilidade crítica) e envio ao GHCR (`ghcr.io/ifpebj-ti/gestao-uep-animais/<serviço>`), em amd64 e arm64, com SBOM, proveniência e attestation assinada
 2. **Release** — cria a tag e a Release automaticamente e versiona as imagens
 
 O workflow [`security.yml`](./.github/workflows/security.yml) roda em PRs e na `main`, e toda segunda-feira:
@@ -348,10 +348,17 @@ O workflow [`security.yml`](./.github/workflows/security.yml) roda em PRs e na `
 
 Tags de imagem publicadas: `main` e `sha-<commit>` a cada push na `main`; `X.Y.Z`, `X.Y` e `latest` em cada release (`vX.Y.Z`).
 
+Cada imagem vai com o **SBOM** (a lista de pacotes do SO, do npm e do pip que estão nela) e uma **attestation assinada** pelo GitHub, que prova que ela saiu deste repositório e deste commit. Para conferir antes de usar uma imagem:
+
+```bash
+gh attestation verify oci://ghcr.io/ifpebj-ti/gestao-uep-animais/backend:main -R ifpebj-ti/gestao-uep-animais
+docker buildx imagetools inspect ghcr.io/ifpebj-ti/gestao-uep-animais/backend:main --format '{{ json .SBOM }}'
+```
+
 ## Segurança
 
 - Dependências monitoradas semanalmente pelo **Dependabot** (npm, pip, Docker e GitHub Actions)
-- Imagens analisadas pelo **Trivy** antes da publicação
+- Imagens analisadas pelo **Trivy** antes da publicação, publicadas com SBOM e attestation de proveniência assinada
 - Autenticação via JWT (HS256 fixo) e login com Google restrito a contas institucionais IFPE
 - Sessão revogável: trocar a senha ou sair pela API derruba os tokens anteriores da conta
 - Limite de tentativas de login por conta e por IP (429 com `Retry-After`), login com tempo e mensagem constantes, e senha padrão de demonstração bloqueada em produção
