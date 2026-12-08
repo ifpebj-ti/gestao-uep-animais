@@ -17,6 +17,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ### Adicionado
 - DevOps: cópia diária do backup do banco fora da VM, criptografada com age e enviada ao Object Storage da Oracle com retenção travada (#302, ADR 0014)
 - DevOps: observabilidade com Grafana Cloud: agente Alloy na VM com métricas da VM e dos contêineres, logs de todos os serviços sem IP e e-mail, e traces da API com OpenTelemetry (#51, ADR 0017)
+- DevOps: plataforma de gerenciamento dos contêineres com Portainer CE em `painel.<domínio>`, só pelo Caddy e sem porta publicada, com o administrador criado na subida (#248, ADR 0018)
 - DevOps: painel do Grafana versionado em `grafana/painel-sisgep.json`, com CPU, memória, disco e rede da VM, CPU, memória e disco dos contêineres, requisições, duração e erros da API e erros nos logs (#51)
 
 ## [0.5.0] - 2026-12-05

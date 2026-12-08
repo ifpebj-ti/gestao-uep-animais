@@ -21,6 +21,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0015](0015-pdf-sem-conteudo-ativo.md) | PDFs com conteúdo ativo recusados no envio | Aceito |
 | [0016](0016-cloudflare-na-frente-da-vm.md) | Cloudflare na frente da VM | Aceito |
 | [0017](0017-observabilidade-com-grafana-cloud.md) | Observabilidade com Grafana Cloud | Aceito |
+| [0018](0018-portainer-para-gerenciar-os-conteineres.md) | Portainer para gerenciar os contêineres | Aceito |
 
 ## Como escrever um ADR novo
 
