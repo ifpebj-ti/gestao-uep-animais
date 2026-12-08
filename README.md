@@ -211,6 +211,11 @@ O `scripts/backup-db.sh` roda todo dia às 03:00 UTC pela cron da VM:
   só cria e lista arquivos nele, sem chave guardada (instance principal).
 - Restaurar: `./scripts/restaurar-db.sh <arquivo.sql.gz>`. Um backup do bucket
   é aberto antes com `age -d -i <chave-privada> -o backup.sql.gz <arquivo.age>`.
+- Testar se um backup volta íntegro, sem tocar em nenhum banco real: no
+  computador que tem a chave privada, com o Docker ligado,
+  `./scripts/testar-restauracao.sh <arquivo.sql.gz.age> <chave-privada>`. Ele
+  restaura num Postgres descartável, mostra as linhas de cada tabela e apaga
+  tudo no fim.
 - Acompanhar: `tail -5 ~/backups/backup.log`. Uma falha no envio aparece como
   `ERRO`, e o backup local continua gravado.
 
