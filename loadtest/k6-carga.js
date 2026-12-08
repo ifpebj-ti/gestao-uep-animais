@@ -4,7 +4,8 @@
  *
  *   k6 run -e CENARIO=baixa loadtest/k6-carga.js
  *
- * O e-mail e a senha vêm das variáveis K6_EMAIL e K6_SENHA do terminal, para
+ * O resumo sai no terminal e o resultado completo em loadtest/resultado-*.json
+ * (fora do Git). O e-mail e a senha vêm das variáveis K6_EMAIL e K6_SENHA do terminal, para
  * não ficarem no histórico do shell. Use uma conta de leitura (Aluno): o teste
  * só faz GET, sem criar nem alterar dados.
  *
@@ -35,6 +36,21 @@ const CARGA = { fase: "carga" };
 const limitadas = new Counter("respostas_429");
 const errosServidor = new Counter("respostas_5xx");
 
+const ROTAS = [
+  () => "/api/users/me",
+  () => "/api/ueps",
+  (uep) => `/api/ueps/${uep}/animais?limit=20`,
+  (uep) => `/api/animais/censo?uepId=${uep}`,
+  (uep) => `/api/ueps/${uep}/insumos`,
+  (uep) => `/api/ueps/${uep}/estoque/alertas`,
+];
+const nomeDaRota = (rota) => rota.replace(/\/\d+/g, "/:id").split("?")[0];
+const NOMES = ROTAS.map((r) => nomeDaRota(r(1)));
+
+// um limite que sempre passa, só para o k6 separar o tempo de cada rota no resumo
+const porRota = {};
+for (const nome of NOMES) porRota[`http_req_duration{fase:carga,rota:${nome}}`] = ["max>=0"];
+
 export const options = {
   scenarios: {
     carga: {
@@ -49,18 +65,10 @@ export const options = {
     "http_req_failed{fase:carga}": ["rate<0.01"],
     "http_req_duration{fase:carga}": ["p(95)<800"],
     "http_reqs{fase:carga}": ["count>=0"],
+    ...porRota,
   },
   summaryTrendStats: ["avg", "min", "med", "p(90)", "p(95)", "p(99)", "max"],
 };
-
-const ROTAS = [
-  () => "/api/users/me",
-  () => "/api/ueps",
-  (uep) => `/api/ueps/${uep}/animais?limit=20`,
-  (uep) => `/api/animais/censo?uepId=${uep}`,
-  (uep) => `/api/ueps/${uep}/insumos`,
-  (uep) => `/api/ueps/${uep}/estoque/alertas`,
-];
 
 export function setup() {
   const email = __ENV.K6_EMAIL;
@@ -88,14 +96,14 @@ export default function (dados) {
   const rota = ROTAS[exec.scenario.iterationInTest % ROTAS.length](dados.uep);
   const res = http.get(`${BASE}${rota}`, {
     headers: { Authorization: `Bearer ${dados.token}` },
-    tags: { ...CARGA, rota: rota.replace(/\/\d+/g, "/:id").split("?")[0] },
+    tags: { ...CARGA, rota: nomeDaRota(rota) },
   });
   check(res, { "status 200": (r) => r.status === 200 });
   if (res.status === 429) limitadas.add(1);
   if (res.status >= 500) errosServidor.add(1);
 }
 
-/** Resumo curto no terminal e o completo em loadtest/resultados/, sem o token. */
+/** Resumo curto no terminal e o completo em loadtest/resultado-*.json, sem o token. */
 export function handleSummary(data) {
   delete data.setup_data;
   const m = data.metrics;
@@ -116,10 +124,15 @@ export function handleSummary(data) {
       ` p99 ${ms(valor("http_req_duration{fase:carga}", "p(99)"))},` +
       ` máximo ${ms(valor("http_req_duration{fase:carga}", "max"))}`,
     `Metas (falhas < 1%, p95 < 800 ms): ${Object.values(m).some((x) => x.thresholds && Object.values(x.thresholds).some((t) => !t.ok)) ? "NÃO atingidas" : "atingidas"}`,
+    "Por rota (mediana / p95 / máximo):",
+    ...NOMES.map((nome) => {
+      const chave = `http_req_duration{fase:carga,rota:${nome}}`;
+      return `  ${nome.padEnd(30)} ${ms(valor(chave, "med"))} / ${ms(valor(chave, "p(95)"))} / ${ms(valor(chave, "max"))}`;
+    }),
     "",
   ];
   return {
     stdout: linhas.join("\n"),
-    [`loadtest/resultados/${NOME}-${quando}.json`]: JSON.stringify(data, null, 2),
+    [`loadtest/resultado-${NOME}-${quando}.json`]: JSON.stringify(data, null, 2),
   };
 }
