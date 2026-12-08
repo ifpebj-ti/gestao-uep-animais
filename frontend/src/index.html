@@ -46,7 +46,7 @@
       <div id="googleButtonContainer" class="google-btn-slot"></div>
       <div class="auth-divider">ou</div>
       <div class="auth-error hidden" id="loginError">E-mail ou senha inválidos.</div>
-      <form id="loginForm" data-submit="handleLogin" data-args="@event">
+      <form id="loginForm" method="post" data-submit="handleLogin" data-args="@event">
         <div class="auth-field">
           <label for="loginEmail">E-mail</label>
           <input id="loginEmail" name="email" type="email" placeholder="seuemail@exemplo.com" required>
@@ -68,7 +68,7 @@
       <h2>Criar conta</h2>
       <p class="sub">Preencha seus dados para acessar o SISGEP.</p>
       <div class="auth-error hidden" id="cadError"></div>
-      <form id="cadastroForm" data-submit="handleCadastro" data-args="@event">
+      <form id="cadastroForm" method="post" data-submit="handleCadastro" data-args="@event">
         <div class="auth-field">
           <label for="cadNome">Nome completo</label>
           <input id="cadNome" name="nome" type="text" placeholder="Seu nome completo" required>
@@ -97,7 +97,7 @@
       <p class="sub">Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.</p>
       <div class="auth-error hidden" id="esqueciError" role="alert"></div>
       <div class="auth-ok hidden" id="esqueciOk" role="status"></div>
-      <form id="esqueciForm" data-submit="handleEsqueciSenha" data-args="@event">
+      <form id="esqueciForm" method="post" data-submit="handleEsqueciSenha" data-args="@event">
         <div class="auth-field">
           <label for="esqueciEmail">E-mail</label>
           <input id="esqueciEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="seuemail@exemplo.com" required>
@@ -113,7 +113,7 @@
       <h2>Criar nova senha</h2>
       <p class="sub">Escolha uma senha com pelo menos 6 caracteres.</p>
       <div class="auth-error hidden" id="redefinirError" role="alert"></div>
-      <form id="redefinirForm" data-submit="handleRedefinirSenha" data-args="@event">
+      <form id="redefinirForm" method="post" data-submit="handleRedefinirSenha" data-args="@event">
         <div class="auth-field"><label for="redSenha">Nova senha</label><input id="redSenha" type="password" autocomplete="new-password" placeholder="••••••••" required></div>
         <div class="auth-field"><label for="redSenha2">Confirmar nova senha</label><input id="redSenha2" type="password" autocomplete="new-password" placeholder="••••••••" required></div>
         <button type="submit" class="auth-submit" id="btnRedefinir">Salvar nova senha</button>
