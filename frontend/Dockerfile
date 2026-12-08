@@ -18,6 +18,18 @@ COPY nginx-cache.conf /etc/nginx/conf.d/01-cache.conf
 COPY docker-entrypoint.d/40-generate-api-config.sh /docker-entrypoint.d/40-generate-api-config.sh
 RUN chmod +x /docker-entrypoint.d/40-generate-api-config.sh
 
+# Roda como o usuario "nginx" (ja existe na imagem oficial), nao como root
+# (#185): se o nginx for comprometido, o invasor nao ganha root no container.
+# Sem root, o nginx precisa gravar o PID em /tmp, os temporarios em
+# /var/cache/nginx e, na subida, o js/config.js (so esse arquivo, o resto do
+# site continua so leitura). A porta 80 continua: o Docker (20.10+) libera
+# portas baixas para usuario comum dentro do container.
+RUN sed -i -e 's,^pid .*,pid /tmp/nginx.pid;,' -e '/^user /d' /etc/nginx/nginx.conf \
+ && touch /usr/share/nginx/html/js/config.js \
+ && chown nginx:nginx /usr/share/nginx/html/js/config.js \
+ && chown -R nginx:nginx /var/cache/nginx
+USER nginx
+
 EXPOSE 80
 
 CMD ["nginx", "-g", "daemon off;"]
