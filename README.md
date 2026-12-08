@@ -262,7 +262,7 @@ Para ligar, na VM, na pasta do projeto:
    docker compose up -d && docker compose up -d --force-recreate caddy
    ```
 4. Entre em `https://painel.<domínio>` com o usuário `admin` e a senha do
-   arquivo. Em **Settings**, desmarque o envio de estatísticas anônimas.
+   arquivo.
 
 - Quem entra no Portainer controla o Docker da VM: não compartilhe a senha
   fora da equipe.
