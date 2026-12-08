@@ -44,12 +44,12 @@ docker run -d --name "$CONTEINER" \
   -e POSTGRES_USER="$DONO" -e POSTGRES_PASSWORD=teste -e POSTGRES_DB=restauracao \
   "$IMAGEM" > /dev/null
 
-for _ in $(seq 1 30); do
-  docker exec "$CONTEINER" pg_isready -U "$DONO" -d restauracao > /dev/null 2>&1 && break
+# pela rede (-h 127.0.0.1): enquanto cria o banco, o Postgres só atende pelo
+# socket local e reinicia no fim; pela rede, só responde quando está pronto
+for _ in $(seq 1 60); do
+  docker exec "$CONTEINER" pg_isready -h 127.0.0.1 -U "$DONO" -d restauracao > /dev/null 2>&1 && break
   sleep 1
 done
-# o pg_isready responde antes de o script de criação do banco terminar
-sleep 3
 
 echo "Restaurando..."
 INICIO=$(date +%s)
