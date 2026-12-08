@@ -19,6 +19,7 @@ __pycache__/
 .DS_Store
 
 loadtest/resultado*.json
+loadtest/resultados/
 
 # Cobertura de testes (c8 e pytest-cov)
 coverage/
