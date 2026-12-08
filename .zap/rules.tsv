@@ -6,5 +6,6 @@
 10027	INFO	(Suspicious Comments: informativo; comentários do código do front, sem segredo)
 10109	INFO	(Modern Web Application: informativo)
 10049	INFO	(Storable/Non-Storable Content: informativo; o cache do front é no-cache de propósito)
+10202	IGNORE	(Absence of Anti-CSRF Tokens: os formulários não são enviados pelo navegador, o JS chama a API; a API barra CSRF com cookie SameSite=Strict e conferência de Origin)
 10062	FAIL	(PII Disclosure: risco alto)
 10097	FAIL	(Hash Disclosure: risco alto)
