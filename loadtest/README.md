@@ -5,7 +5,7 @@ gargalos e qual componente falha primeiro (#52).
 
 | Script | Para quê |
 |---|---|
-| `k6-carga.js` | Os três cenários abaixo, com resumo no terminal e o resultado completo em `loadtest/resultados/` (fora do Git) |
+| `k6-carga.js` | Os três cenários abaixo, com resumo no terminal e o resultado completo em `loadtest/resultado-*.json` (fora do Git) |
 | `k6-smoke.js` | Fumaça rápida: poucos usuários por 80 s, para conferir que a API responde depois de um deploy |
 
 ## Cenários
