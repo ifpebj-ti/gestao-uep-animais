@@ -309,8 +309,8 @@ pip install -r requirements-dev.txt
 flake8 scripts/ --max-line-length=100
 pytest test/ -v
 
-# Teste de carga básico (k6 instalado; rode de uma rede sem filtro)
-k6 run -e EMAIL=<e-mail> -e SENHA=<senha> loadtest/k6-smoke.js
+# Teste de carga (cenários, roteiro e análise em loadtest/README.md)
+k6 run -e CENARIO=baixa loadtest/k6-carga.js   # com K6_EMAIL e K6_SENHA no ambiente
 
 # Frontend
 cd frontend
