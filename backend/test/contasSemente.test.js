@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEMO_USERS, resolverContaSemente } from "../src/db/contasSemente.js";
+import { DEMO_USERS, resolverContaSemente, erroSenhaPadraoEmProducao } from "../src/db/contasSemente.js";
 
 const admin = DEMO_USERS.find((c) => c.role === "ADMIN");
 
@@ -37,4 +37,14 @@ test("usaSenhaPadraoPublica: só em produção, só para a conta semente com a s
   const comEmail = { ...prod, SEED_ADMIN_EMAIL: "diretoria@ifpe.edu.br" };
   assert.equal(usaSenhaPadraoPublica("diretoria@ifpe.edu.br", "admin123", comEmail), true);
   assert.equal(usaSenhaPadraoPublica(undefined, "admin123", prod), false);
+});
+
+test("erroSenhaPadraoEmProducao: sem conta com senha padrão, a migração segue", () => {
+  assert.equal(erroSenhaPadraoEmProducao([]), null);
+});
+
+test("erroSenhaPadraoEmProducao: com senha padrão, para e diz como trocar sem o backend de pé", () => {
+  const erro = erroSenhaPadraoEmProducao(["admin@ifpe.edu.br", "aluno@ifpe.edu.br"]);
+  assert.ok(erro.message.includes("admin@ifpe.edu.br, aluno@ifpe.edu.br"));
+  assert.ok(erro.message.includes("docker compose run --rm backend node src/db/redefinir-senha.js <email>"));
 });
