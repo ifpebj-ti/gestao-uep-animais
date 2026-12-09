@@ -143,6 +143,16 @@ export const estoqueService = {
     return estoqueRepository.findMovimentacoes(uepId, filtros);
   },
 
+  /* DELETE /ueps/:uepId/estoque/movimentacoes/:id — para lançamento feito
+     por engano: apaga e desfaz o efeito no saldo. */
+  async apagarMovimentacao(uepIdRaw, movimentacaoIdRaw) {
+    const uepId = parseId(uepIdRaw, "uepId");
+    const movimentacaoId = parseId(movimentacaoIdRaw, "movimentacaoId");
+    const apagada = await estoqueRepository.apagarMovimentacao(uepId, movimentacaoId);
+    if (!apagada) throw ApiError.notFound("Movimentação não encontrada nesta UEP.");
+    return apagada;
+  },
+
   // `responsavel` nunca vem do corpo: o repository grava created_by e a
   // listagem resolve o nome pelo JOIN com users.
   async registrarMovimentacao(uepIdRaw, body = {}, createdBy) {
