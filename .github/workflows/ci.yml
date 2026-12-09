@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# So leitura do codigo para todos os jobs. Quem precisa de mais declara no
+# proprio job: docker (packages: read) e badges-cobertura (contents: write).
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   IMAGE_PREFIX: ghcr.io/${{ github.repository }}
