@@ -37,6 +37,11 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Testes: cobertura mínima exigida no CI sobe para 70% de linhas no frontend (hoje ~78%, com testes novos de cadastro de animal, movimentação de estoque, envio de documento, novo integrante, novo acesso de Professor e relatórios) e para 90% no serviço de dados (hoje 100%) (#246)
 - Frontend: o nginx deixa de registrar como erro cada arquivo inexistente (`log_not_found off`); os robôs que testam `/.env`, `/.git/config` e afins só aparecem como 404 no log de acesso (#51)
 - DevOps: o painel do Grafana busca só erros de verdade (nível error ou pior no log de cada serviço, ou resposta 5xx), em vez de qualquer linha com "erro" no texto (#51)
+- Backend: ESLint atualizado para a versão 10 (#313)
+- Documentação: README e Wiki conferidos com o código atual: versões (Node 25 nas imagens, 22 no CI), serviço de dados só com `/health`, Cloudflare, Alloy e Portainer na arquitetura, job `test-frontend` e CodeQL na esteira, MER com as tabelas das migrações 009 a 021, metas de cobertura atuais e sessão de 2 h renovada até 12 h
+
+### Corrigido
+- Frontend: apontamentos de qualidade do CodeQL: condição sempre igual ao montar os filtros das movimentações (os endereços gerados não mudam) e função sem uso nos testes (#315)
 
 ## [0.5.0] - 2026-12-05
 

@@ -24,10 +24,11 @@ reduzindo erros de censo de rebanho, estoque e geração de relatórios.
 | Camada          | Tecnologia                                      |
 |-----------------|-------------------------------------------------|
 | Front-end       | HTML, CSS, JavaScript (servido via Nginx)       |
-| Back-end        | Node.js 20 + Express (API REST, JWT, RBAC)      |
+| Back-end        | Node.js 25 + Express (API REST, JWT em cookie HttpOnly, RBAC) |
 | Dados           | Python 3.12 + Flask (só saúde, ADR 0019)        |
 | Banco de dados  | PostgreSQL 16                                   |
-| Infraestrutura  | Docker, Docker Compose, GitHub Actions, GHCR    |
+| Infraestrutura  | Docker, Docker Compose, GitHub Actions, GHCR, Caddy, Cloudflare |
+| Operação        | Grafana Cloud (Alloy), Portainer CE, backup criptografado com age |
 
 ## Estrutura do repositório
 
@@ -53,33 +54,40 @@ Visão geral dos componentes e de como falam entre si. Detalhes na [Wiki](../../
 flowchart LR
     U([Usuário<br/>navegador])
     G([Google OAuth<br/>contas institucionais IFPE])
+    CF["Cloudflare<br/>DNS, proxy e anti-DDoS"]
+    GC([Grafana Cloud<br/>métricas, logs e traces])
 
     subgraph VM["VM Oracle · Docker Compose"]
         C["Caddy<br/>HTTPS Let's Encrypt<br/>proxy reverso"]
         F["Frontend<br/>Nginx + HTML/CSS/JS"]
-        B["Backend<br/>Node.js 20 + Express<br/>JWT + RBAC"]
-        D["Serviço de dados<br/>Python 3.12 + Flask"]
+        B["Backend<br/>Node.js 25 + Express<br/>JWT em cookie HttpOnly + RBAC"]
+        D["Serviço de dados<br/>Python 3.12 + Flask<br/>só /health"]
         DB[("PostgreSQL 16")]
+        P["Portainer CE<br/>gerenciamento"]
+        A["Grafana Alloy<br/>agente"]
     end
 
-    U -->|"HTTPS<br/>APP_DOMAIN"| C
-    U -->|"HTTPS<br/>api.APP_DOMAIN"| C
+    U -->|"HTTPS<br/>APP_DOMAIN, api. e painel."| CF
+    CF -->|"portas 80 e 443<br/>só faixas da Cloudflare"| C
     C -->|páginas estáticas| F
     C -->|API REST| B
+    C -->|painel.APP_DOMAIN| P
     B -->|SQL| DB
     B -->|valida login| G
-    D -.->|relatórios, em evolução| DB
+    B -.->|traces OTLP| A
+    A -->|envia| GC
 ```
 
-O navegador carrega as telas pelo domínio principal e chama a API pelo subdomínio `api.`, ambos atendidos pelo mesmo Caddy (ver [`Caddyfile`](./Caddyfile)). O serviço de dados não é exposto pelo proxy.
+O navegador carrega as telas pelo domínio principal e chama a API pelo subdomínio `api.`, ambos atendidos pelo mesmo Caddy (ver [`Caddyfile`](./Caddyfile)). Em produção, todo acesso passa antes pela Cloudflare (ADR 0016). O serviço de dados não é exposto pelo proxy e só responde `GET /health` (ADR 0019).
 
 ### Fluxo de entrega (CI/CD e segurança)
 
 ```mermaid
 flowchart LR
     DEV([Dev]) -->|Pull Request| GH[GitHub]
-    GH --> CI["ci.yml<br/>lint · SAST Semgrep · testes<br/>migrações · imagens (PR)"]
+    GH --> CI["ci.yml<br/>lint · SAST Semgrep · testes<br/>frontend · migrações · imagens (PR)"]
     GH --> SEC["security.yml<br/>SCA · Gitleaks · ZAP"]
+    GH --> CQ["CodeQL<br/>configuração padrão do GitHub"]
     GH -->|merge na main| CD["cd.yml<br/>Trivy · publicação · release"]
     CD -->|imagens amd64 e arm64| GHCR[(GHCR)]
     GHCR -->|docker compose pull| VM[VM Oracle]
@@ -88,22 +96,27 @@ flowchart LR
 | Componente | Responsabilidade |
 |------------|------------------|
 | Caddy | HTTPS automático e roteamento por domínio (frontend e API) |
-| Frontend | Telas por perfil (aluno, técnico, estagiário, professor, diretoria); chama a API com JWT |
+| Cloudflare | DNS com DNSSEC, proxy na frente da VM e proteção contra DDoS (ADR 0016) |
+| Frontend | Telas por perfil (aluno, técnico, estagiário, professor, diretoria); chama a API com o cookie de sessão |
 | Backend | API REST, autenticação (JWT / Google), controle de acesso por perfil, regras de negócio e migrations |
-| Serviço de dados | Relatórios e processamento de dados do rebanho/estoque (hoje expõe `/health`) |
-| PostgreSQL | Banco único, volume persistente |
+| Serviço de dados | Só `GET /health`; o escopo e o que uma rota nova precisa estão no ADR 0019 |
+| PostgreSQL | Banco único, volume persistente, backup diário criptografado fora da VM (ADR 0014) |
+| Grafana Alloy | Envia métricas, logs e traces ao Grafana Cloud (ADR 0017) |
+| Portainer CE | Gerencia os contêineres pelo navegador em `painel.<domínio>` (ADR 0018) |
 
 
 ## Documentação
 
 Toda a documentação do projeto está na [Wiki](../../wiki):
 
-- 📄 Documento de Visão do Projeto
-- 🔍 Análise de Concorrência
-- 🏗️ Arquitetura e Modelagem de Dados
-- 🛡️ Modelagem de Ameaças
+- 📄 Documento de Visão do Projeto e Análise de Concorrência
+- 📋 Requisitos e Backlog, e Matriz de Rastreabilidade
+- 🏗️ Arquitetura de Software e Modelagem de Dados (MER)
+- 🛡️ Modelagem de Ameaças, Guia de Segurança e Privacidade e Relatório de Segurança
 - 🔐 Guia de Boas Práticas de Desenvolvimento Seguro
+- 🧪 Estratégia de Testes
 - ⚙️ Guia de Execução, Configuração, Deploy e Operação
+- 📘 Manual de Uso do Sistema
 
 Outros links:
 
@@ -132,7 +145,8 @@ Serviços disponíveis após subir:
 As migrations do banco rodam automaticamente na inicialização do backend.
 
 > As contas de demonstração (uma por perfil) são criadas apenas para desenvolvimento.
-> Consulte `backend/.env.example`. Nunca use essas credenciais em produção.
+> Consulte `backend/.env.example`. Nunca use essas credenciais em produção: lá, a migração
+> para com erro se uma conta semente ainda tiver a senha padrão (ADR 0020).
 
 ## Como rodar em produção
 
@@ -322,6 +336,9 @@ cd frontend
 npm install
 npm run lint:html
 npm run lint:css
+npx playwright install chromium
+npm run test:e2e        # testes de interface (Playwright), sem medir cobertura
+npm run test:coverage   # os mesmos testes, falhando abaixo de 70% de linhas
 ```
 
 ## Esteira de CI/CD
@@ -333,10 +350,11 @@ A esteira tem dois workflows, cada um com o seu badge no topo deste README.
 1. **Lint** — ESLint (backend), flake8 (dados), HTMLHint e Stylelint (frontend)
 2. **SAST** — Semgrep bloqueia achados de severidade ERROR
 3. **Build** — validação de sintaxe e compilação de cada serviço
-4. **Testes** — testes automatizados do backend e do serviço de dados
-5. **Migrações** — executa as migrations contra um PostgreSQL real, checa idempotência, roda o smoke test da API e os testes de integração com cobertura mínima de 90% (branches 85%) (relatório publicado como artefato `cobertura-backend`)
-6. **Imagens (só em pull request)** — build de cada serviço, análise Trivy e build multiplataforma (amd64 e arm64), sem publicar
-7. **Badges de cobertura (só na `main`)** — gera `coverage-lines` e `coverage-branches` a partir do relatório do c8 e publica na branch `badges`, lida pelos badges do topo
+4. **Testes** — testes unitários do backend e do serviço de dados (cobertura mínima de 90% no serviço de dados)
+5. **Testes do frontend** — Playwright com Chromium e axe-core, com a API simulada; falha abaixo de 70% de linhas (relatório publicado como artefato `cobertura-frontend`)
+6. **Migrações** — executa as migrations contra um PostgreSQL real, checa idempotência, roda o smoke test da API e os testes de integração com cobertura mínima de 90% (branches 85%) (relatório publicado como artefato `cobertura-backend`)
+7. **Imagens (só em pull request)** — build de cada serviço, análise Trivy e build multiplataforma (amd64 e arm64), sem publicar
+8. **Badges de cobertura (só na `main`)** — gera `coverage-lines` e `coverage-branches` a partir do relatório do c8 e publica na branch `badges`, lida pelos badges do topo
 
 **CD** — [`cd.yml`](./.github/workflows/cd.yml): roda a cada push na `main` e em tags `vX.Y.Z`:
 
@@ -345,6 +363,10 @@ A esteira tem dois workflows, cada um com o seu badge no topo deste README.
 
 O workflow [`security.yml`](./.github/workflows/security.yml) roda em PRs e na `main`, e toda segunda-feira:
 **SCA** (`npm audit` e `pip-audit`), **dependency-review**, **Gitleaks** (histórico do Git) e **OWASP ZAP baseline** (DAST passivo).
+
+O **CodeQL**, na configuração padrão do GitHub, analisa o JavaScript, o Python e os próprios workflows a cada push e PR; os alertas ficam em **Security → Code scanning**.
+
+Todos os workflows declaram permissões mínimas para o `GITHUB_TOKEN`: só leitura por padrão, e cada job que precisa de mais declara no próprio bloco.
 
 Tags de imagem publicadas: `main` e `sha-<commit>` a cada push na `main`; `X.Y.Z`, `X.Y` e `latest` em cada release (`vX.Y.Z`).
 
@@ -359,11 +381,11 @@ docker buildx imagetools inspect ghcr.io/ifpebj-ti/gestao-uep-animais/backend:ma
 
 - Dependências monitoradas semanalmente pelo **Dependabot** (npm, pip, Docker e GitHub Actions)
 - Imagens analisadas pelo **Trivy** antes da publicação, publicadas com SBOM e attestation de proveniência assinada
-- Autenticação via JWT (HS256 fixo) e login com Google restrito a contas institucionais IFPE
+- Autenticação via JWT (HS256 fixo) em cookie `HttpOnly`, `Secure` e `SameSite=Strict`, com sessão de 2 h renovada pelo uso até 12 h, e login com Google restrito a contas institucionais IFPE
 - Sessão revogável: trocar a senha ou sair pela API derruba os tokens anteriores da conta
 - Limite de tentativas de login por conta e por IP (429 com `Retry-After`), login com tempo e mensagem constantes, e senha padrão de demonstração bloqueada em produção
 - Recuperação de senha por e-mail com link de uso único, e política de senha (8 a 72 bytes, letras e números, sem senhas conhecidas)
-- Trilha de auditoria somente inserção para logins e toda escrita da API, consultável pela Diretoria em `GET /api/auditoria`
+- Trilha de auditoria somente inserção para logins e toda escrita da API, consultável pela Diretoria em `GET /api/auditoria`; nas ações críticas (excluir e restaurar UEP, mudar conta de terceiro, comandos da VM) o registro entra na mesma transação da ação (ADR 0020)
 - Exclusão lógica de UEP com confirmação no backend; autocadastro público desligado
 - Documentos enviados só como PDF de verdade, sem conteúdo executável (JavaScript, ações automáticas, anexos), e com cota por conta
 - Cabeçalhos de segurança na própria API, CORS conferido na subida e limite de relatórios por minuto
@@ -372,7 +394,7 @@ docker buildx imagetools inspect ghcr.io/ifpebj-ti/gestao-uep-animais/backend:ma
 - Domínio com DNSSEC e registro CAA (só a Let's Encrypt e as autoridades da Cloudflare emitem certificado), contra desvio de DNS e certificado emitido para impostor
 - Domínio atrás da Cloudflare contra DDoS, com a VM aceitando conexões web só da Cloudflare e o IP real do usuário preservado para o limite de tentativas
 - Segredos fora do repositório (`.env` com `chmod 600`) e varredura de segredos (Secret Scanning) ativa no GitHub
-- SAST (Semgrep), SCA, varredura de segredos no histórico (Gitleaks) e DAST (ZAP) rodando no CI
+- SAST (Semgrep e CodeQL), SCA, varredura de segredos no histórico (Gitleaks) e DAST (ZAP) rodando no CI
 - Testes de autenticação, autorização e injeção na API com Bruno e relatórios do ZAP em [`docs/seguranca`](./docs/seguranca)
 
 Veja a Modelagem de Ameaças e o Guia de Boas Práticas na [Wiki](../../wiki).
