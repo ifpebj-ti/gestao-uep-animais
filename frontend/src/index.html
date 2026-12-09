@@ -267,6 +267,7 @@
       <div class="u-linha-10 u-quebra">
         <button class="btn outline" type="button" data-click="abrirModalInsumo"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Cadastrar insumo</button>
         <button class="btn" type="button" data-click="abrirModalMovimentacao"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Registrar Entrada / Saída</button>
+        <button class="btn outline" type="button" id="btnInsumosExcluidos" data-click="abrirInsumosExcluidos"><svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg> Excluídos</button>
       </div>
     </div>
     <table class="u-mb-30">
@@ -655,6 +656,22 @@
         <button type="submit" class="dlg-btn principal" id="btnSalvarMembro">Salvar</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Insumos excluídos: a exclusão é lógica (o histórico fica); daqui dá para restaurar -->
+<div id="modalInsumosExcluidos" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="insumosExcluidosTitulo">
+  <div class="dlg dlg-largo">
+    <h2 class="dlg-titulo" id="insumosExcluidosTitulo">Insumos excluídos</h2>
+    <p class="dlg-texto u-mb-12">As movimentações deles continuam no histórico e nos relatórios. Ao restaurar, o insumo volta para a lista com o mesmo saldo.</p>
+    <div class="auth-error hidden u-largura-livre u-mb-12" id="insumosExcluidosError" role="alert"></div>
+    <table>
+      <thead><tr><th>Insumo</th><th>Saldo</th><th>Excluído em</th><th>Ações</th></tr></thead>
+      <tbody id="tabelaInsumosExcluidos"><tr><td colspan="4">Carregando…</td></tr></tbody>
+    </table>
+    <div class="dlg-acoes">
+      <button type="button" class="dlg-btn" data-click="fecharInsumosExcluidos">Fechar</button>
+    </div>
   </div>
 </div>
 

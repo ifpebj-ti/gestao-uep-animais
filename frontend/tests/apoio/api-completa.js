@@ -19,7 +19,7 @@ function novoEstado() {
     documentos: [],
     usuariosCriados: [],   // corpo de cada POST /users
     relatorioFalha: null,  // { status, error }: o próximo relatório responde com erro
-    deleteInsumoExiste: false, // o backend ainda não tem DELETE de insumo
+    insumosExcluidos: [],      // exclusão lógica: DELETE move o insumo para cá
     recuperacao: false,        // nem as rotas de recuperação de senha
     tokenVencido: false,       // simula sessão vencida em /users/me
     unicaDiretoria: false,     // DELETE /users/me responde 409 (última conta ativa da Diretoria)
@@ -81,12 +81,30 @@ async function mockarApiCompleta(page, estado, usuario) {
       return json(201, novo);
     }
     if (/^\/ueps\/\d+\/animais$/.test(p)) return json(200, { data: estado.animais, page: 1, totalPages: 1, total: estado.animais.length, offset: 0 });
+    if (/^\/ueps\/\d+\/insumos\/excluidos$/.test(p)) return json(200, estado.insumosExcluidos);
+    if ((r = p.match(/^\/ueps\/\d+\/insumos\/(\d+)\/restaurar$/))) {
+      const alvo = estado.insumosExcluidos.filter(function (i) { return String(i.id) === r[1]; })[0];
+      if (estado.insumos.some(function (i) { return i.nome === alvo.nome; })) return json(409, { error: 'Já existe um insumo ativo com o nome "' + alvo.nome + '" nesta UEP.' });
+      estado.insumosExcluidos = estado.insumosExcluidos.filter(function (i) { return i !== alvo; });
+      delete alvo.excluido_em;
+      estado.insumos.push(alvo);
+      return json(200, alvo);
+    }
     if (/^\/ueps\/\d+\/insumos\/\d+$/.test(p)) {
       if (m === 'PATCH') {
         Object.assign(estado.insumos[0], { nome: corpo.nome, unidade: corpo.unidade, estoque_minimo: corpo.estoqueMinimo, consumo_medio_diario: corpo.consumoMedioDiario });
         return json(200, estado.insumos[0]);
       }
-      if (m === 'DELETE') { if (!estado.deleteInsumoExiste) return json(404, { error: 'Rota não encontrada' }); estado.insumos = []; return json(204); }
+      if (m === 'DELETE') {
+        estado.insumos.forEach(function (i) { i.excluido_em = '2026-12-01T12:00:00Z'; estado.insumosExcluidos.push(i); });
+        estado.insumos = [];
+        return json(204);
+      }
+    }
+    if (/^\/ueps\/\d+\/insumos$/.test(p) && m === 'POST') {
+      const novo = { id: 50 + estado.insumos.length, uep_id: 1, nome: corpo.nome, unidade: corpo.unidade, saldo_atual: corpo.saldoInicial || 0, estoque_minimo: corpo.estoqueMinimo, consumo_medio_diario: corpo.consumoMedioDiario };
+      estado.insumos.push(novo);
+      return json(201, novo);
     }
     if (/^\/ueps\/\d+\/insumos$/.test(p)) return json(200, estado.insumos);
     if (/estoque\/(movimentacoes|alertas)$/.test(p)) return json(200, []);
