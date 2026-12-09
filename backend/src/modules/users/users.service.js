@@ -310,8 +310,16 @@ export const usersService = {
       throw ApiError.badRequest("A nova senha precisa ser diferente da atual.");
     }
     await usersRepository.updatePassword(conta.id, await bcrypt.hash(novaSenha, SALT_ROUNDS));
-    const atualizada = await usersRepository.findCredenciaisById(conta.id);
-    return { token: tokenDeSessao(atualizada) };
+  },
+
+  /* Sessão nova depois de trocar a própria senha: as outras caíram
+     (sessao_versao subiu) e esta continua. Lê só o que vai no token, sem o
+     hash da senha, e fica fora da troca de senha de propósito: o que a troca
+     de senha devolvia era tratado como dado de senha até chegar ao cookie. */
+  async novaSessao(actorId) {
+    const conta = await usersRepository.findAuthById(actorId);
+    if (!conta || !conta.ativo) throw ApiError.unauthorized("Sessão encerrada. Entre novamente.");
+    return tokenDeSessao(conta);
   },
 
   async removeSelf(actorId, { senhaAtual } = {}) {
