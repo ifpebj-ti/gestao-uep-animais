@@ -1,0 +1,172 @@
+// Telas que ainda não tinham teste: cadastro de animal, movimentação de estoque, envio de
+// documento, novo integrante da equipe, novo acesso de Professor e relatórios (#246).
+// API simulada (apoio/api-completa.js).
+const { test, expect } = require('./apoio/fixtures');
+const { mockarApiCompleta, novoEstado, PROF, DIRETORIA } = require('./apoio/api-completa');
+
+const PDF = { name: 'nota.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 teste') };
+
+async function entrar(page, usuario) {
+  const estado = novoEstado();
+  await mockarApiCompleta(page, estado, usuario);
+  await page.goto('/');
+  await page.fill('#loginEmail', usuario.email);
+  await page.fill('#loginSenha', 'senha123');
+  await page.click('#loginForm button[type=submit]');
+  return estado;
+}
+async function noSetor(page, usuario) {
+  const estado = await entrar(page, usuario);
+  await page.locator('#setorGrid .setor-tile', { hasText: 'Bovinocultura' }).click();
+  await expect(page.locator('#app')).toBeVisible();
+  return estado;
+}
+function comoProfessor(page) { return noSetor(page, PROF); }
+function comoDiretoria(page) { return noSetor(page, DIRETORIA); }
+function chamada(estado, metodo, caminho) {
+  return estado.chamadas.filter(function (c) { return c.m === metodo && c.p === caminho; }).pop();
+}
+
+test.describe('rebanho e estoque', function () {
+  test('cadastrar animal envia os campos preenchidos e mostra o animal na lista', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    await page.locator('#tab-rebanho').click();
+    await page.getByRole('button', { name: /Novo Cadastro/ }).click();
+    await expect(page.locator('#modalAnimal')).toBeVisible();
+    await expect(page.locator('#btnRemoverAnimal')).toBeHidden();
+    await page.fill('#anBrinco', 'B-300');
+    await page.selectOption('#anCategoria', { index: 1 });
+    await page.selectOption('#anSexo', { index: 1 });
+    await page.fill('#anRaca', 'Girolando');
+    await page.fill('#anNasc', '2025-03-10');
+    await page.selectOption('#anStatus', 'EM_CRESCIMENTO');
+    await page.fill('#anObs', 'Veio da feira');
+    await page.click('#btnSalvarAnimal');
+    await expect(page.locator('#modalAnimal')).toBeHidden();
+    const post = chamada(estado, 'POST', '/ueps/1/animais');
+    expect(post.corpo).toMatchObject({ brinco: 'B-300', raca: 'Girolando', dataNascimento: '2025-03-10', statusReprodutivo: 'EM_CRESCIMENTO', observacoes: 'Veio da feira' });
+    await expect(page.locator('#tabelaAnimais tr', { hasText: 'B-300' })).toBeVisible();
+  });
+
+  test('registrar movimentação: insumo já escolhido, unidade no rótulo e POST com os valores', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    await page.locator('#tab-estoque').click();
+    await page.locator('#tabelaInsumos tr', { hasText: 'Ração bovina' }).getByRole('button', { name: 'movimentar' }).click();
+    await expect(page.locator('#modalMovimentacao')).toBeVisible();
+    await expect(page.locator('#movInsumo')).toHaveValue('1');
+    await expect(page.locator('#movUnidadeLabel')).toHaveText('(kg)');
+    await expect(page.locator('#movData')).not.toHaveValue('');
+    await page.selectOption('#movTipo', 'SAIDA');
+    await page.fill('#movQuantidade', '12.5');
+    await page.fill('#movObs', 'trato da manhã');
+    await page.click('#btnSalvarMovimentacao');
+    await expect(page.locator('#modalMovimentacao')).toBeHidden();
+    const post = chamada(estado, 'POST', '/ueps/1/estoque/movimentacoes');
+    expect(post.corpo).toMatchObject({ insumoId: 1, tipo: 'SAIDA', quantidade: 12.5, observacao: 'trato da manhã' });
+  });
+});
+
+test.describe('documentos', function () {
+  test('professor envia um PDF, recusa outro tipo e vê o envio na lista', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    await page.locator('#tab-notas').click();
+    await expect(page.locator('#listaDocumentos')).toContainText('ainda não enviou');
+
+    await page.setInputFiles('#docArquivo', { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('png') });
+    await page.click('#btnEnviarDoc');
+    await expect(page.locator('#documentosErro')).toBeVisible();
+    await expect(page.locator('#documentosErroTitulo')).toHaveText('Arquivo inválido');
+
+    await page.setInputFiles('#docArquivo', PDF);
+    await page.fill('#docDescricao', 'NF ração outubro');
+    await page.click('#btnEnviarDoc');
+    await expect(page.locator('#documentosErro')).toBeHidden();
+    await expect(page.locator('#listaDocumentos')).toContainText('NF enviada');
+    await expect(page.locator('#listaDocumentos')).toContainText('2 KB');
+    expect(chamada(estado, 'POST', '/documentos').corpo).toContain('NF ração outubro');
+  });
+});
+
+test.describe('pessoas', function () {
+  test('professor adiciona integrante à equipe; e-mail repetido mostra o erro da API', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    await page.locator('#tab-equipe').click();
+    await page.fill('#eqNome', 'Técnica Nova');
+    await page.fill('#eqEmail', 'Tecnica@IFPE.test');
+    await page.selectOption('#eqRole', 'tecnico');
+    await page.selectOption('#eqSetor', '1');
+    await page.fill('#eqSenha', 'temp1234');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('#tabelaEquipe tr', { hasText: 'Técnica Nova' })).toBeVisible();
+    expect(estado.usuariosCriados[0]).toEqual({ nome: 'Técnica Nova', email: 'tecnica@ifpe.test', senha: 'temp1234', role: 'TECNICO', uepId: 1 });
+
+    await page.fill('#eqNome', 'Outra Pessoa');
+    await page.fill('#eqEmail', 'repetido@ifpe.test');
+    await page.selectOption('#eqSetor', '1');
+    await page.fill('#eqSenha', 'temp1234');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('#equipeError')).toContainText('Já existe uma conta');
+  });
+
+  test('Diretoria concede acesso de Professor já com uma UEP', async function ({ page }) {
+    const estado = await comoDiretoria(page);
+    await page.locator('#tab-acessos').click();
+    await expect(page.locator('#tabelaAcessos tr', { hasText: 'Profa Ana' })).toBeVisible();
+    await page.fill('#naNome', 'Prof Novo');
+    await page.fill('#naEmail', 'prof.novo@ifpe.test');
+    await page.locator('#naSetorChips select').selectOption('2');
+    await expect(page.locator('#naSetorChips')).toContainText('Cunicultura');
+    await page.fill('#naSenha', 'temp1234');
+    await page.click('#novoAcessoForm button[type=submit]');
+    await expect(page.locator('#tabelaAcessos tr', { hasText: 'Prof Novo' })).toBeVisible();
+    expect(estado.usuariosCriados[0]).toEqual({ nome: 'Prof Novo', email: 'prof.novo@ifpe.test', senha: 'temp1234', role: 'PROFESSOR', uepIds: [2] });
+  });
+});
+
+test.describe('relatórios', function () {
+  test('baixa o PDF com o nome dado pelo servidor e o período escolhido', async function ({ page }) {
+    const estado = await comoDiretoria(page);
+    await page.locator('#tab-relatorios').click();
+    const cartao = page.locator('#relatoriosGrid > *', { hasText: 'Movimentação de estoque' });
+    await expect(cartao).toBeVisible();
+
+    await page.selectOption('#relPeriodo', 'personalizado');
+    await expect(page.locator('#relPeriodoPersonalizado')).toBeVisible();
+    await expect(page.locator('#relDataFim')).not.toHaveValue('');
+    await page.fill('#relDataInicio', '2026-11-01');
+    await page.fill('#relDataFim', '2026-11-30');
+    await page.selectOption('#relSetor', '1');
+
+    const download = page.waitForEvent('download');
+    await cartao.getByRole('button', { name: /PDF/ }).click();
+    expect((await download).suggestedFilename()).toBe('movimentacao-estoque.pdf');
+    const post = chamada(estado, 'POST', '/relatorios/movimentacao-estoque/gerar');
+    expect(post.corpo).toEqual({ formato: 'pdf', uepId: 1, dataInicio: '2026-11-01', dataFim: '2026-11-30' });
+  });
+
+  test('período invertido, erro da API e falha sem mensagem aparecem no aviso', async function ({ page }) {
+    const estado = await comoDiretoria(page);
+    await page.locator('#tab-relatorios').click();
+    const movimentacao = page.locator('#relatoriosGrid > *', { hasText: 'Movimentação de estoque' });
+
+    await page.selectOption('#relPeriodo', 'personalizado');
+    await page.fill('#relDataInicio', '2026-12-10');
+    await page.fill('#relDataFim', '2026-12-01');
+    await movimentacao.getByRole('button', { name: /PDF/ }).click();
+    await expect(page.locator('#relatoriosErroTexto')).toContainText('data inicial não pode ser depois');
+
+    await page.fill('#relDataInicio', '');
+    await movimentacao.getByRole('button', { name: /PDF/ }).click();
+    await expect(page.locator('#relatoriosErroTexto')).toContainText('Informe a data inicial');
+
+    estado.relatorioFalha = { status: 429, error: 'Muitos relatórios em pouco tempo.' };
+    const censo = page.locator('#relatoriosGrid > *', { hasText: 'Censo geral' });
+    await censo.getByRole('button', { name: /PDF/ }).click();
+    await expect(page.locator('#relatoriosErroTexto')).toContainText('Muitos relatórios');
+
+    estado.relatorioFalha = { status: 500 };
+    await censo.getByRole('button', { name: /PDF/ }).click();
+    await expect(page.locator('#relatoriosErroTexto')).not.toContainText('Muitos relatórios');
+    await expect(censo.getByRole('button', { name: /PDF/ })).toBeEnabled();
+  });
+});

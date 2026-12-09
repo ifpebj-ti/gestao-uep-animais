@@ -4,6 +4,7 @@
 const UEPS = [{ id: 1, nome: 'Bovinocultura', tipo: 'BOVINOCULTURA' }, { id: 2, nome: 'Cunicultura', tipo: 'CUNICULTURA' }];
 const PROF = { id: 7, nome: 'Profa Ana', email: 'prof@ifpe.test', role: 'PROFESSOR' };
 const ALUNO = { id: 9, nome: 'Aluno Teste', email: 'aluno@ifpe.test', role: 'ALUNO' };
+const DIRETORIA = { id: 1, nome: 'Diretora Bia', email: 'diretoria@ifpe.test', role: 'ADMIN' };
 
 function novoEstado() {
   return {
@@ -14,6 +15,10 @@ function novoEstado() {
     ],
     insumos: [{ id: 1, uep_id: 1, nome: 'Ração bovina', unidade: 'kg', saldo_atual: 500, estoque_minimo: 100, consumo_medio_diario: 20 }],
     equipe: [{ id: 21, nome: 'Aluno Um', email: 'aluno1@ifpe.test', role: 'ALUNO', ativo: true }],
+    professores: [{ id: 7, nome: 'Profa Ana', email: 'prof@ifpe.test', role: 'PROFESSOR', ativo: true, ueps: [{ id: 1, nome: 'Bovinocultura' }] }],
+    documentos: [],
+    usuariosCriados: [],   // corpo de cada POST /users
+    relatorioFalha: null,  // { status, error }: o próximo relatório responde com erro
     deleteInsumoExiste: false, // o backend ainda não tem DELETE de insumo
     recuperacao: false,        // nem as rotas de recuperação de senha
     tokenVencido: false,       // simula sessão vencida em /users/me
@@ -34,7 +39,9 @@ async function mockarApiCompleta(page, estado, usuario) {
     const json = function (status, corpo) {
       return rota.fulfill({ status: status, contentType: 'application/json', body: corpo === undefined ? '' : JSON.stringify(corpo) });
     };
-    const corpo = req.postData() ? JSON.parse(req.postData()) : null;
+    // multipart (envio de documento) não é JSON: guarda só o texto
+    let corpo = null;
+    try { corpo = req.postData() ? JSON.parse(req.postData()) : null; } catch (e) { corpo = req.postData(); }
     estado.chamadas.push({ m: m, p: p, corpo: corpo });
 
     if (p === '/auth/esqueci-senha') return estado.recuperacao ? json(200, { ok: true }) : json(404, { error: 'Rota não encontrada' });
@@ -55,6 +62,11 @@ async function mockarApiCompleta(page, estado, usuario) {
       if (m === 'DELETE') { estado.animais = estado.animais.filter(function (a) { return String(a.id) !== r[1]; }); return json(204); }
       return json(200, estado.animais.filter(function (a) { return String(a.id) === r[1]; })[0]);
     }
+    if (/^\/ueps\/\d+\/animais$/.test(p) && m === 'POST') {
+      const novo = Object.assign({ id: 200 + estado.animais.length, status_reprodutivo: corpo.statusReprodutivo }, corpo);
+      estado.animais.unshift(novo);
+      return json(201, novo);
+    }
     if (/^\/ueps\/\d+\/animais$/.test(p)) return json(200, { data: estado.animais, page: 1, totalPages: 1, total: estado.animais.length, offset: 0 });
     if (/^\/ueps\/\d+\/insumos\/\d+$/.test(p)) {
       if (m === 'PATCH') {
@@ -66,15 +78,36 @@ async function mockarApiCompleta(page, estado, usuario) {
     if (/^\/ueps\/\d+\/insumos$/.test(p)) return json(200, estado.insumos);
     if (/estoque\/(movimentacoes|alertas)$/.test(p)) return json(200, []);
     if (/^\/ueps\/\d+\/atividades$/.test(p)) return json(200, []);
-    if (p === '/users' && m === 'GET') return json(200, estado.equipe);
+    if (p === '/users' && m === 'GET') return json(200, u.searchParams.get('role') === 'PROFESSOR' ? estado.professores : estado.equipe);
+    if (p === '/users' && m === 'POST') {
+      estado.usuariosCriados.push(corpo);
+      if (corpo.email === 'repetido@ifpe.test') return json(409, { error: 'Já existe uma conta com este e-mail.' });
+      const lista = corpo.role === 'PROFESSOR' ? estado.professores : estado.equipe;
+      lista.push({ id: 300 + lista.length, nome: corpo.nome, email: corpo.email, role: corpo.role, ativo: true, ueps: [] });
+      return json(201, lista[lista.length - 1]);
+    }
+    if ((r = p.match(/^\/relatorios\/([\w-]+)\/gerar$/))) {
+      if (estado.relatorioFalha) { const f = estado.relatorioFalha; estado.relatorioFalha = null; return json(f.status, f.error ? { error: f.error } : undefined); }
+      return rota.fulfill({
+        status: 200, contentType: 'application/pdf', body: '%PDF-1.4 teste',
+        // como no backend (app.js): sem expor, o navegador esconde o header do front
+        headers: { 'Content-Disposition': 'attachment; filename="' + r[1] + '.pdf"', 'Access-Control-Expose-Headers': 'Content-Disposition' }
+      });
+    }
     if (/^\/users\/\d+\/senha$/.test(p)) return json(204);
     if (/^\/users\/\d+$/.test(p)) {
       if (m === 'PATCH') { Object.assign(estado.equipe[0], { nome: corpo.nome, role: corpo.role, ativo: corpo.ativo }); return json(200, estado.equipe[0]); }
       if (m === 'DELETE') { estado.equipe = []; return json(204); }
     }
-    if (p === '/documentos') return json(200, []);
+    if (p === '/documentos' && m === 'POST') {
+      const doc = { id: 500 + estado.documentos.length, tipo: 'NOTA_FISCAL', descricao: 'NF enviada', nome_original: 'nota.pdf', tamanho_bytes: 2048,
+        enviado_por: usuario.id, enviado_por_nome: usuario.nome, uep_id: 1, uep_nome: 'Bovinocultura', created_at: '2026-12-01T12:00:00Z' };
+      estado.documentos.push(doc);
+      return json(201, doc);
+    }
+    if (p === '/documentos') return json(200, estado.documentos);
     return json(404, { error: 'Rota não encontrada' });
   });
 }
 
-module.exports = { mockarApiCompleta, novoEstado, PROF, ALUNO };
+module.exports = { mockarApiCompleta, novoEstado, PROF, ALUNO, DIRETORIA };
