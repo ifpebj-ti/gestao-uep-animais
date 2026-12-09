@@ -27,6 +27,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: painel do Grafana versionado em `grafana/painel-sisgep.json`, com CPU, memória, disco e rede da VM, CPU, memória e disco dos contêineres, requisições, duração e erros da API e erros nos logs (#51)
 
 ### Alterado
+- Testes: cobertura mínima exigida no CI sobe para 70% de linhas no frontend (hoje ~78%, com testes novos de cadastro de animal, movimentação de estoque, envio de documento, novo integrante, novo acesso de Professor e relatórios) e para 90% no serviço de dados (hoje 100%) (#246)
 - Frontend: o nginx deixa de registrar como erro cada arquivo inexistente (`log_not_found off`); os robôs que testam `/.env`, `/.git/config` e afins só aparecem como 404 no log de acesso (#51)
 - DevOps: o painel do Grafana busca só erros de verdade (nível error ou pior no log de cada serviço, ou resposta 5xx), em vez de qualquer linha com "erro" no texto (#51)
 

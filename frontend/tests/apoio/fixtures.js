@@ -23,7 +23,9 @@ const test = base.test.extend({
 
     if (coletar) {
       const dados = await page.coverage.stopJSCoverage();
-      await new MCR.CoverageReport(config).add(dados);
+      // teste que só usa page.request não abre o site e não tem o que somar;
+      // a lista vazia faria o MCR avisar "coverage data must be Array"
+      if (dados.length) await new MCR.CoverageReport(config).add(dados);
     }
     base.expect(page.cspViolacoes, 'bloqueios da Content-Security-Policy durante o teste').toEqual([]);
   }

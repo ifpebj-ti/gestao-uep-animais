@@ -3,7 +3,7 @@ const MCR = require('monocart-coverage-reports');
 const config = require('./cobertura');
 
 // Mínimo de linhas cobertas (%). Suba aos poucos conforme novos testes forem entrando.
-const MINIMO_LINHAS = Number(process.env.COBERTURA_MINIMA || 55);
+const MINIMO_LINHAS = Number(process.env.COBERTURA_MINIMA || 70);
 
 // Erro lançado aqui reprova a execução do Playwright (código de saída 1).
 // process.exitCode = 1 não basta: o Playwright define o próprio código de

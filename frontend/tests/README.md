@@ -20,12 +20,12 @@ npx playwright install chromium     # só na primeira vez
 npm run test:e2e                    # testes, sem cobertura
 npm run test:coverage               # testes + cobertura de js/script.js (relatório em coverage/index.html)
 ```
-A cobertura mínima de linhas é 55% e sobe pela variável `COBERTURA_MINIMA`
-(ex.: `COBERTURA_MINIMA=60 npm run test:coverage`). Valor atual: ~63%.
+A cobertura mínima de linhas é 70% e sobe pela variável `COBERTURA_MINIMA`
+(ex.: `COBERTURA_MINIMA=60 npm run test:coverage`). Valor atual: ~78%.
 
 ## Como escrever um teste novo
 1. `const { test, expect } = require('./apoio/fixtures');` (coleta a cobertura sozinho)
-2. `await mockarApi(page, { ... })` (calendário) ou `mockarApiCompleta(page, estado, usuario)` (animais, insumos, equipe, senha) e `await entrar(page, 'aluno@ifpe.test')` (perfis: `prof@`, `aluno@`, `dir@`)
+2. `await mockarApi(page, { ... })` (calendário) ou `mockarApiCompleta(page, estado, usuario)` (animais, insumos, equipe, senha, documentos, acessos e relatórios; contas `PROF`, `ALUNO` e `DIRETORIA`) e `await entrar(page, 'aluno@ifpe.test')` (perfis: `prof@`, `aluno@`, `dir@`)
 3. Se a tela chamar uma rota nova, adicione a resposta em `tests/apoio/api.js`.
 
 ## CSP nos testes
