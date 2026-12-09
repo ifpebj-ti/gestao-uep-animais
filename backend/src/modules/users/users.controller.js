@@ -1,5 +1,6 @@
 import { usersService } from "./users.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
+import { executarComAuditoria } from "../auditoria/auditoria.service.js";
 import { gravarCookieDeSessao } from "../../utils/sessaoCookie.js";
 import { parseBooleanoOpcional } from "../../utils/validacao.js";
 
@@ -34,12 +35,18 @@ export const usersController = {
   }),
 
   update: asyncHandler(async (req, res) => {
-    const user = await usersService.update(req.user, req.params.id, req.body);
+    // perfil, ativo e UEPs: os campos mudados vão para a trilha; os valores, não
+    const campos = Object.keys(req.body ?? {}).filter((c) => ["nome", "role", "ativo", "uepId", "uepIds"].includes(c));
+    const user = await executarComAuditoria(req, { detalhes: { campos } }, () =>
+      usersService.update(req.user, req.params.id, req.body)
+    );
     res.json(user);
   }),
 
   changePassword: asyncHandler(async (req, res) => {
-    await usersService.changePassword(req.user, req.params.id, req.body);
+    await executarComAuditoria(req, { status: 204, alvoTipo: "users", alvoId: Number(req.params.id) || null }, () =>
+      usersService.changePassword(req.user, req.params.id, req.body)
+    );
     res.status(204).send();
   }),
 
@@ -56,7 +63,7 @@ export const usersController = {
   }),
 
   remove: asyncHandler(async (req, res) => {
-    await usersService.remove(req.user, req.params.id);
+    await executarComAuditoria(req, { status: 204 }, () => usersService.remove(req.user, req.params.id));
     res.status(204).send();
   }),
 };

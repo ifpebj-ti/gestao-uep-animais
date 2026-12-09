@@ -1,6 +1,6 @@
 # 0007. Trilha de auditoria somente inserção
 
-- **Status:** Aceito
+- **Status:** Aceito, complementado pelo [0020](0020-auditoria-transacional-nas-acoes-criticas.md) (ações críticas gravadas na mesma transação)
 - **Data:** 2026-12-01
 
 ## Contexto

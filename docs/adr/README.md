@@ -10,7 +10,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0004](0004-deploy-vm-oracle-caddy.md) | Deploy em VM da Oracle Cloud com Docker Compose e Caddy | Aceito |
 | [0005](0005-observabilidade.md) | Observabilidade por logs em stdout e healthchecks | Substituído por 0017 |
 | [0006](0006-sessao-revogavel-e-protecao-do-login.md) | Sessão revogável e proteção do login | Aceito |
-| [0007](0007-trilha-de-auditoria.md) | Trilha de auditoria somente inserção | Aceito |
+| [0007](0007-trilha-de-auditoria.md) | Trilha de auditoria somente inserção | Aceito, complementado pelo 0020 |
 | [0008](0008-exclusao-logica-de-ueps.md) | Exclusão lógica de UEP com confirmação no backend | Aceito |
 | [0009](0009-entrada-de-contas-e-registro-de-atividades.md) | Entrada de contas sem autocadastro e registro de atividades pela equipe | Aceito |
 | [0010](0010-sessao-em-cookie-httponly.md) | Sessão em cookie HttpOnly | Aceito |
@@ -23,6 +23,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0017](0017-observabilidade-com-grafana-cloud.md) | Observabilidade com Grafana Cloud | Aceito |
 | [0018](0018-portainer-para-gerenciar-os-conteineres.md) | Portainer para gerenciar os contêineres | Aceito |
 | [0019](0019-escopo-do-servico-de-dados.md) | Escopo do serviço de dados: só saúde, com cobertura que diz o que mede | Aceito |
+| [0020](0020-auditoria-transacional-nas-acoes-criticas.md) | Auditoria na mesma transação das ações críticas e migração que recusa senha padrão | Aceito |
 
 ## Como escrever um ADR novo
 

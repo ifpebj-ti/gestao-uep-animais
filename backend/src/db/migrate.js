@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import bcrypt from "bcryptjs";
 import { pool } from "../config/db.js";
-import { DEMO_USERS, resolverContaSemente } from "./contasSemente.js";
+import { DEMO_USERS, resolverContaSemente, erroSenhaPadraoEmProducao } from "./contasSemente.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(__dirname, "migrations");
@@ -30,6 +30,7 @@ async function seedDemoUsers(client) {
     return;
   }
   const producao = process.env.NODE_ENV === "production";
+  const comSenhaPadrao = [];
 
   for (const conta of DEMO_USERS) {
     const { email, senha, usaSenhaPadrao } = resolverContaSemente(conta);
@@ -37,10 +38,7 @@ async function seedDemoUsers(client) {
     const { rows } = await client.query("SELECT id, password_hash FROM users WHERE email = $1", [email]);
     if (rows.length > 0) {
       if (producao && rows[0].password_hash && (await bcrypt.compare(conta.defaultPassword, rows[0].password_hash))) {
-        console.warn(
-          `ATENÇÃO: a conta ${email} ainda usa a senha padrão de demonstração e o login dela ` +
-            `está BLOQUEADO. Redefina com: node src/db/redefinir-senha.js ${email}`
-        );
+        comSenhaPadrao.push(email);
       }
       continue;
     }
@@ -61,6 +59,9 @@ async function seedDemoUsers(client) {
     );
     console.log(`Usuário semente criado: ${email} (${conta.role})`);
   }
+
+  const erro = erroSenhaPadraoEmProducao(comSenhaPadrao);
+  if (erro) throw erro;
 
   await vincularDemoAUeps(client);
 }
