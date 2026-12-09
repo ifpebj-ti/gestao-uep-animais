@@ -170,3 +170,34 @@ test.describe('relatórios', function () {
     await expect(censo.getByRole('button', { name: /PDF/ })).toBeEnabled();
   });
 });
+
+// A rota vem do endereço (#/...): um nome de método herdado de objeto não pode
+// virar chamada de função (alerta do CodeQL #8, js/unvalidated-dynamic-method-call).
+test.describe('rotas vindas do endereço', function () {
+  async function irPara(page, rota) {
+    await page.evaluate(function (r) {
+      history.pushState(null, '', '#/' + r);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, rota);
+  }
+
+  test('rota com nome de método herdado volta para os setores, sem erro na página', async function ({ page }) {
+    const erros = [];
+    page.on('pageerror', function (e) { erros.push(e.message); });
+    await comoProfessor(page);
+    for (const rota of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      await irPara(page, rota);
+      await expect(page.locator('#setorGrid')).toBeVisible();
+      await page.locator('#setorGrid .setor-tile', { hasText: 'Bovinocultura' }).click();
+    }
+    expect(erros).toEqual([]);
+  });
+
+  test('rota de aba cadastrada ainda abre e desenha a aba', async function ({ page }) {
+    await comoProfessor(page);
+    await page.locator('#tab-rebanho').click();
+    await irPara(page, 'calendario');
+    await expect(page.locator('#calendario')).toBeVisible();
+    await expect(page).toHaveURL(/#\/calendario$/);
+  });
+});
