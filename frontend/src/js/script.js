@@ -364,6 +364,7 @@ function handleLogin(e) {
     method: 'POST',
     body: JSON.stringify({ email: email, senha: senha })
   }).then(function(data) {
+    lembrarFormaDeEntrar(true);
     setUser(data.user);
     currentUser = data.user;
     currentRole = ROLE_MAP_REVERSE[data.user.role] || 'aluno';
@@ -400,6 +401,33 @@ function carregarBotaoGoogle() {
 function mostrarGoogleIndisponivel() {
   var container = document.getElementById('googleButtonContainer');
   if (container) container.innerHTML = '<p class="google-btn-indisponivel">Login com Google indisponível no momento. Use e-mail e senha.</p>';
+  var dica = document.getElementById('googleDica');
+  if (dica) dica.classList.add('hidden');
+  abrirLoginPorEmail();
+}
+
+/* E-mail e senha ficam num <details> recolhido abaixo do botão do Google.
+   Abre sozinho quando o Google está indisponível e quando a pessoa entrou
+   por e-mail da última vez neste navegador (a Diretoria, por exemplo, só
+   tem e-mail e senha). Guarda só uma marca, nunca o e-mail. */
+var LOGIN_POR_EMAIL = 'sisgep_login_email';
+function abrirLoginPorEmail() {
+  var bloco = document.getElementById('loginPorEmail');
+  if (bloco) bloco.open = true;
+}
+function ajustarLoginPorEmail() {
+  var bloco = document.getElementById('loginPorEmail');
+  if (!bloco) return;
+  var preferido = false;
+  try { preferido = localStorage.getItem(LOGIN_POR_EMAIL) === '1'; } catch (e) {}
+  var googleIndisponivel = !!document.querySelector('#googleButtonContainer .google-btn-indisponivel');
+  bloco.open = preferido || googleIndisponivel;
+}
+function lembrarFormaDeEntrar(porEmail) {
+  try {
+    if (porEmail) localStorage.setItem(LOGIN_POR_EMAIL, '1');
+    else localStorage.removeItem(LOGIN_POR_EMAIL);
+  } catch (e) {}
 }
 
 window.addEventListener('message', function(e) {
@@ -412,10 +440,9 @@ window.addEventListener('message', function(e) {
 });
 
 /* Recebe o ID token do Google (vindo do iframe) e troca por um token da
-   nossa API (POST /auth/google). O backend decide o perfil pelo domínio
-   do e-mail: @ifpe.edu.br entra direto como Professor; qualquer outro
-   domínio vira Aluno, mas pendente de aprovação da Diretoria (ativo=false)
-   até alguém liberar em Controle de Acesso — daí o status 202 abaixo. */
+   nossa API (POST /auth/google). Só e-mails do IFPE (@ifpe.edu.br e
+   subdomínios) são aceitos; outro domínio recebe 403. Conta nova criada
+   pelo Google fica pendente até a Diretoria liberar — daí o "pendente". */
 function handleGoogleCredentialResponse(response) {
   apiFetch('/auth/google', {
     method: 'POST',
@@ -425,6 +452,7 @@ function handleGoogleCredentialResponse(response) {
       showFormError('loginError', data.message || 'Conta criada, aguardando aprovação da Diretoria.');
       return;
     }
+    lembrarFormaDeEntrar(false);
     setUser(data.user);
     currentUser = data.user;
     currentRole = ROLE_MAP_REVERSE[data.user.role] || 'aluno';
@@ -2553,6 +2581,7 @@ function limparSessaoNaTela() {
   showAuth('auth-login');
   document.getElementById('loginForm').reset();
   hideFormError('loginError');
+  ajustarLoginPorEmail();
 }
 
 
@@ -3478,5 +3507,10 @@ document.addEventListener('keyup', function(e) {
 // versões antigas guardavam o JWT aqui; a sessão agora é o cookie HttpOnly
 try { localStorage.removeItem('sisgep_token'); } catch (e) {}
 carregarBotaoGoogle();
+ajustarLoginPorEmail();
+// ao abrir o bloco de e-mail e senha, o cursor já vai para o e-mail
+document.getElementById('loginPorEmail').addEventListener('toggle', function(e) {
+  if (e.target.open && !document.getElementById('loginEmail').value) document.getElementById('loginEmail').focus();
+});
 aplicarConfig(lerConfig());
 restaurarSessao();
