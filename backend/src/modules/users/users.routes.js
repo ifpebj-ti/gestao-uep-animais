@@ -25,6 +25,8 @@ router.get("/", authorize(...USER_MANAGEMENT_ROLES), usersController.list);
 router.get("/:id", authorize(...USER_MANAGEMENT_ROLES), usersController.getById);
 router.post("/", authorize(...USER_MANAGEMENT_ROLES), usersController.create);
 router.patch("/:id", authorize(...USER_MANAGEMENT_ROLES), usersController.update);
+// Conta criada sem senha: manda de novo o link para a pessoa criar a dela.
+router.post("/:id/convite", authorize(...USER_MANAGEMENT_ROLES), usersController.reenviarConvite);
 router.patch(
   "/:id/senha",
   authorize(...USER_MANAGEMENT_ROLES),
