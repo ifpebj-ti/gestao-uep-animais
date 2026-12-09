@@ -198,6 +198,37 @@ test.describe('botão do Google isolado no iframe', function () {
     await page.goto('/');
     await expect(page.locator('#googleButtonContainer')).toContainText('Login com Google indisponível');
     await expect(page.locator('#googleLoginFrame')).toHaveCount(0);
+    // sem o Google, a dica some e o formulário de e-mail e senha já vem aberto
+    await expect(page.locator('#googleDica')).toBeHidden();
+    await expect(page.locator('#loginPorEmail')).toHaveAttribute('open', '');
+    await expect(page.locator('#loginEmail')).toBeVisible();
+  });
+
+  test('com o Google disponível, ele vem em destaque e e-mail e senha ficam recolhidos', async function ({ page }) {
+    await abrirLoginComGoogle(page);
+    await expect(page.locator('#googleLoginFrame')).toBeVisible();
+    await expect(page.locator('#googleDica')).toBeVisible();
+    await expect(page.locator('#loginPorEmail')).not.toHaveAttribute('open', '');
+    await expect(page.locator('#loginEmail')).toBeHidden();
+    await page.getByText('Entrar com e-mail e senha').click();
+    await expect(page.locator('#loginEmail')).toBeVisible();
+    await expect(page.locator('#loginEmail')).toBeFocused();
+    await expect(page.locator('#loginPorEmail .auth-forgot button')).toBeVisible();
+  });
+
+  test('quem entrou por e-mail da última vez encontra o formulário aberto ao sair', async function ({ page }) {
+    await abrirLoginComGoogle(page);
+    await page.getByText('Entrar com e-mail e senha').click();
+    await page.fill('#loginEmail', PROF.email);
+    await page.fill('#loginSenha', 'senha123');
+    await page.click('#loginForm button[type=submit]');
+    await expect(page.locator('#setorGrid .setor-tile').first()).toBeVisible();
+    await page.locator('#setorGrid .setor-tile', { hasText: 'Bovinocultura' }).click();
+    await page.locator('.icon-btn').click();
+    await page.locator('.user-menu-item.danger').click();
+    await expect(page.locator('#auth-login')).toBeVisible();
+    await expect(page.locator('#loginPorEmail')).toHaveAttribute('open', '');
+    await expect(page.locator('#loginEmail')).toBeVisible();
   });
 });
 

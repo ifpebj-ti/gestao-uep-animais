@@ -25,6 +25,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: domínio atrás da Cloudflare contra DDoS, com o Caddy lendo o IP real do usuário no `CF-Connecting-IP` só de conexões vindas da Cloudflare (#303, ADR 0016)
 
 ### Adicionado
+- Frontend: a tela de login destaca o botão do Google; e-mail e senha ficam num bloco recolhido ("Entrar com e-mail e senha"), que abre sozinho quando o Google está indisponível e para quem entrou por e-mail da última vez naquele navegador
 - Frontend: em **Meu perfil**, trocar a própria senha (com a senha atual; as outras sessões caem) e apagar a própria conta (com a senha; a última conta ativa da Diretoria é recusada), usando as rotas `PATCH /api/users/me/senha` e `DELETE /api/users/me` que já existiam
 - DevOps: cópia diária do backup do banco fora da VM, criptografada com age e enviada ao Object Storage da Oracle com retenção travada (#302, ADR 0014)
 - DevOps: observabilidade com Grafana Cloud: agente Alloy na VM com métricas da VM e dos contêineres, logs de todos os serviços sem IP e e-mail, e traces da API com OpenTelemetry (#51, ADR 0017)

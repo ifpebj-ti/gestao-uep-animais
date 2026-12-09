@@ -42,10 +42,16 @@
       <p class="sub">Acesso da comunidade do IFPE</p>
       <!-- carregarBotaoGoogle() (script.js) põe aqui o iframe google-login.html,
            com o botão nativo do Google. Sem GOOGLE_CLIENT_ID neste ambiente,
-           ou com o SDK bloqueado, mostra o aviso de indisponível no lugar. -->
-      <div id="googleButtonContainer" class="google-btn-slot"></div>
-      <div class="auth-divider">ou</div>
-      <div class="auth-error hidden" id="loginError">E-mail ou senha inválidos.</div>
+           ou com o SDK bloqueado, mostra o aviso de indisponível no lugar e
+           abre o formulário de e-mail e senha. -->
+      <div id="googleButtonContainer" class="google-btn-slot google-btn-destaque"></div>
+      <p class="google-btn-dica" id="googleDica">Use a sua conta Google do IFPE (@ifpe.edu.br ou @discente.ifpe.edu.br).</p>
+      <div class="auth-error hidden" id="loginError" role="alert">E-mail ou senha inválidos.</div>
+      <!-- E-mail e senha ficam recolhidos: o caminho principal é o Google.
+           Abre sozinho se o Google estiver indisponível ou se a pessoa entrou
+           por e-mail da última vez neste navegador (ver ajustarLoginPorEmail). -->
+      <details class="login-email" id="loginPorEmail">
+      <summary>Entrar com e-mail e senha</summary>
       <form id="loginForm" method="post" data-submit="handleLogin" data-args="@event">
         <div class="auth-field">
           <label for="loginEmail">E-mail</label>
@@ -58,6 +64,7 @@
         <div class="auth-forgot"><button type="button" data-click="abrirEsqueciSenha">Esqueci minha senha</button></div>
         <button type="submit" class="auth-submit">Entrar</button>
       </form>
+      </details>
       <p class="auth-switch" id="semContaAviso">Ainda não tem conta? Peça ao seu professor (equipe) ou à Diretoria (professores).</p>
     </div>
   </div>
