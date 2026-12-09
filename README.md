@@ -25,7 +25,7 @@ reduzindo erros de censo de rebanho, estoque e geração de relatórios.
 |-----------------|-------------------------------------------------|
 | Front-end       | HTML, CSS, JavaScript (servido via Nginx)       |
 | Back-end        | Node.js 20 + Express (API REST, JWT, RBAC)      |
-| Dados           | Python 3.12 + Flask + Pandas                    |
+| Dados           | Python 3.12 + Flask (só saúde, ADR 0019)        |
 | Banco de dados  | PostgreSQL 16                                   |
 | Infraestrutura  | Docker, Docker Compose, GitHub Actions, GHCR    |
 
@@ -35,7 +35,7 @@ reduzindo erros de censo de rebanho, estoque e geração de relatórios.
 gestao-uep-animais/
 ├── frontend/              # Interface web (HTML/CSS/JS + Nginx)
 ├── backend/               # API REST (Node.js/Express), migrations e testes
-├── data/                  # Serviço de dados e relatórios (Python/Flask)
+├── data/                  # Serviço de dados (Python/Flask): só GET /health, ADR 0019
 ├── docs/                  # ADRs (docs/adr) e evidências de segurança (docs/seguranca)
 ├── alloy/                 # Agente de observabilidade (métricas, logs e traces)
 ├── grafana/               # Painel do Grafana Cloud para importar
@@ -312,7 +312,7 @@ DB_HOST=localhost DB_PASSWORD=changeme npm run test:coverage   # falha abaixo de
 cd data
 pip install -r requirements-dev.txt
 flake8 scripts/ --max-line-length=100
-pytest test/ -v
+pytest test/ -v --cov=scripts --cov-fail-under=90   # cobre a saúde e a subida, não regra de negócio (ADR 0019)
 
 # Teste de carga (cenários, roteiro e análise em loadtest/README.md)
 k6 run -e CENARIO=baixa loadtest/k6-carga.js   # com K6_EMAIL e K6_SENHA no ambiente
