@@ -84,6 +84,7 @@ function apiFetch(endpoint, options) {
         if (res.status === 401 && currentUser && endpoint.indexOf('/auth/') !== 0) sessaoExpirada();
         var erro = new Error(msg);
         erro.status = res.status;
+        erro.details = (body && body.details) || null; // ex.: { mfa: { etapa, desafio } } no login da Diretoria
         throw erro;
       });
     }
@@ -366,14 +367,169 @@ function handleLogin(e) {
     method: 'POST',
     body: JSON.stringify({ email: email, senha: senha })
   }).then(function(data) {
-    lembrarFormaDeEntrar(true);
-    setUser(data.user);
-    currentUser = data.user;
-    currentRole = ROLE_MAP_REVERSE[data.user.role] || 'aluno';
-    entrarNaSelecaoDeSetor();
+    concluirLoginPorSenha(data.user);
   }).catch(function(err) {
+    if (err.details && err.details.mfa) { iniciarMfa(err.details.mfa); return; }
     showFormError('loginError', err.message);
   });
+}
+
+function concluirLoginPorSenha(user) {
+  lembrarFormaDeEntrar(true);
+  setUser(user);
+  currentUser = user;
+  currentRole = ROLE_MAP_REVERSE[user.role] || 'aluno';
+  entrarNaSelecaoDeSetor();
+}
+
+/* ---------- 6.0 Segundo fator da Diretoria (ADR 0021) ----------
+   O login com senha da Diretoria responde 401 com details.mfa:
+   - etapa "ativar": POST /auth/mfa/ativacao { desafio } devolve o QR code;
+     POST /auth/mfa/ativacao/confirmar { desafio, codigo } abre a sessão e
+     devolve os códigos de recuperação, mostrados uma única vez;
+   - etapa "verificar": POST /auth/mfa/verificar { desafio, codigo } ou
+     { desafio, codigoRecuperacao }.
+   O desafio vale 5 minutos e só serve para essas rotas. */
+var mfaEstado = null;
+var mfaUsuarioPendente = null;
+
+function iniciarMfa(mfa) {
+  mfaEstado = { etapa: mfa.etapa, desafio: mfa.desafio, recuperacao: false };
+  mfaUsuarioPendente = null;
+  var ativar = mfa.etapa === 'ativar';
+  hideFormError('mfaError');
+  document.getElementById('mfaForm').reset();
+  document.getElementById('mfaForm').classList.remove('hidden');
+  document.getElementById('mfaCodigos').classList.add('hidden');
+  document.getElementById('mfaVoltar').classList.remove('hidden');
+  document.getElementById('mfaTitulo').textContent = ativar ? 'Ative a verificação em duas etapas' : 'Verificação em duas etapas';
+  document.getElementById('mfaSub').textContent = ativar
+    ? 'A conta da Diretoria precisa de um segundo fator além da senha. Leva um minuto.'
+    : 'Digite o código de 6 dígitos do aplicativo autenticador.';
+  document.getElementById('mfaAtivar').classList.toggle('hidden', !ativar);
+  document.getElementById('mfaAlternar').classList.toggle('hidden', ativar);
+  document.getElementById('btnMfa').textContent = ativar ? 'Ativar e entrar' : 'Entrar';
+  mostrarCampoMfa(false);
+  showAuth('auth-mfa');
+  if (ativar) carregarQrMfa();
+  document.getElementById('mfaCodigo').focus();
+}
+
+function carregarQrMfa() {
+  var qr = document.getElementById('mfaQr');
+  var carregando = document.getElementById('mfaQrCarregando');
+  qr.classList.add('hidden');
+  qr.removeAttribute('src');
+  carregando.textContent = 'Gerando o QR code…';
+  carregando.classList.remove('hidden');
+  document.getElementById('mfaSegredo').textContent = '—';
+  apiFetch('/auth/mfa/ativacao', { method: 'POST', body: JSON.stringify({ desafio: mfaEstado.desafio }) }).then(function(r) {
+    if (/^data:image\/png;base64,/.test(r.qrCode || '')) {
+      qr.src = r.qrCode;
+      qr.classList.remove('hidden');
+      carregando.classList.add('hidden');
+    } else {
+      carregando.textContent = 'QR code indisponível: use a chave abaixo.';
+    }
+    document.getElementById('mfaSegredo').textContent = String(r.segredo || '').replace(/(.{4})(?=.)/g, '$1 ');
+  }).catch(function(err) {
+    carregando.textContent = '';
+    showFormError('mfaError', err.message);
+  });
+}
+
+function mostrarCampoMfa(recuperacao) {
+  mfaEstado.recuperacao = recuperacao;
+  document.getElementById('mfaCampoCodigo').classList.toggle('hidden', recuperacao);
+  document.getElementById('mfaCampoRecuperacao').classList.toggle('hidden', !recuperacao);
+  document.getElementById('btnMfaAlternar').textContent = recuperacao
+    ? 'Usar o código do aplicativo'
+    : 'Sem o celular? Usar um código de recuperação';
+}
+
+function alternarRecuperacaoMfa() {
+  if (!mfaEstado) return;
+  hideFormError('mfaError');
+  mostrarCampoMfa(!mfaEstado.recuperacao);
+  document.getElementById(mfaEstado.recuperacao ? 'mfaRecuperacao' : 'mfaCodigo').focus();
+}
+
+function handleMfa() {
+  if (!mfaEstado) { showAuth('auth-login'); return; }
+  hideFormError('mfaError');
+  var corpo = { desafio: mfaEstado.desafio };
+  if (mfaEstado.recuperacao) {
+    corpo.codigoRecuperacao = document.getElementById('mfaRecuperacao').value.trim();
+    if (!corpo.codigoRecuperacao) { showFormError('mfaError', 'Digite um dos códigos de recuperação.'); return; }
+  } else {
+    corpo.codigo = document.getElementById('mfaCodigo').value.replace(/\D/g, '');
+    if (corpo.codigo.length !== 6) { showFormError('mfaError', 'Digite os 6 dígitos do código.'); return; }
+  }
+  var rota = mfaEstado.etapa === 'ativar' ? '/auth/mfa/ativacao/confirmar' : '/auth/mfa/verificar';
+  var botao = document.getElementById('btnMfa');
+  botao.disabled = true;
+  apiFetch(rota, { method: 'POST', body: JSON.stringify(corpo) }).then(function(data) {
+    if (data.codigosRecuperacao) { mostrarCodigosMfa(data); return; }
+    mfaEstado = null;
+    concluirLoginPorSenha(data.user);
+    if (data.usouRecuperacao) {
+      mostrarToast(data.recuperacoesRestantes > 0
+        ? 'Você entrou com um código de recuperação. Restam ' + data.recuperacoesRestantes + '.'
+        : 'Você usou o último código de recuperação. Peça ao servidor para zerar o segundo fator e ative de novo.');
+    }
+  }).catch(function(err) {
+    showFormError('mfaError', err.message);
+    document.getElementById('mfaCodigo').value = '';
+    document.getElementById('mfaRecuperacao').value = '';
+  }).finally(function() {
+    botao.disabled = false;
+  });
+}
+
+function mostrarCodigosMfa(data) {
+  mfaUsuarioPendente = data.user;
+  document.getElementById('mfaVoltar').classList.add('hidden'); // a sessão já existe: daqui só se segue
+  document.getElementById('mfaForm').classList.add('hidden');
+  document.getElementById('mfaAtivar').classList.add('hidden');
+  document.getElementById('mfaTitulo').textContent = 'Códigos de recuperação';
+  document.getElementById('mfaSub').textContent = 'Eles não aparecem de novo depois desta tela.';
+  document.getElementById('mfaListaCodigos').innerHTML = data.codigosRecuperacao.map(function(c) {
+    return '<li>' + escaparHtml(c) + '</li>';
+  }).join('');
+  document.getElementById('mfaGuardei').checked = false;
+  document.getElementById('btnMfaContinuar').disabled = true;
+  document.getElementById('mfaCodigos').classList.remove('hidden');
+}
+
+function copiarCodigosMfa() {
+  var itens = document.querySelectorAll('#mfaListaCodigos li');
+  var texto = Array.prototype.map.call(itens, function(li) { return li.textContent; }).join('\n');
+  var feito = function() { mostrarToast('Códigos copiados.'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(feito, function() { alert(texto); });
+  } else {
+    alert(texto);
+  }
+}
+
+function marcarCodigosGuardados(marcado) {
+  document.getElementById('btnMfaContinuar').disabled = !marcado;
+}
+
+function continuarDepoisDosCodigos() {
+  if (!mfaUsuarioPendente) { showAuth('auth-login'); return; }
+  var user = mfaUsuarioPendente;
+  mfaUsuarioPendente = null;
+  mfaEstado = null;
+  document.getElementById('mfaListaCodigos').innerHTML = '';
+  concluirLoginPorSenha(user);
+}
+
+/* Voltar: o desafio é descartado e a pessoa entra de novo com e-mail e senha */
+function cancelarMfa() {
+  mfaEstado = null;
+  document.getElementById('loginSenha').value = '';
+  showAuth('auth-login');
 }
 
 /* =====================================================================
@@ -2987,7 +3143,7 @@ document.addEventListener('keydown', function(e) {
    (#/entrar, #/setores, #/painel, #/estoque...). Navegar empilha uma entrada no histórico;
    Voltar/Avançar disparam "popstate", que só mostra a tela certa (sem empilhar de novo).
    Sem sessão, qualquer rota do app cai no login. */
-var AUTH_ROTAS = { 'auth-login': 'entrar', 'auth-esqueci': 'esqueci-senha', 'auth-redefinir': 'redefinir-senha', 'auth-setor': 'setores' };
+var AUTH_ROTAS = { 'auth-login': 'entrar', 'auth-esqueci': 'esqueci-senha', 'auth-redefinir': 'redefinir-senha', 'auth-setor': 'setores', 'auth-mfa': 'entrar' };
 var TELA_DA_ROTA = { 'entrar': 'auth-login', 'esqueci-senha': 'auth-esqueci' }; // #/cadastro antigo cai no login
 var navegandoPeloHistorico = false;
 
@@ -3460,6 +3616,9 @@ function removerAtividadeAberta() { removerAtividade(calEditandoId); }
 var ACOES = {
   // autenticação e conta
   handleLogin: handleLogin, abrirEsqueciSenha: abrirEsqueciSenha, showAuth: showAuth,
+  handleMfa: handleMfa, alternarRecuperacaoMfa: alternarRecuperacaoMfa, cancelarMfa: cancelarMfa,
+  copiarCodigosMfa: copiarCodigosMfa, marcarCodigosGuardados: marcarCodigosGuardados,
+  continuarDepoisDosCodigos: continuarDepoisDosCodigos,
   handleEsqueciSenha: handleEsqueciSenha, handleRedefinirSenha: handleRedefinirSenha,
   selectSetor: selectSetor, trocarSetor: trocarSetor, toggleUserMenu: toggleUserMenu,
   abrirModalPerfil: abrirModalPerfil, fecharModalPerfil: fecharModalPerfil,

@@ -10,6 +10,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Segurança
+- Frontend: telas do segundo fator da Diretoria (#304): no primeiro login com `MFA_DIRETORIA=obrigatorio`, QR code e chave para o aplicativo autenticador, confirmação do código e os códigos de recuperação (só segue depois de marcar que foram guardados); nos logins seguintes, o código do aplicativo ou um código de recuperação
 - Backend: segundo fator (TOTP) no login com senha da Diretoria (#304, ADR 0021): ativação com QR code e 10 códigos de recuperação, verificação em `POST /api/auth/mfa/verificar`, código sem reaproveitamento, segredo cifrado no banco, tentativas no mesmo limite do login e `conta-diretoria.js zerar-mfa`. Exigência ligada por `MFA_DIRETORIA=obrigatorio` (migration 023)
 - Frontend: a tela de login não oferece mais o cadastro público, que o backend já recusava com 403 desde o ADR 0009; o endereço antigo `#/cadastro` abre o login
 - DevOps: o `ci.yml` declara `contents: read` como permissão padrão; os jobs `lint`, `sast`, `build`, `test`, `test-frontend` e `migrate` deixam de herdar as permissões padrão do repositório (alertas do CodeQL `actions/missing-workflow-permissions`)

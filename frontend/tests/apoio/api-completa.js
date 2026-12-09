@@ -6,6 +6,9 @@ const PROF = { id: 7, nome: 'Profa Ana', email: 'prof@ifpe.test', role: 'PROFESS
 const ALUNO = { id: 9, nome: 'Aluno Teste', email: 'aluno@ifpe.test', role: 'ALUNO' };
 const DIRETORIA = { id: 1, nome: 'Diretora Bia', email: 'diretoria@ifpe.test', role: 'ADMIN' };
 
+// PNG de 1x1 no lugar do QR code de verdade
+const QR_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
 function novoEstado() {
   return {
     chamadas: [],
@@ -19,6 +22,8 @@ function novoEstado() {
     documentos: [],
     usuariosCriados: [],   // corpo de cada POST /users
     smtp: true,            // servidor com envio de e-mail (convite de quem entra sem senha)
+    mfa: null,             // 'ativar' | 'verificar': o login da Diretoria pede o segundo fator
+    recuperacoes: ['ABCD-EFGH', 'JKLM-NPQR'],
     relatorioFalha: null,  // { status, error }: o próximo relatório responde com erro
     insumosExcluidos: [],      // exclusão lógica: DELETE move o insumo para cá
     recuperacao: false,        // nem as rotas de recuperação de senha
@@ -48,8 +53,34 @@ async function mockarApiCompleta(page, estado, usuario) {
 
     if (p === '/auth/esqueci-senha') return estado.recuperacao ? json(200, { ok: true }) : json(404, { error: 'Rota não encontrada' });
     if (p === '/auth/redefinir-senha') return corpo.token === 'tok123' ? json(204) : json(400, { error: 'Link expirado ou inválido.' });
+    // segundo fator: o código certo do aplicativo é 123456 (ativar) e 654321 (verificar)
+    if (p === '/auth/mfa/ativacao') {
+      if (corpo.desafio !== 'desafio-ativar') return json(401, { error: 'O tempo para a verificação acabou. Entre de novo com e-mail e senha.' });
+      return json(200, { otpauthUrl: 'otpauth://totp/SISGEP', segredo: 'JBSWY3DPEHPK3PXPJBSWY3DP', qrCode: QR_PNG });
+    }
+    if (p === '/auth/mfa/ativacao/confirmar') {
+      if (corpo.codigo !== '123456') return json(401, { error: 'Código incorreto. Confira o relógio do celular e tente o código atual.' });
+      estado.logado = true; estado.mfa = 'verificar';
+      return json(200, { user: usuario, codigosRecuperacao: ['AAAA-BBBB', 'CCCC-DDDD', 'EEEE-FFFF', 'GGGG-HHHH'] });
+    }
+    if (p === '/auth/mfa/verificar') {
+      if (corpo.codigoRecuperacao) {
+        const i = estado.recuperacoes.indexOf(corpo.codigoRecuperacao.toUpperCase());
+        if (i < 0) return json(401, { error: 'Código de recuperação inválido ou já usado.' });
+        estado.recuperacoes.splice(i, 1);
+        estado.logado = true;
+        return json(200, { user: usuario, usouRecuperacao: true, recuperacoesRestantes: estado.recuperacoes.length });
+      }
+      if (corpo.codigo !== '654321') return json(401, { error: 'Código incorreto ou já usado. Aguarde o próximo código do aplicativo.' });
+      estado.logado = true;
+      return json(200, { user: usuario, usouRecuperacao: false });
+    }
     if (p === '/auth/login') {
       if (corpo.email !== usuario.email) return json(401, { error: 'E-mail ou senha incorretos.' });
+      if (estado.mfa) {
+        return json(401, { error: estado.mfa === 'ativar' ? 'Ative a verificação em duas etapas para entrar.' : 'Digite o código do aplicativo autenticador.',
+          details: { mfa: { etapa: estado.mfa, desafio: 'desafio-' + estado.mfa } } });
+      }
       estado.logado = true;
       return json(200, { user: usuario });
     }

@@ -100,6 +100,44 @@
     </div>
   </div>
 
+  <!-- Segundo fator (ADR 0021) -->
+  <div class="auth-screen" id="auth-mfa">
+    <div class="back-row" id="mfaVoltar"><button type="button" class="auth-back" data-click="cancelarMfa"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Voltar</button></div>
+    <div class="auth-card">
+      <h2 id="mfaTitulo">Verificação em duas etapas</h2>
+      <p class="sub" id="mfaSub">Digite o código de 6 dígitos do aplicativo autenticador.</p>
+      <div class="auth-error hidden" id="mfaError" role="alert"></div>
+      <div id="mfaAtivar" class="hidden">
+        <ol class="mfa-passos">
+          <li>Instale um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator ou outro).</li>
+          <li>No aplicativo, adicione uma conta lendo o QR code abaixo.</li>
+          <li>Digite o código de 6 dígitos que aparecer.</li>
+        </ol>
+        <div class="mfa-qr-caixa"><img id="mfaQr" class="mfa-qr hidden" alt="QR code para cadastrar o SISGEP no aplicativo autenticador"><span id="mfaQrCarregando">Gerando o QR code…</span></div>
+        <p class="mfa-segredo">Sem câmera? Digite esta chave no aplicativo: <code id="mfaSegredo">—</code></p>
+      </div>
+      <form id="mfaForm" method="post" data-submit="handleMfa" data-args="@event">
+        <div class="auth-field" id="mfaCampoCodigo">
+          <label for="mfaCodigo">Código do aplicativo</label>
+          <input id="mfaCodigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000">
+        </div>
+        <div class="auth-field hidden" id="mfaCampoRecuperacao">
+          <label for="mfaRecuperacao">Código de recuperação</label>
+          <input id="mfaRecuperacao" type="text" autocomplete="off" autocapitalize="characters" maxlength="9" placeholder="XXXX-XXXX">
+        </div>
+        <div class="auth-forgot hidden" id="mfaAlternar"><button type="button" id="btnMfaAlternar" data-click="alternarRecuperacaoMfa">Sem o celular? Usar um código de recuperação</button></div>
+        <button type="submit" class="auth-submit" id="btnMfa">Confirmar</button>
+      </form>
+      <div id="mfaCodigos" class="hidden">
+        <div class="auth-ok" role="status">Verificação em duas etapas ativada. Guarde estes códigos num lugar seguro: cada um entra uma vez só, se você ficar sem o celular.</div>
+        <ul class="mfa-lista" id="mfaListaCodigos"></ul>
+        <button type="button" class="mfa-copiar" data-click="copiarCodigosMfa">Copiar os códigos</button>
+        <label class="mfa-guardei"><input type="checkbox" id="mfaGuardei" data-change="marcarCodigosGuardados" data-args="@checked"> Guardei os códigos</label>
+        <button type="button" class="auth-submit" id="btnMfaContinuar" data-click="continuarDepoisDosCodigos" disabled>Continuar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Seleção de UEP / Setor -->
   <div class="auth-screen" id="auth-setor">
     <h2 class="u-mb-4">Selecione o setor</h2>
