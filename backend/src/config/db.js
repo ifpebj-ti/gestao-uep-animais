@@ -27,19 +27,26 @@ export function resolverSenhaDb(env = process.env) {
   return senha || SENHA_DB_PADRAO;
 }
 
-export const pool = new Pool({
-  host: process.env.DB_HOST || "db",
-  port: Number(process.env.DB_PORT) || 5432,
-  database: process.env.DB_NAME || "gestao_uep",
-  user: process.env.DB_USER || "postgres",
-  password: resolverSenhaDb(),
-  max: 10,
-  idleTimeoutMillis: 30000,
-});
+/* Conexão com o Postgres. Os padrões são os do docker-compose.yml de desenvolvimento. */
+export function opcoesDoPool(env = process.env) {
+  return {
+    host: env.DB_HOST || "db",
+    port: Number(env.DB_PORT) || 5432,
+    database: env.DB_NAME || "gestao_uep",
+    user: env.DB_USER || "postgres",
+    password: resolverSenhaDb(env),
+    max: 10,
+    idleTimeoutMillis: 30000,
+  };
+}
 
-pool.on("error", (err) => {
+/* Conexão ociosa que cai (ex.: o Postgres reiniciou): sem este aviso, o erro derrubaria o processo. */
+export function avisarErroDoPool(err) {
   console.error("Erro inesperado no pool do Postgres:", err);
-});
+}
+
+export const pool = new Pool(opcoesDoPool());
+pool.on("error", avisarErroDoPool);
 
 /**
  * O que vai para o log quando uma query falha. Os VALORES dos parâmetros
