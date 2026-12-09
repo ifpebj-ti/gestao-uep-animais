@@ -1,5 +1,6 @@
 import pg from "pg";
 import "dotenv/config";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const { Pool, types } = pg;
 
@@ -63,6 +64,21 @@ export function resumoErroSql(text, params, err) {
   };
 }
 
+/*
+ * Transação em curso. Dentro de withTransaction, toda query() feita pelo
+ * mesmo fluxo (inclusive nos repositories, sem receber o client) usa a
+ * conexão da transação. É o que deixa a ação e o registro na auditoria
+ * entrarem juntos ou não entrarem (ver executarComAuditoria).
+ */
+const transacaoAtual = new AsyncLocalStorage();
+
+function executorAtual() {
+  const t = transacaoAtual.getStore();
+  // depois do COMMIT a conexão volta ao pool: algo disparado de dentro da
+  // transação e que termine depois dela usa o pool, não essa conexão
+  return t?.ativa ? t.client : pool;
+}
+
 /**
  * Helper padrão de query. Mantém o código dos repositories limpo
  * e centraliza log de erros de SQL.
@@ -70,7 +86,7 @@ export function resumoErroSql(text, params, err) {
 export async function query(text, params) {
   const start = Date.now();
   try {
-    const result = await pool.query(text, params);
+    const result = await executorAtual().query(text, params);
     if (process.env.NODE_ENV === "development") {
       console.log("SQL", { text, duration: Date.now() - start, rows: result.rowCount });
     }
@@ -84,18 +100,24 @@ export async function query(text, params) {
 /**
  * Executa um bloco de queries dentro de uma transação.
  * Uso: await withTransaction(async (client) => { ... });
+ * Chamada de dentro de outra transação, usa a mesma (não abre outra).
  */
 export async function withTransaction(callback) {
+  const atual = transacaoAtual.getStore();
+  if (atual?.ativa) return callback(atual.client);
+
   const client = await pool.connect();
+  const transacao = { client, ativa: true };
   try {
     await client.query("BEGIN");
-    const result = await callback(client);
+    const result = await transacaoAtual.run(transacao, () => callback(client));
     await client.query("COMMIT");
     return result;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
   } finally {
+    transacao.ativa = false;
     client.release();
   }
 }
