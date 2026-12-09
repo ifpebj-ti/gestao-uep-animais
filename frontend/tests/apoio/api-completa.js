@@ -22,6 +22,7 @@ function novoEstado() {
     deleteInsumoExiste: false, // o backend ainda não tem DELETE de insumo
     recuperacao: false,        // nem as rotas de recuperação de senha
     tokenVencido: false,       // simula sessão vencida em /users/me
+    unicaDiretoria: false,     // DELETE /users/me responde 409 (última conta ativa da Diretoria)
     logado: false              // a API "gravou o cookie" no login
   };
 }
@@ -53,6 +54,18 @@ async function mockarApiCompleta(page, estado, usuario) {
     }
     if (!estado.logado) return json(401, { error: 'Token de acesso ausente' });
     if (p === '/auth/logout' && m === 'POST') { estado.logado = false; return json(204); }
+    // a senha de todos os usuários simulados é "senha123"
+    if (p === '/users/me/senha' && m === 'PATCH') {
+      if (corpo.senhaAtual !== 'senha123') return json(403, { error: 'Senha atual incorreta.' });
+      if (corpo.novaSenha === corpo.senhaAtual) return json(400, { error: 'A nova senha precisa ser diferente da atual.' });
+      return json(204);
+    }
+    if (p === '/users/me' && m === 'DELETE') {
+      if (corpo.senhaAtual !== 'senha123') return json(403, { error: 'Senha atual incorreta.' });
+      if (estado.unicaDiretoria) return json(409, { error: 'Você é a única conta ativa da Diretoria. Crie ou reative outra antes de apagar esta.' });
+      estado.logado = false;
+      return json(204);
+    }
     if (p === '/users/me') return estado.tokenVencido ? json(401, { error: 'Token expirado' }) : json(200, Object.assign({}, usuario, { ueps: UEPS }));
     if (p === '/ueps') return json(200, UEPS);
 

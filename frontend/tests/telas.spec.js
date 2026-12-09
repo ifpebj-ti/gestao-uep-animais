@@ -201,3 +201,81 @@ test.describe('rotas vindas do endereço', function () {
     await expect(page).toHaveURL(/#\/calendario$/);
   });
 });
+
+test.describe('minha conta', function () {
+  async function abrirPerfil(page) {
+    await page.locator('.icon-btn').click();
+    await page.locator('.user-menu-item', { hasText: 'Meu perfil' }).click();
+    await expect(page.locator('#modalPerfil')).toBeVisible();
+  }
+
+  test('a tela de login não oferece cadastro, e o endereço antigo #/cadastro abre o login', async function ({ page }) {
+    await mockarApiCompleta(page, novoEstado(), PROF);
+    await page.goto('/#/cadastro');
+    await expect(page.locator('#auth-login')).toBeVisible();
+    await expect(page.locator('#auth-cadastro')).toHaveCount(0);
+    await expect(page.getByText('Cadastre-se')).toHaveCount(0);
+    await expect(page.locator('#semContaAviso')).toContainText('Peça ao seu professor');
+    await expect(page).toHaveURL(/#\/entrar$/);
+  });
+
+  test('trocar senha: confere a confirmação, mostra o erro da API e envia a senha atual e a nova', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    await abrirPerfil(page);
+    await page.getByRole('button', { name: 'Trocar senha' }).click();
+    await expect(page.locator('#modalPerfil')).toBeHidden();
+    await expect(page.locator('#modalMinhaSenha')).toBeVisible();
+
+    await page.fill('#msAtual', 'senha123');
+    await page.fill('#msNova', 'novaSenha9');
+    await page.fill('#msNova2', 'outraSenha9');
+    await page.click('#btnSalvarMinhaSenha');
+    await expect(page.locator('#minhaSenhaError')).toHaveText('As senhas novas digitadas não conferem.');
+    expect(chamada(estado, 'PATCH', '/users/me/senha')).toBeUndefined();
+
+    await page.fill('#msAtual', 'errada123');
+    await page.fill('#msNova2', 'novaSenha9');
+    await page.click('#btnSalvarMinhaSenha');
+    await expect(page.locator('#minhaSenhaError')).toHaveText('Senha atual incorreta.');
+
+    await page.fill('#msAtual', 'senha123');
+    await page.click('#btnSalvarMinhaSenha');
+    await expect(page.locator('#modalMinhaSenha')).toBeHidden();
+    await expect(page.locator('.toast-sucesso')).toContainText('Senha alterada');
+    expect(chamada(estado, 'PATCH', '/users/me/senha').corpo).toEqual({ senhaAtual: 'senha123', novaSenha: 'novaSenha9' });
+    await expect(page.locator('#app')).toBeVisible(); // a sessão atual continua
+  });
+
+  test('apagar a conta: recusa senha errada e, com a senha certa, volta para o login', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    await abrirPerfil(page);
+    await page.getByRole('button', { name: 'Apagar minha conta' }).click();
+    await expect(page.locator('#modalApagarConta')).toBeVisible();
+
+    await page.fill('#acSenha', 'errada123');
+    await page.click('#btnApagarConta');
+    await expect(page.locator('#apagarContaError')).toHaveText('Senha atual incorreta.');
+    await expect(page.locator('#app')).toBeVisible();
+
+    await page.fill('#acSenha', 'senha123');
+    await page.click('#btnApagarConta');
+    await expect(page.locator('#auth-login')).toBeVisible();
+    await expect(page.locator('#app')).toBeHidden();
+    await expect(page.locator('.toast-sucesso')).toContainText('Sua conta foi apagada');
+    expect(chamada(estado, 'DELETE', '/users/me').corpo).toEqual({ senhaAtual: 'senha123' });
+  });
+
+  test('a última conta da Diretoria não se apaga: o aviso da API aparece e a sessão continua', async function ({ page }) {
+    const estado = await comoDiretoria(page);
+    estado.unicaDiretoria = true;
+    await abrirPerfil(page);
+    await page.getByRole('button', { name: 'Apagar minha conta' }).click();
+    await page.fill('#acSenha', 'senha123');
+    await page.click('#btnApagarConta');
+    await expect(page.locator('#apagarContaError')).toContainText('única conta ativa da Diretoria');
+    await expect(page.locator('#modalApagarConta')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancelar' }).filter({ visible: true }).click();
+    await expect(page.locator('#modalApagarConta')).toBeHidden();
+    await expect(page.locator('#app')).toBeVisible();
+  });
+});
