@@ -2,7 +2,10 @@ import { TETO_SEM_PAGINA } from "../../utils/paginacao.js";
 import { query } from "../../config/db.js";
 import { ROLES } from "../../config/roles.js";
 
-const PUBLIC_COLUMNS = `id, nome, email, role, ativo, uep_id, professor_id, created_at, updated_at`;
+/* sem_senha: conta que ainda não fez o primeiro acesso (sem senha e sem
+   Google vinculado); a tela de equipe usa para oferecer "reenviar convite". */
+const PUBLIC_COLUMNS = `id, nome, email, role, ativo, uep_id, professor_id, created_at, updated_at,
+  (password_hash IS NULL AND google_id IS NULL) AS sem_senha`;
 
 const BASE_SELECT = `
   SELECT ${PUBLIC_COLUMNS}
@@ -94,7 +97,7 @@ export const usersRepository = {
 
   async findByEmail(email) {
     const { rows } = await query(
-      `SELECT id, nome, email, password_hash, google_id, role, ativo, uep_id, professor_id, sessao_versao
+      `SELECT id, nome, email, password_hash, google_id, role, ativo, uep_id, professor_id, sessao_versao, mfa_ativo
        FROM users WHERE email = $1`,
       [email]
     );
@@ -104,9 +107,10 @@ export const usersRepository = {
   async create({ nome, email, passwordHash, role, ativo = true, uepId = null, professorId = null }) {
     const { rows } = await query(
       `INSERT INTO users (nome, email, password_hash, role, ativo, uep_id, professor_id, senha_de_terceiro)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, true)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING ${PUBLIC_COLUMNS}`,
-      [nome, email, passwordHash, role, ativo, uepId, professorId]
+      // sem senha (convite), não há senha de terceiro para descartar
+      [nome, email, passwordHash, role, ativo, uepId, professorId, passwordHash !== null]
     );
     return rows[0];
   },

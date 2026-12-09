@@ -18,8 +18,9 @@ function novoEstado() {
     professores: [{ id: 7, nome: 'Profa Ana', email: 'prof@ifpe.test', role: 'PROFESSOR', ativo: true, ueps: [{ id: 1, nome: 'Bovinocultura' }] }],
     documentos: [],
     usuariosCriados: [],   // corpo de cada POST /users
+    smtp: true,            // servidor com envio de e-mail (convite de quem entra sem senha)
     relatorioFalha: null,  // { status, error }: o próximo relatório responde com erro
-    deleteInsumoExiste: false, // o backend ainda não tem DELETE de insumo
+    insumosExcluidos: [],      // exclusão lógica: DELETE move o insumo para cá
     recuperacao: false,        // nem as rotas de recuperação de senha
     tokenVencido: false,       // simula sessão vencida em /users/me
     unicaDiretoria: false,     // DELETE /users/me responde 409 (última conta ativa da Diretoria)
@@ -81,12 +82,30 @@ async function mockarApiCompleta(page, estado, usuario) {
       return json(201, novo);
     }
     if (/^\/ueps\/\d+\/animais$/.test(p)) return json(200, { data: estado.animais, page: 1, totalPages: 1, total: estado.animais.length, offset: 0 });
+    if (/^\/ueps\/\d+\/insumos\/excluidos$/.test(p)) return json(200, estado.insumosExcluidos);
+    if ((r = p.match(/^\/ueps\/\d+\/insumos\/(\d+)\/restaurar$/))) {
+      const alvo = estado.insumosExcluidos.filter(function (i) { return String(i.id) === r[1]; })[0];
+      if (estado.insumos.some(function (i) { return i.nome === alvo.nome; })) return json(409, { error: 'Já existe um insumo ativo com o nome "' + alvo.nome + '" nesta UEP.' });
+      estado.insumosExcluidos = estado.insumosExcluidos.filter(function (i) { return i !== alvo; });
+      delete alvo.excluido_em;
+      estado.insumos.push(alvo);
+      return json(200, alvo);
+    }
     if (/^\/ueps\/\d+\/insumos\/\d+$/.test(p)) {
       if (m === 'PATCH') {
         Object.assign(estado.insumos[0], { nome: corpo.nome, unidade: corpo.unidade, estoque_minimo: corpo.estoqueMinimo, consumo_medio_diario: corpo.consumoMedioDiario });
         return json(200, estado.insumos[0]);
       }
-      if (m === 'DELETE') { if (!estado.deleteInsumoExiste) return json(404, { error: 'Rota não encontrada' }); estado.insumos = []; return json(204); }
+      if (m === 'DELETE') {
+        estado.insumos.forEach(function (i) { i.excluido_em = '2026-12-01T12:00:00Z'; estado.insumosExcluidos.push(i); });
+        estado.insumos = [];
+        return json(204);
+      }
+    }
+    if (/^\/ueps\/\d+\/insumos$/.test(p) && m === 'POST') {
+      const novo = { id: 50 + estado.insumos.length, uep_id: 1, nome: corpo.nome, unidade: corpo.unidade, saldo_atual: corpo.saldoInicial || 0, estoque_minimo: corpo.estoqueMinimo, consumo_medio_diario: corpo.consumoMedioDiario };
+      estado.insumos.push(novo);
+      return json(201, novo);
     }
     if (/^\/ueps\/\d+\/insumos$/.test(p)) return json(200, estado.insumos);
     if (/estoque\/(movimentacoes|alertas)$/.test(p)) return json(200, []);
@@ -96,8 +115,17 @@ async function mockarApiCompleta(page, estado, usuario) {
       estado.usuariosCriados.push(corpo);
       if (corpo.email === 'repetido@ifpe.test') return json(409, { error: 'Já existe uma conta com este e-mail.' });
       const lista = corpo.role === 'PROFESSOR' ? estado.professores : estado.equipe;
-      lista.push({ id: 300 + lista.length, nome: corpo.nome, email: corpo.email, role: corpo.role, ativo: true, ueps: [] });
-      return json(201, lista[lista.length - 1]);
+      const semSenha = !corpo.senha;
+      const google = /@ifpe\.edu\.br$/.test(corpo.email);
+      if (semSenha && !google && !estado.smtp) return json(400, { error: 'Sem e-mail institucional e sem envio de e-mail configurado: informe uma senha temporária.' });
+      lista.push({ id: 300 + lista.length, nome: corpo.nome, email: corpo.email, role: corpo.role, ativo: true, ueps: [], sem_senha: semSenha });
+      const criado = Object.assign({}, lista[lista.length - 1]);
+      if (semSenha) criado.acesso = { semSenha: true, google: google, conviteEnviado: estado.smtp };
+      return json(201, criado);
+    }
+    if ((r = p.match(/^\/users\/(\d+)\/convite$/))) {
+      if (!estado.smtp) return json(503, { error: 'O envio de e-mail não está configurado neste servidor.' });
+      return json(202, { conviteEnviado: true });
     }
     if ((r = p.match(/^\/relatorios\/([\w-]+)\/gerar$/))) {
       if (estado.relatorioFalha) { const f = estado.relatorioFalha; estado.relatorioFalha = null; return json(f.status, f.error ? { error: f.error } : undefined); }

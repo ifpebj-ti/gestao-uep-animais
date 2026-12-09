@@ -10,6 +10,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Segurança
+- Backend: segundo fator (TOTP) no login com senha da Diretoria (#304, ADR 0021): ativação com QR code e 10 códigos de recuperação, verificação em `POST /api/auth/mfa/verificar`, código sem reaproveitamento, segredo cifrado no banco, tentativas no mesmo limite do login e `conta-diretoria.js zerar-mfa`. Exigência ligada por `MFA_DIRETORIA=obrigatorio` (migration 023)
 - Frontend: a tela de login não oferece mais o cadastro público, que o backend já recusava com 403 desde o ADR 0009; o endereço antigo `#/cadastro` abre o login
 - DevOps: o `ci.yml` declara `contents: read` como permissão padrão; os jobs `lint`, `sast`, `build`, `test`, `test-frontend` e `migrate` deixam de herdar as permissões padrão do repositório (alertas do CodeQL `actions/missing-workflow-permissions`)
 - Backend: depois de trocar a própria senha, a sessão nova é emitida à parte, a partir de uma consulta sem o hash da senha; antes, a linha da conta com o hash era usada para montar o token (alerta do CodeQL `js/clear-text-storage-of-sensitive-data`)
@@ -25,6 +26,9 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: domínio atrás da Cloudflare contra DDoS, com o Caddy lendo o IP real do usuário no `CF-Connecting-IP` só de conexões vindas da Cloudflare (#303, ADR 0016)
 
 ### Adicionado
+- Frontend: em **Minha Equipe** e no **Controle de Acesso**, a senha temporária passa a ser opcional; sem ela, o aviso diz se a pessoa entra com o Google ou pelo convite por e-mail, a conta aparece como "Aguardando 1º acesso" e o convite pode ser reenviado pela própria linha
+- Frontend: no Estoque, botão **Excluídos** com os insumos excluídos da UEP e a ação "restaurar" (Professor e Técnico); a confirmação de exclusão avisa que o histórico fica, e o histórico marca as movimentações de insumo excluído
+- Backend: cadastrar integrante (ou Professor) sem "senha temporária": a conta nasce sem senha e a pessoa entra pelo Google, se o e-mail for institucional, ou pelo link de convite por e-mail (vale 3 dias, uma vez), que abre a tela de criar senha. `POST /api/users/:id/convite` manda o link de novo, e as contas listadas trazem `sem_senha` (ainda sem senha e sem Google vinculado). Sem e-mail institucional e sem SMTP, a senha temporária continua obrigatória
 - Frontend: a tela de login destaca o botão do Google; e-mail e senha ficam num bloco recolhido ("Entrar com e-mail e senha"), que abre sozinho quando o Google está indisponível e para quem entrou por e-mail da última vez naquele navegador
 - Frontend: em **Meu perfil**, trocar a própria senha (com a senha atual; as outras sessões caem) e apagar a própria conta (com a senha; a última conta ativa da Diretoria é recusada), usando as rotas `PATCH /api/users/me/senha` e `DELETE /api/users/me` que já existiam
 - DevOps: cópia diária do backup do banco fora da VM, criptografada com age e enviada ao Object Storage da Oracle com retenção travada (#302, ADR 0014)

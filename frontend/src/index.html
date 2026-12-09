@@ -267,6 +267,7 @@
       <div class="u-linha-10 u-quebra">
         <button class="btn outline" type="button" data-click="abrirModalInsumo"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Cadastrar insumo</button>
         <button class="btn" type="button" data-click="abrirModalMovimentacao"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Registrar Entrada / Saída</button>
+        <button class="btn outline" type="button" id="btnInsumosExcluidos" data-click="abrirInsumosExcluidos"><svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg> Excluídos</button>
       </div>
     </div>
     <table class="u-mb-30">
@@ -428,9 +429,10 @@
       <div class="fake-input"><input id="naNome" type="text" placeholder="Nome completo" required></div>
       <div class="fake-input"><input id="naEmail" type="email" placeholder="E-mail institucional" required></div>
       <div class="uep-chips" id="naSetorChips" title="UEPs (opcional, dá pra conceder depois)"></div>
-      <div class="fake-input"><input id="naSenha" type="password" placeholder="Senha temporária" required></div>
+      <div class="fake-input"><input id="naSenha" type="password" autocomplete="new-password" placeholder="Senha temporária (opcional)" title="Em branco: a pessoa entra com o Google (e-mail do IFPE) ou cria a senha pelo convite enviado por e-mail"></div>
       <button type="submit" class="btn"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Conceder acesso</button>
     </form>
+    <p class="dica-form">Sem senha temporária, o Professor entra com o Google (e-mail do IFPE) ou recebe por e-mail um convite para criar a própria senha.</p>
     <div class="auth-error hidden u-largura-livre u-mt-12" id="acessoError"></div>
   </div>
 
@@ -450,9 +452,10 @@
       <div class="fake-input"><input id="eqEmail" type="email" placeholder="E-mail" required></div>
       <select class="fake-select" id="eqRole"></select>
       <select class="fake-select" id="eqSetor" title="Em qual das suas UEPs essa pessoa vai entrar"></select>
-      <div class="fake-input"><input id="eqSenha" type="password" placeholder="Senha temporária" required></div>
+      <div class="fake-input"><input id="eqSenha" type="password" autocomplete="new-password" placeholder="Senha temporária (opcional)" title="Em branco: a pessoa entra com o Google (e-mail do IFPE) ou cria a senha pelo convite enviado por e-mail"></div>
       <button type="submit" class="btn"><svg class="icon" viewBox="0 0 24 24" stroke="#fff"><path d="M12 5v14M5 12h14"/></svg> Adicionar à equipe</button>
     </form>
+    <p class="dica-form">Sem senha temporária, a pessoa entra com o Google (e-mail do IFPE) ou recebe por e-mail um convite para criar a própria senha.</p>
     <div class="auth-error hidden u-largura-livre u-mt-12" id="equipeError"></div>
   </div>
 
@@ -655,6 +658,22 @@
         <button type="submit" class="dlg-btn principal" id="btnSalvarMembro">Salvar</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Insumos excluídos: a exclusão é lógica (o histórico fica); daqui dá para restaurar -->
+<div id="modalInsumosExcluidos" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="insumosExcluidosTitulo">
+  <div class="dlg dlg-largo">
+    <h2 class="dlg-titulo" id="insumosExcluidosTitulo">Insumos excluídos</h2>
+    <p class="dlg-texto u-mb-12">As movimentações deles continuam no histórico e nos relatórios. Ao restaurar, o insumo volta para a lista com o mesmo saldo.</p>
+    <div class="auth-error hidden u-largura-livre u-mb-12" id="insumosExcluidosError" role="alert"></div>
+    <table>
+      <thead><tr><th>Insumo</th><th>Saldo</th><th>Excluído em</th><th>Ações</th></tr></thead>
+      <tbody id="tabelaInsumosExcluidos"><tr><td colspan="4">Carregando…</td></tr></tbody>
+    </table>
+    <div class="dlg-acoes">
+      <button type="button" class="dlg-btn" data-click="fecharInsumosExcluidos">Fechar</button>
+    </div>
   </div>
 </div>
 

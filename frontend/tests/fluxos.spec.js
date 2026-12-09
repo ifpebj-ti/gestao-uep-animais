@@ -159,10 +159,8 @@ test.describe('animais, insumos e equipe', function () {
     await expect(page.locator('#modalAnimal')).toBeVisible();
   });
 
-  test('editar insumo envia PATCH sem saldo; excluir avisa que o servidor ainda não tem a rota', async function ({ page }) {
+  test('editar insumo envia PATCH sem saldo; excluir é lógico e o insumo volta em "Excluídos"', async function ({ page }) {
     const estado = await comoProfessor(page);
-    const avisos = [];
-    page.on('dialog', function (d) { avisos.push(d.message()); d.accept(); });
     await page.locator('#tab-estoque').click();
     const linha = page.locator('#tabelaInsumos tr', { hasText: 'Ração bovina' });
     await linha.getByRole('button', { name: 'editar' }).click();
@@ -179,12 +177,31 @@ test.describe('animais, insumos e equipe', function () {
 
     const editada = page.locator('#tabelaInsumos tr', { hasText: 'premium' });
     await editada.getByRole('button', { name: 'excluir' }).click();
-    await page.click('#confirmarOk');
-    await expect.poll(function () { return avisos.join(' '); }).toContain('DELETE /ueps/:uepId/insumos/:id');
-    estado.deleteInsumoExiste = true;
-    await editada.getByRole('button', { name: 'excluir' }).click();
+    await expect(page.locator('#confirmarTexto')).toContainText('continuam no histórico');
     await page.click('#confirmarOk');
     await expect(editada).toHaveCount(0);
+    await expect(page.locator('.toast-sucesso', { hasText: 'histórico dele foi mantido' })).toBeVisible();
+
+    await page.click('#btnInsumosExcluidos');
+    await expect(page.locator('#modalInsumosExcluidos')).toBeVisible();
+    const excluida = page.locator('#tabelaInsumosExcluidos tr', { hasText: 'premium' });
+    await expect(excluida).toContainText('01/12/2026');
+    await excluida.getByRole('button', { name: 'restaurar' }).click();
+    await expect(page.locator('#tabelaInsumosExcluidos')).toContainText('Nenhum insumo excluído');
+    await expect(page.locator('#tabelaInsumos tr', { hasText: 'premium' })).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#modalInsumosExcluidos')).toBeHidden();
+  });
+
+  test('restaurar com nome já em uso mostra o erro do servidor na janela', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    estado.insumosExcluidos.push({ id: 9, uep_id: 1, nome: 'Ração bovina', unidade: 'kg', saldo_atual: 10, excluido_em: '2026-11-30T10:00:00Z' });
+    await page.locator('#tab-estoque').click();
+    await page.click('#btnInsumosExcluidos');
+    await page.locator('#tabelaInsumosExcluidos tr', { hasText: 'Ração bovina' }).getByRole('button', { name: 'restaurar' }).click();
+    await expect(page.locator('#insumosExcluidosError')).toContainText('Já existe um insumo ativo');
+    await page.click('#modalInsumosExcluidos .dlg-acoes .dlg-btn');
+    await expect(page.locator('#modalInsumosExcluidos')).toBeHidden();
   });
 
   test('Minha Equipe: editar integrante (nome, perfil, senha) e remover com confirmação própria', async function ({ page }) {
@@ -211,6 +228,49 @@ test.describe('animais, insumos e equipe', function () {
     await expect(editada).toHaveCount(0);
   });
 
+  test('Minha Equipe: integrante sem senha temporária recebe convite e aparece aguardando o 1º acesso', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    await page.locator('#tab-equipe').click();
+    await expect(page.locator('#eqSenha')).not.toHaveAttribute('required', /.*/);
+    await page.fill('#eqNome', 'Convidada Nova');
+    await page.fill('#eqEmail', 'convidada@gmail.com');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('.toast-sucesso', { hasText: 'convite para criar a senha' })).toBeVisible();
+    const corpo = estado.usuariosCriados[estado.usuariosCriados.length - 1];
+    expect('senha' in corpo).toBe(false);
+
+    const linha = page.locator('#tabelaEquipe tr', { hasText: 'Convidada Nova' });
+    await expect(linha).toContainText('Aguardando 1º acesso');
+    await linha.getByText('reenviar convite').click();
+    await expect(page.locator('.toast-sucesso', { hasText: 'Convite reenviado' })).toBeVisible();
+    expect(estado.chamadas.some(function (c) { return c.m === 'POST' && /^\/users\/\d+\/convite$/.test(c.p); })).toBe(true);
+
+    await page.fill('#eqNome', 'Aluna IFPE');
+    await page.fill('#eqEmail', 'aluna@ifpe.edu.br');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('.toast-sucesso', { hasText: 'entra com o Google' })).toBeVisible();
+  });
+
+  test('sem senha e sem envio de e-mail no servidor, o erro pede a senha temporária', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    estado.smtp = false;
+    const avisos = [];
+    page.on('dialog', function (d) { avisos.push(d.message()); d.accept(); });
+    await page.locator('#tab-equipe').click();
+    await page.fill('#eqNome', 'Sem Caminho');
+    await page.fill('#eqEmail', 'semcaminho@gmail.com');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('#equipeError')).toContainText('informe uma senha temporária');
+    estado.equipe[0].sem_senha = true; // a lista recarrega depois do cadastro
+    await page.fill('#eqSenha', 'temp1234');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('.toast-sucesso', { hasText: 'adicionado(a) à equipe' })).toBeVisible();
+    expect(estado.usuariosCriados[estado.usuariosCriados.length - 1].senha).toBe('temp1234');
+
+    await page.locator('#tabelaEquipe tr', { hasText: 'Aluno Um' }).getByText('reenviar convite').click();
+    await expect.poll(function () { return avisos.join(' '); }).toContain('não está configurado');
+  });
+
   test('aluno só vê "ver" e "movimentar" e não tem a aba Equipe', async function ({ page }) {
     await preparar(page, ALUNO);
     await logar(page, ALUNO.email);
@@ -219,6 +279,9 @@ test.describe('animais, insumos e equipe', function () {
     await expect(page.locator('#tabelaAnimais tr', { hasText: 'B-101' }).getByRole('button')).toHaveText(['ver']);
     await page.locator('#tab-estoque').click();
     await expect(page.locator('#tabelaInsumos tr', { hasText: 'Ração' }).getByRole('button')).toHaveText(['movimentar']);
+    await page.click('#btnInsumosExcluidos');
+    await expect(page.locator('#tabelaInsumosExcluidos')).toContainText('Nenhum insumo excluído');
+    await page.keyboard.press('Escape');
     await expect(page.locator('#tab-equipe')).toBeHidden();
   });
 });

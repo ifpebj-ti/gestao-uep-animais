@@ -6,6 +6,7 @@ import { ApiError } from "../../utils/ApiError.js";
 import { isEmailInstitucional } from "../../utils/emailInstitucional.js";
 import { limites } from "../../utils/limiteTentativas.js";
 import { usaSenhaPadraoPublica } from "../../db/contasSemente.js";
+import { precisaDeMfa, exigirSegundoFator } from "./mfa.service.js";
 
 /* Autocadastro público desligado (CONS-09, CONS-10, CONS-32): qualquer
    pessoa criava conta ativa, com qualquer e-mail, e a resposta 409 revelava
@@ -101,24 +102,29 @@ export const authService = {
     const emailNormalizado = email.trim().toLowerCase();
     barrarSeBloqueado(ip, emailNormalizado);
 
+    let user;
     try {
-      const user = await conferirCredenciais(emailNormalizado, senha);
-      limites.loginPorConta.limpar(emailNormalizado);
-      if (usaSenhaPadraoPublica(emailNormalizado, senha)) {
-        throw ApiError.forbidden(
-          "Esta conta ainda usa a senha padrão de demonstração, que é pública, e está bloqueada. " +
-            "Peça a quem administra o servidor para redefinir a senha."
-        );
-      }
-      const token = tokenDeSessao(user);
-      return {
-        token,
-        user: { id: user.id, nome: user.nome, email: user.email, role: user.role },
-      };
+      user = await conferirCredenciais(emailNormalizado, senha);
     } catch (err) {
       if (err.statusCode === 401) contarFalha(ip, emailNormalizado);
       throw err;
     }
+    limites.loginPorConta.limpar(emailNormalizado);
+    if (usaSenhaPadraoPublica(emailNormalizado, senha)) {
+      throw ApiError.forbidden(
+        "Esta conta ainda usa a senha padrão de demonstração, que é pública, e está bloqueada. " +
+          "Peça a quem administra o servidor para redefinir a senha."
+      );
+    }
+    // Diretoria: a senha certa só abre a etapa do segundo fator (#304).
+    // O 401 daqui não conta como tentativa falha: a senha estava certa.
+    if (precisaDeMfa(user)) throw exigirSegundoFator(user);
+
+    const token = tokenDeSessao(user);
+    return {
+      token,
+      user: { id: user.id, nome: user.nome, email: user.email, role: user.role },
+    };
   },
 
   /* POST /auth/google — recebe o ID token (credential) emitido pelo Google
