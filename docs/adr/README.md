@@ -6,7 +6,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | --- | --- | --- |
 | [0001](0001-autenticacao-jwt.md) | Autenticação stateless com JWT e conferência da conta a cada requisição | Aceito, complementado pelo 0006 |
 | [0002](0002-postgresql.md) | PostgreSQL 16 como banco único, com migrations SQL próprias | Aceito |
-| [0003](0003-servico-de-dados-flask.md) | Serviço de dados separado em Python/Flask | Aceito, com revisão pendente |
+| [0003](0003-servico-de-dados-flask.md) | Serviço de dados separado em Python/Flask | Aceito, revisado pelo 0019 |
 | [0004](0004-deploy-vm-oracle-caddy.md) | Deploy em VM da Oracle Cloud com Docker Compose e Caddy | Aceito |
 | [0005](0005-observabilidade.md) | Observabilidade por logs em stdout e healthchecks | Substituído por 0017 |
 | [0006](0006-sessao-revogavel-e-protecao-do-login.md) | Sessão revogável e proteção do login | Aceito |
@@ -22,6 +22,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0016](0016-cloudflare-na-frente-da-vm.md) | Cloudflare na frente da VM | Aceito |
 | [0017](0017-observabilidade-com-grafana-cloud.md) | Observabilidade com Grafana Cloud | Aceito |
 | [0018](0018-portainer-para-gerenciar-os-conteineres.md) | Portainer para gerenciar os contêineres | Aceito |
+| [0019](0019-escopo-do-servico-de-dados.md) | Escopo do serviço de dados: só saúde, com cobertura que diz o que mede | Aceito |
 
 ## Como escrever um ADR novo
 

@@ -1,6 +1,6 @@
 # 0003. Serviço de dados separado em Python/Flask
 
-- **Status:** Aceito, com revisão pendente
+- **Status:** Aceito, revisado pelo [0019](0019-escopo-do-servico-de-dados.md)
 - **Data:** 2026-09 (revisão de escopo na Sprint 13)
 
 ## Contexto
@@ -28,4 +28,4 @@ Hoje o serviço `data` expõe só `GET /health`.
 - **Negativas:**
   - É um container a mais rodando na VM, com memória limitada, sem função de negócio no momento.
   - A porta 5000 é publicada no host pelo `docker-compose.prod.yml`. Hoje o firewall da VM só libera 22, 80 e 443, mas o mais seguro é não publicar a porta.
-- **Revisão pendente:** decidir num ADR novo entre (a) dar ao serviço uma responsabilidade real, chamada só pelo backend, ou (b) retirá-lo da arquitetura e do deploy.
+- **Revisão:** feita no [ADR 0019](0019-escopo-do-servico-de-dados.md) (08/12/2026): o serviço fica só com a saúde, o gate de cobertura passa a dizer o que mede, e uma rota nova só entra com testes de sucesso, erro de entrada e banco indisponível. A porta 5000 deixou de ser publicada em produção no #240.
