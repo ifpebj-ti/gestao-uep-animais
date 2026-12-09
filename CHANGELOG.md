@@ -29,6 +29,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ### Adicionado
 - Backend: cadastrar integrante (ou Professor) sem "senha temporária": a conta nasce sem senha e a pessoa entra pelo Google, se o e-mail for institucional, ou pelo link de convite por e-mail (vale 3 dias, uma vez), que abre a tela de criar senha. `POST /api/users/:id/convite` manda o link de novo, e as contas listadas trazem `sem_senha` (ainda sem senha e sem Google vinculado). Sem e-mail institucional e sem SMTP, a senha temporária continua obrigatória
+- Frontend: em **Minha Equipe** e no **Controle de Acesso**, a senha temporária passa a ser opcional; sem ela, o aviso diz se a pessoa entra com o Google ou pelo convite por e-mail, a conta aparece como "Aguardando 1º acesso" e o convite pode ser reenviado pela própria linha
 - Frontend: no Estoque, botão **Excluídos** com os insumos excluídos da UEP e a ação "restaurar" (Professor e Técnico); a confirmação de exclusão avisa que o histórico fica, e o histórico marca as movimentações de insumo excluído
 - Frontend: a tela de login destaca o botão do Google; e-mail e senha ficam num bloco recolhido ("Entrar com e-mail e senha"), que abre sozinho quando o Google está indisponível e para quem entrou por e-mail da última vez naquele navegador
 - Frontend: em **Meu perfil**, trocar a própria senha (com a senha atual; as outras sessões caem) e apagar a própria conta (com a senha; a última conta ativa da Diretoria é recusada), usando as rotas `PATCH /api/users/me/senha` e `DELETE /api/users/me` que já existiam
