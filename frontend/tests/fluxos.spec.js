@@ -228,6 +228,49 @@ test.describe('animais, insumos e equipe', function () {
     await expect(editada).toHaveCount(0);
   });
 
+  test('Minha Equipe: integrante sem senha temporária recebe convite e aparece aguardando o 1º acesso', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    await page.locator('#tab-equipe').click();
+    await expect(page.locator('#eqSenha')).not.toHaveAttribute('required', /.*/);
+    await page.fill('#eqNome', 'Convidada Nova');
+    await page.fill('#eqEmail', 'convidada@gmail.com');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('.toast-sucesso', { hasText: 'convite para criar a senha' })).toBeVisible();
+    const corpo = estado.usuariosCriados[estado.usuariosCriados.length - 1];
+    expect('senha' in corpo).toBe(false);
+
+    const linha = page.locator('#tabelaEquipe tr', { hasText: 'Convidada Nova' });
+    await expect(linha).toContainText('Aguardando 1º acesso');
+    await linha.getByText('reenviar convite').click();
+    await expect(page.locator('.toast-sucesso', { hasText: 'Convite reenviado' })).toBeVisible();
+    expect(estado.chamadas.some(function (c) { return c.m === 'POST' && /^\/users\/\d+\/convite$/.test(c.p); })).toBe(true);
+
+    await page.fill('#eqNome', 'Aluna IFPE');
+    await page.fill('#eqEmail', 'aluna@ifpe.edu.br');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('.toast-sucesso', { hasText: 'entra com o Google' })).toBeVisible();
+  });
+
+  test('sem senha e sem envio de e-mail no servidor, o erro pede a senha temporária', async function ({ page }) {
+    const estado = await comoProfessor(page);
+    estado.smtp = false;
+    const avisos = [];
+    page.on('dialog', function (d) { avisos.push(d.message()); d.accept(); });
+    await page.locator('#tab-equipe').click();
+    await page.fill('#eqNome', 'Sem Caminho');
+    await page.fill('#eqEmail', 'semcaminho@gmail.com');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('#equipeError')).toContainText('informe uma senha temporária');
+    estado.equipe[0].sem_senha = true; // a lista recarrega depois do cadastro
+    await page.fill('#eqSenha', 'temp1234');
+    await page.click('#novaEquipeForm button[type=submit]');
+    await expect(page.locator('.toast-sucesso', { hasText: 'adicionado(a) à equipe' })).toBeVisible();
+    expect(estado.usuariosCriados[estado.usuariosCriados.length - 1].senha).toBe('temp1234');
+
+    await page.locator('#tabelaEquipe tr', { hasText: 'Aluno Um' }).getByText('reenviar convite').click();
+    await expect.poll(function () { return avisos.join(' '); }).toContain('não está configurado');
+  });
+
   test('aluno só vê "ver" e "movimentar" e não tem a aba Equipe', async function ({ page }) {
     await preparar(page, ALUNO);
     await logar(page, ALUNO.email);

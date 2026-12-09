@@ -251,6 +251,8 @@ function hideFormError(id) {
 // pra erro a gente já usa alert() mesmo; isso aqui é só pra confirmar que
 // uma ação deu certo (salvar, conceder acesso...), sem travar a tela com alert
 function mostrarToast(mensagem) {
+  // um aviso por vez: o novo substitui o anterior, em vez de os dois se sobreporem
+  document.querySelectorAll('.toast-sucesso').forEach(function(t) { t.remove(); });
   var toast = document.createElement('div');
   toast.className = 'toast-sucesso';
   toast.textContent = mensagem;
@@ -259,7 +261,7 @@ function mostrarToast(mensagem) {
   setTimeout(function() {
     toast.classList.add('toast-saindo');
     setTimeout(function() { toast.remove(); }, 300);
-  }, 2500);
+  }, Math.max(2500, mensagem.length * 55)); // mensagens longas ficam o tempo de serem lidas
 }
 
 
@@ -2254,7 +2256,39 @@ function statusAcessoBadge(u) {
     return '<span class="tag tag-pendente">Pendente</span> ' +
            '<span class="link-ver"' + acaoAttr('click', 'aprovarAcesso', [u.id]) + '>aprovar</span>';
   }
+  if (u.sem_senha) {
+    return '<span class="tag tag-sem-senha" title="Ainda não criou senha nem entrou com o Google">Aguardando 1º acesso</span> ' +
+           '<span class="link-ver"' + acaoAttr('click', 'reenviarConvite', [u.id]) + '>reenviar convite</span>';
+  }
   return '<span class="tag tag-ativo">Ativo</span>';
+}
+
+/* Conta sem senha: manda de novo o link de criar senha (POST /users/:id/convite).
+   409 = a pessoa já criou a senha; 503 = servidor sem e-mail configurado. */
+function reenviarConvite(userId) {
+  apiFetch('/users/' + Number(userId) + '/convite', { method: 'POST' }).then(function() {
+    mostrarToast('Convite reenviado. O link vale 3 dias.');
+  }).catch(function(err) {
+    alert(err.message);
+  });
+}
+
+/* Depois de criar a conta: explica como a pessoa vai entrar (resposta "acesso" do POST /users) */
+function mensagemDeAcessoCriado(nome, email, criado, padrao) {
+  var acesso = criado && criado.acesso;
+  if (!acesso || !acesso.semSenha) return padrao;
+  if (acesso.google && acesso.conviteEnviado) {
+    return padrao + ' ' + nome + ' entra com o Google (e-mail do IFPE) ou pelo convite para criar a senha enviado para ' + email + '.';
+  }
+  if (acesso.conviteEnviado) return padrao + ' Enviamos para ' + email + ' um convite para criar a senha (vale 3 dias).';
+  if (acesso.google) return padrao + ' ' + nome + ' entra com o Google, usando o e-mail do IFPE.';
+  return padrao;
+}
+
+/* Senha vazia não vai no corpo: o backend cria a conta sem senha */
+function corpoComSenhaOpcional(corpo, senha) {
+  if (senha) corpo.senha = senha;
+  return corpo;
 }
 
 /* Chamado ao clicar em "aprovar" na coluna Status — libera o acesso de uma
@@ -2392,18 +2426,17 @@ function concederAcesso() {
 
   apiFetch('/users', {
     method: 'POST',
-    body: JSON.stringify({
+    body: JSON.stringify(corpoComSenhaOpcional({
       nome: nome,
       email: email,
-      senha: senha,
       role: 'PROFESSOR',
       uepIds: novoAcessoUepIds
-    })
-  }).then(function() {
+    }, senha))
+  }).then(function(criado) {
     document.getElementById('novoAcessoForm').reset();
     novoAcessoUepIds = [];
     renderControleAcesso();
-    mostrarToast('Acesso de Professor concedido a ' + nome + '.');
+    mostrarToast(mensagemDeAcessoCriado(nome, email, criado, 'Acesso de Professor concedido a ' + nome + '.'));
   }).catch(function(err) {
     showFormError('acessoError', err.message);
   });
@@ -2529,11 +2562,11 @@ function concederAcessoEquipe() {
 
   apiFetch('/users', {
     method: 'POST',
-    body: JSON.stringify({ nome: nome, email: email, senha: senha, role: backendRole, uepId: Number(uepId) })
-  }).then(function() {
+    body: JSON.stringify(corpoComSenhaOpcional({ nome: nome, email: email, role: backendRole, uepId: Number(uepId) }, senha))
+  }).then(function(criado) {
     document.getElementById('novaEquipeForm').reset();
     renderMinhaEquipe();
-    mostrarToast(nome + ' adicionado(a) à equipe.');
+    mostrarToast(mensagemDeAcessoCriado(nome, email, criado, nome + ' adicionado(a) à equipe.'));
   }).catch(function(err) {
     showFormError('equipeError', err.message);
   });
@@ -3466,7 +3499,8 @@ var ACOES = {
   removerUepNovoAcesso: removerUepNovoAcesso, adicionarUepNovoAcesso: adicionarUepNovoAcesso,
   concederAcessoEquipe: concederAcessoEquipe, abrirModalEquipe: abrirModalEquipe,
   fecharModalEquipe: fecharModalEquipe, salvarMembroEquipe: salvarMembroEquipe,
-  removerMembroEquipe: removerMembroEquipe, alterarPerfilEquipe: alterarPerfilEquipe
+  removerMembroEquipe: removerMembroEquipe, alterarPerfilEquipe: alterarPerfilEquipe,
+  reenviarConvite: reenviarConvite
 };
 
 /* O listener fica no documento, então e.currentTarget seria o document:
