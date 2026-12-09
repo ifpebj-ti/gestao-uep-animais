@@ -27,6 +27,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: painel do Grafana versionado em `grafana/painel-sisgep.json`, com CPU, memória, disco e rede da VM, CPU, memória e disco dos contêineres, requisições, duração e erros da API e erros nos logs (#51)
 
 ### Alterado
+- Testes do backend: os comandos de operação da VM (`redefinir-senha.js` e `conta-diretoria.js`, com a senha pelo terminal ou por `NOVA_SENHA`), os padrões da conexão com o Postgres e o log de SQL em desenvolvimento passam a ter testes; `src/db` sai de 66% para 98,5% de linhas e `src/config` de 78% para 97% de ramos
 - Documentação: escopo do serviço de dados registrado no ADR 0019 (só `GET /health`); o gate de 90% passa a dizer que mede a saúde e a subida, não regra de negócio, e rota nova só entra com testes de sucesso, erro de entrada e banco indisponível (#168)
 - Testes: cobertura mínima exigida no CI sobe para 70% de linhas no frontend (hoje ~78%, com testes novos de cadastro de animal, movimentação de estoque, envio de documento, novo integrante, novo acesso de Professor e relatórios) e para 90% no serviço de dados (hoje 100%) (#246)
 - Frontend: o nginx deixa de registrar como erro cada arquivo inexistente (`log_not_found off`); os robôs que testam `/.env`, `/.git/config` e afins só aparecem como 404 no log de acesso (#51)
