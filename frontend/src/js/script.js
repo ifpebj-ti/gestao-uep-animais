@@ -112,42 +112,32 @@ function mensagemGenericaPorStatus(status) {
 
 /* =====================================================================
    1. CONFIGURAÇÃO — PERFIS DE USUÁRIO (ROLES)
-   Cada perfil define: rótulo exibido, descrição curta, se pode ser
-   escolhido no formulário público de cadastro, e se o e-mail precisa
-   ser institucional (@ifpe.edu.br). O perfil NÃO é mais escolhido na
+   Cada perfil define o rótulo exibido e uma descrição curta. Não há
+   cadastro público: as contas são criadas por quem gere cada perfil
+   (ADR 0009). O perfil NÃO é mais escolhido na
    tela de login — a tela de login é única, e o perfil vem da conta
    correspondente ao e-mail digitado (ver USERS, mais abaixo).
    ===================================================================== */
 var ROLES = {
   aluno: {
     label: 'Aluno',
-    desc: 'Consulta de dados e atividades do setor',
-    cadastro: true, // aparece no seletor de perfil do formulário de cadastro
-    institucional: false
+    desc: 'Consulta de dados e atividades do setor'
   },
   tecnico: {
     label: 'Técnico',
-    desc: 'Apoio técnico e operacional ao rebanho',
-    cadastro: true,
-    institucional: false
+    desc: 'Apoio técnico e operacional ao rebanho'
   },
   estagiario: {
     label: 'Estagiário',
-    desc: 'Atividades de campo e apoio ao setor',
-    cadastro: true,
-    institucional: false
+    desc: 'Atividades de campo e apoio ao setor'
   },
   professor: {
     label: 'Professor',
-    desc: 'Orientação acadêmica e acompanhamento de projetos',
-    cadastro: false, // Professor não se autocadastra: a Diretoria concede o acesso (ou entra com Google e fica pendente)
-    institucional: true // exige e-mail @ifpe.edu.br
+    desc: 'Orientação acadêmica e acompanhamento de projetos'
   },
   diretoria: {
     label: 'Diretoria',
-    desc: 'Gestão de notas fiscais, relatórios e controle de acesso',
-    cadastro: false, // NÃO aparece no cadastro público — só é concedido via aba "Controle de Acesso"
-    institucional: false
+    desc: 'Gestão de notas fiscais, relatórios e controle de acesso'
   }
 };
 
@@ -211,7 +201,7 @@ var animalEditandoId = null;
    4. HELPERS DE INTERFACE
    ===================================================================== */
 
-/* Troca qual .auth-screen está visível (login / cadastro / seleção de setor) */
+/* Troca qual .auth-screen está visível (login / recuperação de senha / seleção de setor) */
 function showAuth(id) {
   document.querySelectorAll('.auth-screen').forEach(function (s) { s.classList.remove('active'); });
   document.getElementById(id).classList.add('active');
@@ -248,7 +238,7 @@ function reveal(el) {
   el.classList.add('fade-in');
 }
 
-/* Mostra/esconde a caixinha de erro de um formulário (login, cadastro, controle de acesso) */
+/* Mostra/esconde a caixinha de erro de um formulário (login, senha, controle de acesso) */
 function showFormError(id, mensagem) {
   var el = document.getElementById(id);
   if (mensagem) el.textContent = mensagem;
@@ -354,11 +344,10 @@ function entrarNaSelecaoDeSetor() {
 
 
 /* =====================================================================
-   6. FLUXO DE AUTENTICAÇÃO (login único / cadastro com perfil embutido)
-   BACKEND: handleLogin/handleCadastro hoje validam tudo contra o array
-   USERS, no próprio navegador. Troque o corpo dessas duas funções por
-   chamadas fetch/axios para POST /api/auth/login e POST /api/auth/cadastro,
-   mantendo a mesma sequência (em caso de sucesso → showAuth('auth-setor')).
+   6. FLUXO DE AUTENTICAÇÃO (login único, sem cadastro público)
+   handleLogin chama POST /api/auth/login; a API grava o cookie de sessão e
+   devolve o usuário. Não há autocadastro (ADR 0009): quem gere cada perfil
+   cria as contas.
    ===================================================================== */
 
 /* Procura em USERS uma conta cujo e-mail e senha batam com o informado.
@@ -442,65 +431,6 @@ function handleGoogleCredentialResponse(response) {
     entrarNaSelecaoDeSetor();
   }).catch(function(err) {
     showFormError('loginError', err.message);
-  });
-}
-
-/* Preenche o <select> de perfil do formulário de cadastro — só com os
-   perfis que têm ROLES[x].cadastro = true (Diretoria fica de fora). */
-function buildCadastroRoleOptions() {
-  var html = '';
-  for (var key in ROLES) {
-    if (ROLES[key].cadastro) html += '<option value="' + key + '">' + ROLES[key].label + '</option>';
-  }
-  document.getElementById('cadRole').innerHTML = html;
-  updateCadastroEmailField(document.getElementById('cadRole').value);
-}
-
-/* Chamado quando o campo "Perfil" do cadastro muda — alterna o rótulo/
-   placeholder/validação do e-mail conforme o perfil exigir e-mail
-   institucional (hoje, só Professor). */
-function updateCadastroEmailField(role) {
-  var institucional = ROLES[role] && ROLES[role].institucional;
-  document.getElementById('cadEmailLabel').textContent = institucional ? 'E-mail institucional' : 'E-mail';
-  document.getElementById('cadEmail').placeholder = institucional ? 'nome.sobrenome@ifpe.edu.br' : 'seuemail@exemplo.com';
-  // pattern="" (string vazia) bloqueia qualquer valor em alguns browsers — remove o atributo
-  // por completo quando o perfil nao exige e-mail institucional, em vez de zera-lo.
-  var cadEmailEl = document.getElementById('cadEmail');
-  if (institucional) {
-    cadEmailEl.setAttribute('pattern', '.+@ifpe\\.edu\\.br$');
-  } else {
-    cadEmailEl.removeAttribute('pattern');
-  }
-  document.getElementById('cadHint').style.display = institucional ? 'block' : 'none';
-}
-
-/* onsubmit do #cadastroForm */
-function handleCadastro(e) {
-  e.preventDefault();
-  hideFormError('cadError');
-
-  var nome = document.getElementById('cadNome').value.trim();
-  var role = document.getElementById('cadRole').value; // chave frontend: aluno/tecnico/estagiario/professor
-  var email = document.getElementById('cadEmail').value.trim().toLowerCase();
-  var senha = document.getElementById('cadSenha').value;
-  var senha2 = document.getElementById('cadSenha2').value;
-
-  if (senha !== senha2) {
-    showFormError('cadError', 'As senhas digitadas não conferem.');
-    return;
-  }
-
-  var backendRole = ROLE_MAP[role] || 'ALUNO';
-  apiFetch('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({ nome: nome, email: email, senha: senha, role: backendRole })
-  }).then(function(data) {
-    setUser(data.user);
-    currentUser = data.user;
-    currentRole = ROLE_MAP_REVERSE[data.user.role] || role;
-    entrarNaSelecaoDeSetor();
-  }).catch(function(err) {
-    showFormError('cadError', err.message);
   });
 }
 
@@ -2135,7 +2065,7 @@ function removerAtividade(id) {
    9. CONTROLE DE ACESSO (aba exclusiva da Diretoria)
    Gerencia o array USERS: lista quem tem conta, permite trocar o perfil
    de cada um, remover acesso, e conceder acesso novo (inclusive o
-   perfil Diretoria, que não existe no cadastro público).
+   perfil Diretoria).
    BACKEND: troque USERS por dados de GET /api/usuarios, e cada ação
    abaixo (alterar/remover/conceder) por PATCH/DELETE/POST correspondentes.
    ===================================================================== */
@@ -2565,10 +2495,8 @@ function toggleTabsByRole() {
   });
 }
 
-/* Chamada ao final do login/cadastro + seleção de setor.
-   BACKEND: hoje o nome/perfil exibidos vêm do objeto currentUser (que foi
-   preenchido em handleLogin/handleCadastro a partir do array USERS local).
-   Troque por dados retornados pela API de autenticação. */
+/* Chamada ao final do login + seleção de setor. O nome e o perfil exibidos
+   vêm de currentUser, preenchido com o usuário devolvido pela API. */
 function enterApp() {
   sessaoJaExpirada = false; // entrou de novo: a próxima expiração volta a ser tratada
   currentUser = currentUser || getUser();
@@ -2624,9 +2552,7 @@ function limparSessaoNaTela() {
 
   showAuth('auth-login');
   document.getElementById('loginForm').reset();
-  document.getElementById('cadastroForm').reset();
   hideFormError('loginError');
-  hideFormError('cadError');
 }
 
 
@@ -2634,8 +2560,7 @@ function limparSessaoNaTela() {
    11. INICIALIZAÇÃO
    ===================================================================== */
 // buildSetorGrid() NAO e chamado aqui: ele bate em GET /ueps, que exige token.
-// E chamado dentro de handleLogin/handleCadastro, apos a autenticacao.
-buildCadastroRoleOptions();
+// E chamado dentro de handleLogin, apos a autenticacao.
 // eqRole (formulário "Adicionar integrante" da aba Minha Equipe) é populado
 // aqui porque é estático — sempre as mesmas 3 opções, não depende de fetch
 // nenhum. Os chips de UEP (naSetorChips), por outro lado, só são montados
@@ -2960,8 +2885,8 @@ document.addEventListener('keydown', function(e) {
    (#/entrar, #/setores, #/painel, #/estoque...). Navegar empilha uma entrada no histórico;
    Voltar/Avançar disparam "popstate", que só mostra a tela certa (sem empilhar de novo).
    Sem sessão, qualquer rota do app cai no login. */
-var AUTH_ROTAS = { 'auth-login': 'entrar', 'auth-cadastro': 'cadastro', 'auth-esqueci': 'esqueci-senha', 'auth-redefinir': 'redefinir-senha', 'auth-setor': 'setores' };
-var TELA_DA_ROTA = { 'entrar': 'auth-login', 'cadastro': 'auth-cadastro', 'esqueci-senha': 'auth-esqueci' };
+var AUTH_ROTAS = { 'auth-login': 'entrar', 'auth-esqueci': 'esqueci-senha', 'auth-redefinir': 'redefinir-senha', 'auth-setor': 'setores' };
+var TELA_DA_ROTA = { 'entrar': 'auth-login', 'esqueci-senha': 'auth-esqueci' }; // #/cadastro antigo cai no login
 var navegandoPeloHistorico = false;
 
 function rotaAtual() { return (location.hash || '').replace(/^#\/?/, '').split('?')[0]; }
@@ -3021,7 +2946,7 @@ window.addEventListener('popstate', function() {
   navegandoPeloHistorico = true;
   try {
     var rota = rotaAtual();
-    if (!currentUser) { // sem sessão: só login e cadastro
+    if (!currentUser) { // sem sessão: só login e recuperação de senha
       document.getElementById('app').classList.add('hidden');
       reveal(document.getElementById('authFlow'));
       var tela = telaAuthDaRota(rota);
@@ -3142,6 +3067,64 @@ function abrirModalPerfil() {
   abrirDlg('modalPerfil');
 }
 function fecharModalPerfil() { fecharDlg('modalPerfil'); }
+
+/* ---------- Trocar a própria senha (PATCH /users/me/senha) ----------
+   A API confere a senha atual, encerra as outras sessões e devolve um cookie
+   novo para esta. Conta só do Google recebe 400 com a orientação de usar a
+   recuperação de senha; muitas senhas atuais erradas dão 429, como no login. */
+function abrirModalMinhaSenha() {
+  document.getElementById('formMinhaSenha').reset();
+  hideFormError('minhaSenhaError');
+  fecharDlg('modalPerfil');
+  abrirDlg('modalMinhaSenha');
+}
+function fecharModalMinhaSenha() { fecharDlg('modalMinhaSenha'); }
+function salvarMinhaSenha() {
+  hideFormError('minhaSenhaError');
+  var atual = document.getElementById('msAtual').value;
+  var nova = document.getElementById('msNova').value;
+  if (nova !== document.getElementById('msNova2').value) {
+    showFormError('minhaSenhaError', 'As senhas novas digitadas não conferem.');
+    return;
+  }
+  var botao = document.getElementById('btnSalvarMinhaSenha');
+  botao.disabled = true;
+  apiFetch('/users/me/senha', {
+    method: 'PATCH',
+    body: JSON.stringify({ senhaAtual: atual, novaSenha: nova })
+  }).then(function() {
+    fecharModalMinhaSenha();
+    mostrarToast('Senha alterada. As suas outras sessões foram encerradas.');
+  }).catch(function(err) {
+    showFormError('minhaSenhaError', err.message);
+  }).then(function() { botao.disabled = false; });
+}
+
+/* ---------- Apagar a própria conta (DELETE /users/me) ----------
+   Exige a senha atual. A última conta ativa da Diretoria não pode se apagar
+   (409, com a orientação da API). Depois do 204 a sessão já não existe. */
+function abrirModalApagarConta() {
+  document.getElementById('formApagarConta').reset();
+  hideFormError('apagarContaError');
+  fecharDlg('modalPerfil');
+  abrirDlg('modalApagarConta');
+}
+function fecharModalApagarConta() { fecharDlg('modalApagarConta'); }
+function confirmarApagarConta() {
+  hideFormError('apagarContaError');
+  var botao = document.getElementById('btnApagarConta');
+  botao.disabled = true;
+  apiFetch('/users/me', {
+    method: 'DELETE',
+    body: JSON.stringify({ senhaAtual: document.getElementById('acSenha').value })
+  }).then(function() {
+    fecharModalApagarConta();
+    limparSessaoNaTela();
+    mostrarToast('Sua conta foi apagada.');
+  }).catch(function(err) {
+    showFormError('apagarContaError', err.message);
+  }).then(function() { botao.disabled = false; });
+}
 
 function lerConfig() {
   try {
@@ -3375,10 +3358,11 @@ function removerAtividadeAberta() { removerAtividade(calEditandoId); }
 var ACOES = {
   // autenticação e conta
   handleLogin: handleLogin, abrirEsqueciSenha: abrirEsqueciSenha, showAuth: showAuth,
-  handleCadastro: handleCadastro, updateCadastroEmailField: updateCadastroEmailField,
   handleEsqueciSenha: handleEsqueciSenha, handleRedefinirSenha: handleRedefinirSenha,
   selectSetor: selectSetor, trocarSetor: trocarSetor, toggleUserMenu: toggleUserMenu,
   abrirModalPerfil: abrirModalPerfil, fecharModalPerfil: fecharModalPerfil,
+  abrirModalMinhaSenha: abrirModalMinhaSenha, fecharModalMinhaSenha: fecharModalMinhaSenha, salvarMinhaSenha: salvarMinhaSenha,
+  abrirModalApagarConta: abrirModalApagarConta, fecharModalApagarConta: fecharModalApagarConta, confirmarApagarConta: confirmarApagarConta,
   abrirModalConfig: abrirModalConfig, fecharModalConfig: fecharModalConfig, salvarConfig: salvarConfig,
   logout: logout,
   // navegação
