@@ -52,8 +52,8 @@ export const usersController = {
 
   changeOwnPassword: asyncHandler(async (req, res) => {
     // as outras sessões caem; esta continua com um cookie novo
-    const { token } = await usersService.changeOwnPassword(req.user.id, req.body);
-    gravarCookieDeSessao(res, token);
+    await usersService.changeOwnPassword(req.user.id, req.body);
+    gravarCookieDeSessao(res, await usersService.novaSessao(req.user.id));
     res.status(204).send();
   }),
 

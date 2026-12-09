@@ -36,6 +36,10 @@ describe("Integração: troca da própria senha", { skip: MOTIVO_SKIP }, () => {
     assert.equal((await api("/users/me", { cookie: r.sessao })).status, 200);
     assert.equal((await api("/users/me", { token: t })).status, 401);
     assert.equal((await api("/users/me", { token: outraSessao })).status, 401);
+    // o cookie novo só leva a identificação da sessão, nada da senha (CodeQL #7)
+    const payload = JSON.parse(Buffer.from(r.sessao.split(".")[1], "base64url").toString());
+    assert.deepEqual(Object.keys(payload).sort(), ["email", "exp", "iat", "ini", "role", "sub", "ver"]);
+    assert.ok(!r.sessao.includes("nova12345") && !JSON.stringify(payload).includes("$2"));
     assert.ok(await login(c.aluno.email, "nova12345"));
     // devolve a senha do cenário
     const t2 = await login(c.aluno.email, "nova12345");

@@ -10,6 +10,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Segurança
+- Backend: depois de trocar a própria senha, a sessão nova é emitida à parte, a partir de uma consulta sem o hash da senha; antes, a linha da conta com o hash era usada para montar o token (alerta do CodeQL `js/clear-text-storage-of-sensitive-data`)
 - Frontend: a aba aberta pelo endereço (`#/...`) é escolhida por comparação com nomes fixos, sem buscar a função pelo nome da rota; um nome como `constructor` ou `toString` não chama mais um método herdado do objeto (alerta do CodeQL `js/unvalidated-dynamic-method-call`)
 - Backend: excluir e restaurar UEP, mudar perfil, acesso ou senha de outra conta e remover conta gravam a auditoria na mesma transação da ação; se o registro falhar, a ação é desfeita. Os comandos `conta-diretoria.js` e `redefinir-senha.js` também passam a registrar na trilha (ADR 0020)
 - Backend: em produção, a migração para com erro se uma conta semente ainda tiver a senha padrão pública, em vez de só avisar no log (ADR 0020)
