@@ -195,6 +195,52 @@ export const estoqueRepository = {
    * A linha do insumo e travada (FOR UPDATE) para que duas SAIDAS
    * simultaneas nao passem pela checagem de saldo ao mesmo tempo.
    */
+  /**
+   * Apaga uma movimentação lançada por engano e desfaz o efeito dela no
+   * saldo, na mesma transação (o saldo continua explicado pelo histórico).
+   * Apagar uma ENTRADA não pode deixar o saldo negativo: o que já saiu
+   * depende dela. Insumo excluído não aceita (restaure antes).
+   */
+  async apagarMovimentacao(uepId, movimentacaoId) {
+    return withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT m.id, m.insumo_id, m.tipo, m.quantidade::float8 AS quantidade,
+                to_char(m.data, 'YYYY-MM-DD') AS data, m.observacao,
+                i.nome AS insumo_nome, i.unidade, i.saldo_atual::float8 AS saldo
+         FROM estoque_movimentacoes m
+         JOIN insumos i ON i.id = m.insumo_id
+         WHERE m.id = $1 AND i.uep_id = $2 AND i.excluido_em IS NULL
+         FOR UPDATE OF m, i`,
+        [movimentacaoId, uepId]
+      );
+      const mov = rows[0];
+      if (!mov) return null;
+
+      if (mov.tipo === "ENTRADA") {
+        const { rows: suf } = await client.query(
+          `SELECT (saldo_atual >= $2) AS ok FROM insumos WHERE id = $1`,
+          [mov.insumo_id, mov.quantidade]
+        );
+        if (!suf[0].ok) {
+          throw ApiError.badRequest(
+            `Não dá para apagar esta entrada: o saldo atual (${formatarQuantidade(mov.saldo)} ${mov.unidade}) ` +
+              "ficaria negativo. Apague antes as saídas que usaram esse estoque."
+          );
+        }
+      }
+
+      const sinal = mov.tipo === "ENTRADA" ? "-" : "+";
+      const { rows: atualizado } = await client.query(
+        `UPDATE insumos SET saldo_atual = saldo_atual ${sinal} $2, updated_at = now()
+         WHERE id = $1
+         RETURNING saldo_atual::float8 AS saldo`,
+        [mov.insumo_id, mov.quantidade]
+      );
+      await client.query(`DELETE FROM estoque_movimentacoes WHERE id = $1`, [mov.id]);
+      return { ...mov, saldoAnterior: mov.saldo, saldoAtual: atualizado[0].saldo };
+    });
+  },
+
   async registrarMovimentacao({ uepId, insumoId, tipo, quantidade, data, observacao, createdBy }) {
     try {
       return await withTransaction(async (client) => {

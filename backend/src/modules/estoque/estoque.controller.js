@@ -61,6 +61,30 @@ export const estoqueController = {
     res.json(await estoqueService.listMovimentacoes(req.params.uepId, req.query));
   }),
 
+  apagarMovimentacao: asyncHandler(async (req, res) => {
+    const mov = await estoqueService.apagarMovimentacao(req.params.uepId, req.params.movimentacaoId);
+    // a trilha guarda o lançamento apagado, já que ele some do histórico
+    await registrarEvento(
+      eventoDaRequisicao(req, "estoque.movimentacao_apagada", {
+        alvoTipo: "estoque_movimentacoes",
+        alvoId: mov.id,
+        uepId: Number(req.params.uepId),
+        statusHttp: 200,
+        detalhes: {
+          insumoId: mov.insumo_id,
+          insumo: mov.insumo_nome,
+          tipo: mov.tipo,
+          quantidade: mov.quantidade,
+          unidade: mov.unidade,
+          data: mov.data,
+          saldoAnterior: mov.saldoAnterior,
+          saldoAtual: mov.saldoAtual,
+        },
+      })
+    );
+    res.json({ id: mov.id, insumoId: mov.insumo_id, saldoAtual: mov.saldoAtual });
+  }),
+
   registrarMovimentacao: asyncHandler(async (req, res) => {
     const mov = await estoqueService.registrarMovimentacao(
       req.params.uepId,

@@ -37,6 +37,13 @@ router.post(
   allowWriteOrReadOnly,
   estoqueController.registrarMovimentacao
 );
+// Apaga um lançamento feito por engano e desfaz o efeito no saldo.
+router.delete(
+  "/estoque/movimentacoes/:movimentacaoId",
+  authenticate,
+  allowWriteOrReadOnly,
+  estoqueController.apagarMovimentacao
+);
 
 export default router;
 
