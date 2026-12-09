@@ -1024,12 +1024,13 @@ function renderMovimentacoes() {
   if (filtroInsumo) filtros.push('insumoId=' + encodeURIComponent(filtroInsumo));
   var qs = filtros.length ? '?' + filtros.join('&') : '';
 
-  tbody.innerHTML = '<tr><td colspan="6">Carregando…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="7">Carregando…</td></tr>';
 
   apiFetch('/ueps/' + uepId + '/estoque/movimentacoes' + qs).then(function(movimentacoes) {
-    document.getElementById('kpiMovimentacoes').textContent = (movimentacoes || []).length;
+    MOVIMENTACOES_CACHE = movimentacoes || [];
+    document.getElementById('kpiMovimentacoes').textContent = MOVIMENTACOES_CACHE.length;
 
-    var linhas = (movimentacoes || []).map(function(m) {
+    var linhas = MOVIMENTACOES_CACHE.map(function(m) {
       var tipoClasse = m.tipo === 'ENTRADA' ? 'entrada' : 'saida';
       var tipoLabel  = m.tipo === 'ENTRADA' ? 'Entrada' : 'Saída';
       return '<tr>' +
@@ -1039,11 +1040,41 @@ function renderMovimentacoes() {
           '<td>' + m.quantidade + ' ' + escaparHtml(m.unidade || '') + '</td>' +
           '<td>' + escaparHtml(m.responsavel || '—') + '</td>' +
           '<td>' + escaparHtml(m.observacao || '—') + '</td>' +
+          '<td>' + (podeEscrever() && !m.insumo_excluido
+            ? acoesDaLinha([{ rotulo: 'apagar', acao: 'apagarMovimentacao', args: [m.id], perigo: true }])
+            : '—') + '</td>' +
         '</tr>';
     }).join('');
-    tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhuma movimentação encontrada.</td></tr>';
+    tbody.innerHTML = linhas || '<tr><td colspan="7">Nenhuma movimentação encontrada.</td></tr>';
   }).catch(function(err) {
-    tbody.innerHTML = '<tr><td colspan="6" class="u-texto-erro">Erro ao carregar histórico: ' + escaparHtml(err.message) + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="u-texto-erro">Erro ao carregar histórico: ' + escaparHtml(err.message) + '</td></tr>';
+  });
+}
+
+/* "apagar" no histórico — DELETE /ueps/:uepId/estoque/movimentacoes/:id.
+   Para lançamento feito por engano: o backend apaga e corrige o saldo
+   (recusa apagar uma entrada se o saldo ficaria negativo). */
+var MOVIMENTACOES_CACHE = [];
+
+function apagarMovimentacao(id) {
+  var m = MOVIMENTACOES_CACHE.filter(function(x) { return Number(x.id) === Number(id); })[0];
+  if (!m) return;
+  var entrada = m.tipo === 'ENTRADA';
+  var qtd = m.quantidade + ' ' + (m.unidade || '');
+  confirmarAcao({
+    titulo: entrada ? 'Apagar entrada' : 'Apagar saída',
+    mensagem: 'Apagar a ' + (entrada ? 'entrada' : 'saída') + ' de ' + qtd + ' de "' + (m.insumo_nome || 'insumo') +
+      '" (' + formatarDataBR(m.data) + ')? O saldo ' + (entrada ? 'diminui' : 'aumenta') + ' ' + qtd +
+      ' e o lançamento some do histórico.',
+    confirmar: 'Apagar'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/ueps/' + currentSetor + '/estoque/movimentacoes/' + Number(id), { method: 'DELETE' }).then(function(r) {
+      renderEstoque();
+      mostrarToast('Lançamento apagado. Saldo de "' + (m.insumo_nome || 'insumo') + '": ' + r.saldoAtual + ' ' + (m.unidade || '') + '.');
+    }).catch(function(err) {
+      alert(err.message);
+    });
   });
 }
 
@@ -3637,7 +3668,7 @@ var ACOES = {
   abrirModalInsumo: abrirModalInsumo, fecharModalInsumo: fecharModalInsumo, confirmarInsumo: confirmarInsumo,
   excluirInsumo: excluirInsumo, abrirModalMovimentacao: abrirModalMovimentacao,
   abrirInsumosExcluidos: abrirInsumosExcluidos, fecharInsumosExcluidos: fecharInsumosExcluidos,
-  restaurarInsumo: restaurarInsumo,
+  restaurarInsumo: restaurarInsumo, apagarMovimentacao: apagarMovimentacao,
   fecharModalMovimentacao: fecharModalMovimentacao, confirmarMovimentacao: confirmarMovimentacao,
   atualizarUnidadeMovimentacao: atualizarUnidadeMovimentacao, renderMovimentacoes: renderMovimentacoes,
   // calendário

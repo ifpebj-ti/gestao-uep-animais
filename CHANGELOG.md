@@ -27,6 +27,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: domínio atrás da Cloudflare contra DDoS, com o Caddy lendo o IP real do usuário no `CF-Connecting-IP` só de conexões vindas da Cloudflare (#303, ADR 0016)
 
 ### Adicionado
+- Frontend: no histórico do Estoque, ação **apagar** em cada entrada ou saída (Professor e Técnico), com confirmação que diz quanto o saldo muda; o aviso do servidor aparece quando a entrada não pode ser apagada
 - Backend: apagar uma entrada ou saída de estoque lançada por engano (`DELETE /api/ueps/:uepId/estoque/movimentacoes/:id`, Professor e Técnico): o saldo é corrigido na mesma transação, uma entrada não pode ser apagada se deixar o saldo negativo, e a trilha de auditoria guarda o lançamento apagado (`estoque.movimentacao_apagada`)
 - Frontend: em **Minha Equipe** e no **Controle de Acesso**, a senha temporária passa a ser opcional; sem ela, o aviso diz se a pessoa entra com o Google ou pelo convite por e-mail, a conta aparece como "Aguardando 1º acesso" e o convite pode ser reenviado pela própria linha
 - Frontend: no Estoque, botão **Excluídos** com os insumos excluídos da UEP e a ação "restaurar" (Professor e Técnico); a confirmação de exclusão avisa que o histórico fica, e o histórico marca as movimentações de insumo excluído

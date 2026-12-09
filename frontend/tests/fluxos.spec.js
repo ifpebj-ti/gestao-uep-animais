@@ -193,6 +193,40 @@ test.describe('animais, insumos e equipe', function () {
     await expect(page.locator('#modalInsumosExcluidos')).toBeHidden();
   });
 
+  test('apagar entrada ou saída lançada por engano corrige o saldo; entrada que deixaria o saldo negativo mostra o aviso', async function ({ page }) {
+    const estado = novoEstado();
+    estado.movimentacoes = [
+      { id: 71, insumo_id: 1, insumo_nome: 'Ração bovina', tipo: 'SAIDA', quantidade: 30, unidade: 'kg', data: '2026-12-08', responsavel: 'Profa Ana', observacao: null, insumo_excluido: false },
+      { id: 72, insumo_id: 1, insumo_nome: 'Ração bovina', tipo: 'ENTRADA', quantidade: 900, unidade: 'kg', data: '2026-12-07', responsavel: 'Profa Ana', observacao: 'digitado errado', insumo_excluido: false },
+      { id: 73, insumo_id: 9, insumo_nome: 'Sal antigo', tipo: 'ENTRADA', quantidade: 5, unidade: 'kg', data: '2026-11-01', responsavel: 'Profa Ana', observacao: null, insumo_excluido: true }
+    ];
+    await mockarApiCompleta(page, estado, PROF);
+    await logar(page, PROF.email);
+    await entrarNoSetor(page, 'Bovinocultura');
+    const avisos = [];
+    page.on('dialog', function (d) { avisos.push(d.message()); d.accept(); });
+    await page.locator('#tab-estoque').click();
+
+    // insumo excluído: sem "apagar"
+    await expect(page.locator('#tabelaEstoque tr', { hasText: 'Sal antigo' }).getByRole('button')).toHaveCount(0);
+
+    await page.locator('#tabelaEstoque tr', { hasText: '30 kg' }).getByRole('button', { name: 'apagar' }).click();
+    await expect(page.locator('#confirmarTitulo')).toHaveText('Apagar saída');
+    await expect(page.locator('#confirmarTexto')).toContainText('O saldo aumenta 30 kg');
+    await page.click('#confirmarOk');
+    await expect(page.locator('.toast-sucesso', { hasText: 'Saldo de "Ração bovina": 530 kg' })).toBeVisible();
+    await expect(page.locator('#tabelaEstoque tr', { hasText: '30 kg' })).toHaveCount(0);
+    await expect(page.locator('#tabelaInsumos tr', { hasText: 'Ração bovina' })).toContainText('530 kg');
+
+    await page.locator('#tabelaEstoque tr', { hasText: '900 kg' }).getByRole('button', { name: 'apagar' }).click();
+    await expect(page.locator('#confirmarTitulo')).toHaveText('Apagar entrada');
+    await page.click('#confirmarOk');
+    await expect.poll(function () { return avisos.join(' '); }).toContain('ficaria negativo');
+    await expect(page.locator('#tabelaEstoque tr', { hasText: '900 kg' })).toHaveCount(1);
+    expect(estado.chamadas.filter(function (c) { return c.m === 'DELETE' && /movimentacoes/.test(c.p); }).map(function (c) { return c.p; }))
+      .toEqual(['/ueps/1/estoque/movimentacoes/71', '/ueps/1/estoque/movimentacoes/72']);
+  });
+
   test('restaurar com nome já em uso mostra o erro do servidor na janela', async function ({ page }) {
     const estado = await comoProfessor(page);
     estado.insumosExcluidos.push({ id: 9, uep_id: 1, nome: 'Ração bovina', unidade: 'kg', saldo_atual: 10, excluido_em: '2026-11-30T10:00:00Z' });
@@ -282,6 +316,7 @@ test.describe('animais, insumos e equipe', function () {
     await page.click('#btnInsumosExcluidos');
     await expect(page.locator('#tabelaInsumosExcluidos')).toContainText('Nenhum insumo excluído');
     await page.keyboard.press('Escape');
+    await expect(page.locator('#tabelaEstoque button', { hasText: 'apagar' })).toHaveCount(0);
     await expect(page.locator('#tab-equipe')).toBeHidden();
   });
 });
