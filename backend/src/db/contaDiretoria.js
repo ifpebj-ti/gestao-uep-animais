@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { query } from "../config/db.js";
+import { query, withTransaction } from "../config/db.js";
 import { problemaDaSenha } from "../utils/senha.js";
 import { isEmailInstitucional } from "../utils/emailInstitucional.js";
 import { TEM_MARCACAO } from "../utils/validacao.js";
@@ -45,27 +45,34 @@ export function validarNovaDiretoria({ nome, email, senha }) {
 export async function criarDiretoria({ nome, email, senha }) {
   const dados = validarNovaDiretoria({ nome, email, senha });
   const hash = await bcrypt.hash(senha, SALT_ROUNDS);
-  let conta;
-  try {
-    const { rows } = await query(
-      `INSERT INTO users (nome, email, password_hash, role, ativo, senha_de_terceiro)
-       VALUES ($1, $2, $3, 'ADMIN', true, true)
-       RETURNING id, nome, email, role, ativo`,
-      [dados.nome, dados.email, hash]
-    );
-    conta = rows[0];
-  } catch (err) {
-    if (err.code === "23505") throw new Error(`Já existe uma conta com o e-mail ${dados.email}.`, { cause: err });
-    throw err;
-  }
-  await auditar("diretoria criada no servidor", conta);
-  return conta;
+  // a conta e o registro na auditoria entram juntos ou não entram
+  return withTransaction(async () => {
+    let conta;
+    try {
+      const { rows } = await query(
+        `INSERT INTO users (nome, email, password_hash, role, ativo, senha_de_terceiro)
+         VALUES ($1, $2, $3, 'ADMIN', true, true)
+         RETURNING id, nome, email, role, ativo`,
+        [dados.nome, dados.email, hash]
+      );
+      conta = rows[0];
+    } catch (err) {
+      if (err.code === "23505") throw new Error(`Já existe uma conta com o e-mail ${dados.email}.`, { cause: err });
+      throw err;
+    }
+    await auditar("diretoria criada no servidor", conta);
+    return conta;
+  });
 }
 
 /* Desativa e derruba as sessões abertas. Nunca a última Diretoria ativa:
    sem ela, ninguém gerencia os Professores pelo sistema. */
 export async function desativarDiretoria(email) {
   const alvo = normalizarEmail(email);
+  return withTransaction(() => desativarNaTransacao(alvo));
+}
+
+async function desativarNaTransacao(alvo) {
   const { rows } = await query(
     `UPDATE users SET ativo = false, sessao_versao = sessao_versao + 1, updated_at = now()
      WHERE email = $1 AND role = 'ADMIN' AND ativo
@@ -85,6 +92,10 @@ export async function desativarDiretoria(email) {
 
 export async function reativarDiretoria(email) {
   const alvo = normalizarEmail(email);
+  return withTransaction(() => reativarNaTransacao(alvo));
+}
+
+async function reativarNaTransacao(alvo) {
   const { rows } = await query(
     `UPDATE users SET ativo = true, updated_at = now()
      WHERE email = $1 AND role = 'ADMIN' AND NOT ativo

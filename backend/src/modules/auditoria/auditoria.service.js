@@ -1,4 +1,5 @@
 import { auditoriaRepository } from "./auditoria.repository.js";
+import { withTransaction } from "../../config/db.js";
 import { parseData, parseId } from "../../utils/validacao.js";
 import { parsePaginacao } from "../../utils/paginacao.js";
 
@@ -75,6 +76,7 @@ export function auditarEscritas(req, res, next) {
 
   res.on("finish", () => {
     if (!req.user) return; // rotas públicas (/auth) registram os próprios eventos
+    if (req.auditadoNaTransacao) return; // já registrado junto com a ação
     const sucesso = res.statusCode >= 200 && res.statusCode < 300;
     if (!sucesso && res.statusCode !== 403) return;
     const rota = descreverRota(req.method, req.originalUrl, idCriado);
@@ -89,6 +91,33 @@ export function auditarEscritas(req, res, next) {
     );
   });
   next();
+}
+
+/*
+ * Ações de alto impacto (excluir e restaurar UEP, mudar perfil, acesso ou
+ * senha de outra pessoa, remover conta): a ação e o registro na trilha vão na
+ * mesma transação. Se o registro falhar, a ação é desfeita e a API responde
+ * erro; nada de alto impacto acontece sem ficar na trilha. As demais escritas
+ * seguem registradas por auditarEscritas, depois da resposta.
+ */
+export async function executarComAuditoria(req, { status = 200, detalhes = {}, alvoTipo, alvoId } = {}, acao) {
+  const rota = descreverRota(req.method, req.originalUrl);
+  const resultado = await withTransaction(async () => {
+    const valor = await acao();
+    await auditoriaRepository.inserir(
+      eventoDaRequisicao(req, rota.acao, {
+        // em rotas como /users/:id/senha, o alvo é a conta, não "senha"
+        alvoTipo: alvoTipo ?? rota.alvoTipo,
+        alvoId: alvoId ?? rota.alvoId,
+        uepId: rota.uepId,
+        statusHttp: status,
+        detalhes: { ...detalhes, transacional: true },
+      })
+    );
+    return valor;
+  });
+  req.auditadoNaTransacao = true;
+  return resultado;
 }
 
 export const auditoriaService = {

@@ -1,5 +1,6 @@
 import { uepsService } from "./ueps.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
+import { executarComAuditoria } from "../auditoria/auditoria.service.js";
 import { parseBooleanoOpcional } from "../../utils/validacao.js";
 
 export const uepsController = {
@@ -37,11 +38,15 @@ export const uepsController = {
 
   remove: asyncHandler(async (req, res) => {
     const confirmacao = { ...req.query, ...(req.body ?? {}) };
-    await uepsService.remove(req.params.id, confirmacao, req.user);
+    await executarComAuditoria(req, { status: 204, detalhes: { motivo: String(confirmacao.motivo ?? "").trim() } }, () =>
+      uepsService.remove(req.params.id, confirmacao, req.user)
+    );
     res.status(204).send();
   }),
 
   restaurar: asyncHandler(async (req, res) => {
-    res.json(await uepsService.restaurar(req.params.id, req.user));
+    res.json(await executarComAuditoria(req, { alvoTipo: "ueps", alvoId: Number(req.params.id) || null }, () =>
+      uepsService.restaurar(req.params.id, req.user)
+    ));
   }),
 };
