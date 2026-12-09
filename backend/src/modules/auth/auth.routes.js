@@ -22,6 +22,15 @@ router.post("/google", authController.loginGoogle);
 router.post("/esqueci-senha", authController.esqueciSenha);
 router.post("/redefinir-senha", authController.redefinirSenha);
 
+// Segundo fator da Diretoria (#304, ver mfa.service.js). O desafio vem do
+// 401 do login (details.mfa.desafio) e vale 5 minutos.
+// POST /api/auth/mfa/ativacao            { desafio }          -> QR code
+// POST /api/auth/mfa/ativacao/confirmar  { desafio, codigo }  -> sessão + códigos de recuperação
+// POST /api/auth/mfa/verificar           { desafio, codigo } | { desafio, codigoRecuperacao } -> sessão
+router.post("/mfa/ativacao", authController.mfaIniciarAtivacao);
+router.post("/mfa/ativacao/confirmar", authController.mfaConfirmarAtivacao);
+router.post("/mfa/verificar", authController.mfaVerificar);
+
 // POST /api/auth/logout  (Bearer token)
 // Encerra no servidor todas as sessões da conta: o token usado e os outros
 // emitidos antes dele param de funcionar na hora.

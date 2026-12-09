@@ -10,6 +10,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Segurança
+- Backend: segundo fator (TOTP) no login com senha da Diretoria (#304, ADR 0021): ativação com QR code e 10 códigos de recuperação, verificação em `POST /api/auth/mfa/verificar`, código sem reaproveitamento, segredo cifrado no banco, tentativas no mesmo limite do login e `conta-diretoria.js zerar-mfa`. Exigência ligada por `MFA_DIRETORIA=obrigatorio` (migration 023)
 - Frontend: a tela de login não oferece mais o cadastro público, que o backend já recusava com 403 desde o ADR 0009; o endereço antigo `#/cadastro` abre o login
 - DevOps: o `ci.yml` declara `contents: read` como permissão padrão; os jobs `lint`, `sast`, `build`, `test`, `test-frontend` e `migrate` deixam de herdar as permissões padrão do repositório (alertas do CodeQL `actions/missing-workflow-permissions`)
 - Backend: depois de trocar a própria senha, a sessão nova é emitida à parte, a partir de uma consulta sem o hash da senha; antes, a linha da conta com o hash era usada para montar o token (alerta do CodeQL `js/clear-text-storage-of-sensitive-data`)
@@ -25,6 +26,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: domínio atrás da Cloudflare contra DDoS, com o Caddy lendo o IP real do usuário no `CF-Connecting-IP` só de conexões vindas da Cloudflare (#303, ADR 0016)
 
 ### Adicionado
+- Backend: cadastrar integrante (ou Professor) sem "senha temporária": a conta nasce sem senha e a pessoa entra pelo Google, se o e-mail for institucional, ou pelo link de convite por e-mail (vale 3 dias, uma vez), que abre a tela de criar senha. `POST /api/users/:id/convite` manda o link de novo, e as contas listadas trazem `sem_senha` (ainda sem senha e sem Google vinculado). Sem e-mail institucional e sem SMTP, a senha temporária continua obrigatória
 - Frontend: a tela de login destaca o botão do Google; e-mail e senha ficam num bloco recolhido ("Entrar com e-mail e senha"), que abre sozinho quando o Google está indisponível e para quem entrou por e-mail da última vez naquele navegador
 - Frontend: em **Meu perfil**, trocar a própria senha (com a senha atual; as outras sessões caem) e apagar a própria conta (com a senha; a última conta ativa da Diretoria é recusada), usando as rotas `PATCH /api/users/me/senha` e `DELETE /api/users/me` que já existiam
 - DevOps: cópia diária do backup do banco fora da VM, criptografada com age e enviada ao Object Storage da Oracle com retenção travada (#302, ADR 0014)
@@ -35,6 +37,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: painel do Grafana versionado em `grafana/painel-sisgep.json`, com CPU, memória, disco e rede da VM, CPU, memória e disco dos contêineres, requisições, duração e erros da API e erros nos logs (#51)
 
 ### Alterado
+- Backend: excluir um insumo passa a ser exclusão lógica, como nas UEPs (ADR 0008): ele some da lista, dos alertas e das compras, mas o histórico de movimentações continua nos relatórios (marcado "(excluído)"); `GET /api/ueps/:uepId/insumos/excluidos` e `POST /api/ueps/:uepId/insumos/:id/restaurar` (migration 022)
 - Testes do backend: os comandos de operação da VM (`redefinir-senha.js` e `conta-diretoria.js`, com a senha pelo terminal ou por `NOVA_SENHA`), os padrões da conexão com o Postgres e o log de SQL em desenvolvimento passam a ter testes; `src/db` sai de 66% para 98,5% de linhas e `src/config` de 78% para 97% de ramos
 - Documentação: escopo do serviço de dados registrado no ADR 0019 (só `GET /health`); o gate de 90% passa a dizer que mede a saúde e a subida, não regra de negócio, e rota nova só entra com testes de sucesso, erro de entrada e banco indisponível (#168)
 - Testes: cobertura mínima exigida no CI sobe para 70% de linhas no frontend (hoje ~78%, com testes novos de cadastro de animal, movimentação de estoque, envio de documento, novo integrante, novo acesso de Professor e relatórios) e para 90% no serviço de dados (hoje 100%) (#246)

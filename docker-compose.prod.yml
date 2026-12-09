@@ -49,6 +49,9 @@ services:
       # requisições por IP por minuto; só se muda para o teste de carga (loadtest/README.md)
       LIMITE_GLOBAL_MAXIMO: ${LIMITE_GLOBAL_MAXIMO:-600}
       EXPORTACOES_POR_MINUTO: ${EXPORTACOES_POR_MINUTO:-10}
+      # Segundo fator da Diretoria (ADR 0021): ligue quando o front tiver as telas
+      MFA_DIRETORIA: ${MFA_DIRETORIA:-}
+      MFA_CHAVE: ${MFA_CHAVE:-}
       UPLOADS_POR_HORA: ${UPLOADS_POR_HORA:-30}
       DOCUMENTOS_COTA_MB: ${DOCUMENTOS_COTA_MB:-200}
       # Recuperação de senha e avisos por e-mail (sem SMTP a API responde 503 na recuperação)

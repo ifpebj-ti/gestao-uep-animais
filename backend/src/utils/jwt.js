@@ -74,3 +74,21 @@ export function deveRenovar(payload, { agora = agoraEmSegundos(), sessaoMaxima =
   if (agora - inicio >= sessaoMaxima) return false;
   return payload.exp - agora < (payload.exp - payload.iat) / 2;
 }
+
+/* Desafio do segundo fator (#304): prova de que a senha da etapa 1 estava
+   certa, válido por 5 minutos e só para as rotas /auth/mfa/*. Tem "tipo",
+   e o authenticate recusa qualquer token com "tipo": um desafio nunca vale
+   como sessão. */
+export function assinarDesafioMfa(user, etapa) {
+  return jwt.sign(
+    { tipo: "mfa", etapa, sub: user.id, ver: user.sessao_versao ?? 0 },
+    SECRET,
+    { expiresIn: "5m", algorithm: ALGORITMO }
+  );
+}
+
+export function verificarDesafioMfa(desafio) {
+  const payload = jwt.verify(desafio, SECRET, { algorithms: [ALGORITMO] });
+  if (payload.tipo !== "mfa") throw new Error("não é um desafio de MFA");
+  return payload;
+}
