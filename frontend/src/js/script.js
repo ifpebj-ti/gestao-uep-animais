@@ -2993,11 +2993,14 @@ function abaDaRota(rota) {
   return (aba && !aba.classList.contains('hidden') && document.getElementById(rota)) ? aba : null;
 }
 
-var RENDER_DA_ABA = {
-  calendario: function() { renderCalendario(true); },
-  notas:      function() { renderDocumentos(); },
-  relatorios: function() { renderDocumentos(); }
-};
+/* Map, e não objeto: a rota vem do endereço (#/...), e num objeto um nome
+   como "constructor" ou "toString" acharia um método herdado e o chamaria.
+   O Map só devolve o que foi cadastrado aqui (alerta do CodeQL #8). */
+var RENDER_DA_ABA = new Map([
+  ["calendario", function() { renderCalendario(true); }],
+  ["notas",      function() { renderDocumentos(); }],
+  ["relatorios", function() { renderDocumentos(); }]
+]);
 
 function abrirAba(rota) {
   var aba = abaDaRota(rota);
@@ -3007,7 +3010,8 @@ function abrirAba(rota) {
     reveal(document.getElementById('app'));
   }
   go(rota, { currentTarget: aba });
-  if (RENDER_DA_ABA[rota]) RENDER_DA_ABA[rota]();
+  var renderizar = RENDER_DA_ABA.get(rota);
+  if (renderizar) renderizar();
   return true;
 }
 
