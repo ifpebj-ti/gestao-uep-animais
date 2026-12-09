@@ -2993,14 +2993,17 @@ function abaDaRota(rota) {
   return (aba && !aba.classList.contains('hidden') && document.getElementById(rota)) ? aba : null;
 }
 
-/* Map, e não objeto: a rota vem do endereço (#/...), e num objeto um nome
-   como "constructor" ou "toString" acharia um método herdado e o chamaria.
-   O Map só devolve o que foi cadastrado aqui (alerta do CodeQL #8). */
-var RENDER_DA_ABA = new Map([
-  ["calendario", function() { renderCalendario(true); }],
-  ["notas",      function() { renderDocumentos(); }],
-  ["relatorios", function() { renderDocumentos(); }]
-]);
+/* A rota vem do endereço (#/...): ela só é comparada com nomes fixos, nunca
+   usada para achar uma função e chamá-la. Num objeto, "constructor" acharia
+   um método herdado; sem busca por nome, não há chamada dinâmica (CodeQL #8). */
+function renderizarAba(rota) {
+  switch (rota) {
+    case 'calendario': renderCalendario(true); break;
+    case 'notas':
+    case 'relatorios': renderDocumentos(); break;
+    default: break; // as outras abas não precisam redesenhar ao abrir
+  }
+}
 
 function abrirAba(rota) {
   var aba = abaDaRota(rota);
@@ -3010,8 +3013,7 @@ function abrirAba(rota) {
     reveal(document.getElementById('app'));
   }
   go(rota, { currentTarget: aba });
-  var renderizar = RENDER_DA_ABA.get(rota);
-  if (renderizar) renderizar();
+  renderizarAba(rota);
   return true;
 }
 
