@@ -1,5 +1,6 @@
 import { authService } from "./auth.service.js";
 import { recuperacaoService } from "./recuperacao.service.js";
+import { mfaService } from "./mfa.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { registrarEvento, ipDe } from "../auditoria/auditoria.service.js";
 import { gravarCookieDeSessao, apagarCookieDeSessao } from "../../utils/sessaoCookie.js";
@@ -33,7 +34,9 @@ async function comAuditoria(req, acao, email, executar) {
     await eventoDeLogin(req, acao, { user: resultado.user, email });
     return resultado;
   } catch (erro) {
-    await eventoDeLogin(req, `${acao}_falhou`, { email, erro });
+    // senha certa da Diretoria, esperando o segundo fator: não é falha
+    const sufixo = erro.details?.mfa ? "_aguarda_mfa" : "_falhou";
+    await eventoDeLogin(req, `${acao}${sufixo}`, { email, erro });
     throw erro;
   }
 }
@@ -42,6 +45,27 @@ export const authController = {
   login: asyncHandler(async (req, res) => {
     const result = await comAuditoria(req, "auth.login", req.body?.email, () =>
       authService.login(req.body, { ip: ipDe(req) })
+    );
+    res.json(semToken(res, result));
+  }),
+
+  mfaIniciarAtivacao: asyncHandler(async (req, res) => {
+    res.json(await mfaService.iniciarAtivacao(req.body?.desafio));
+  }),
+
+  // Ativou: devolve a sessão e os códigos de recuperação (mostrados uma vez só).
+  mfaConfirmarAtivacao: asyncHandler(async (req, res) => {
+    const result = await comAuditoria(req, "auth.mfa_ativado", null, () =>
+      mfaService.confirmarAtivacao(req.body?.desafio, req.body?.codigo, { ip: ipDe(req) })
+    );
+    res.json(semToken(res, result));
+  }),
+
+  mfaVerificar: asyncHandler(async (req, res) => {
+    const usaRecuperacao = typeof req.body?.codigoRecuperacao === "string" && req.body.codigoRecuperacao.trim();
+    const acao = usaRecuperacao ? "auth.mfa_recuperacao" : "auth.mfa";
+    const result = await comAuditoria(req, acao, null, () =>
+      mfaService.verificar(req.body?.desafio, req.body ?? {}, { ip: ipDe(req) })
     );
     res.json(semToken(res, result));
   }),

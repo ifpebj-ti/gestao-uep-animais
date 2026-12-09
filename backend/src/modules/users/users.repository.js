@@ -97,7 +97,7 @@ export const usersRepository = {
 
   async findByEmail(email) {
     const { rows } = await query(
-      `SELECT id, nome, email, password_hash, google_id, role, ativo, uep_id, professor_id, sessao_versao
+      `SELECT id, nome, email, password_hash, google_id, role, ativo, uep_id, professor_id, sessao_versao, mfa_ativo
        FROM users WHERE email = $1`,
       [email]
     );
