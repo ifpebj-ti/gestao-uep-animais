@@ -10,6 +10,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Segurança
+- Frontend: a tela de login não oferece mais o cadastro público, que o backend já recusava com 403 desde o ADR 0009; o endereço antigo `#/cadastro` abre o login
 - DevOps: o `ci.yml` declara `contents: read` como permissão padrão; os jobs `lint`, `sast`, `build`, `test`, `test-frontend` e `migrate` deixam de herdar as permissões padrão do repositório (alertas do CodeQL `actions/missing-workflow-permissions`)
 - Backend: depois de trocar a própria senha, a sessão nova é emitida à parte, a partir de uma consulta sem o hash da senha; antes, a linha da conta com o hash era usada para montar o token (alerta do CodeQL `js/clear-text-storage-of-sensitive-data`)
 - Frontend: a aba aberta pelo endereço (`#/...`) é escolhida por comparação com nomes fixos, sem buscar a função pelo nome da rota; um nome como `constructor` ou `toString` não chama mais um método herdado do objeto (alerta do CodeQL `js/unvalidated-dynamic-method-call`)
@@ -24,6 +25,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: domínio atrás da Cloudflare contra DDoS, com o Caddy lendo o IP real do usuário no `CF-Connecting-IP` só de conexões vindas da Cloudflare (#303, ADR 0016)
 
 ### Adicionado
+- Frontend: em **Meu perfil**, trocar a própria senha (com a senha atual; as outras sessões caem) e apagar a própria conta (com a senha; a última conta ativa da Diretoria é recusada), usando as rotas `PATCH /api/users/me/senha` e `DELETE /api/users/me` que já existiam
 - DevOps: cópia diária do backup do banco fora da VM, criptografada com age e enviada ao Object Storage da Oracle com retenção travada (#302, ADR 0014)
 - DevOps: observabilidade com Grafana Cloud: agente Alloy na VM com métricas da VM e dos contêineres, logs de todos os serviços sem IP e e-mail, e traces da API com OpenTelemetry (#51, ADR 0017)
 - DevOps: plataforma de gerenciamento dos contêineres com Portainer CE em `painel.<domínio>`, só pelo Caddy e sem porta publicada, com o administrador criado na subida (#248, ADR 0018)

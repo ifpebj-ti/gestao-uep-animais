@@ -58,35 +58,7 @@
         <div class="auth-forgot"><button type="button" data-click="abrirEsqueciSenha">Esqueci minha senha</button></div>
         <button type="submit" class="auth-submit">Entrar</button>
       </form>
-      <div class="auth-switch">Ainda não tem conta? <a data-click="showAuth" data-args="auth-cadastro">Cadastre-se</a></div>
-    </div>
-  </div>
-
-  <div class="auth-screen" id="auth-cadastro">
-    <div class="back-row"><button type="button" class="auth-back" data-click="showAuth" data-args="auth-login"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Voltar</button></div>
-    <div class="auth-card">
-      <h2>Criar conta</h2>
-      <p class="sub">Preencha seus dados para acessar o SISGEP.</p>
-      <div class="auth-error hidden" id="cadError"></div>
-      <form id="cadastroForm" method="post" data-submit="handleCadastro" data-args="@event">
-        <div class="auth-field">
-          <label for="cadNome">Nome completo</label>
-          <input id="cadNome" name="nome" type="text" placeholder="Seu nome completo" required>
-        </div>
-        <div class="auth-field">
-          <label for="cadRole">Perfil</label>
-          <select id="cadRole" data-change="updateCadastroEmailField" data-args="@value"></select>
-        </div>
-        <div class="auth-field">
-          <label for="cadEmail" id="cadEmailLabel">E-mail</label>
-          <input id="cadEmail" name="email" type="email" placeholder="seuemail@exemplo.com" required>
-          <div class="hint u-oculto" id="cadHint">Precisa terminar em @ifpe.edu.br</div>
-        </div>
-        <div class="auth-field"><label for="cadSenha">Senha</label><input id="cadSenha" type="password" placeholder="••••••••" required></div>
-        <div class="auth-field"><label for="cadSenha2">Confirmar senha</label><input id="cadSenha2" type="password" placeholder="••••••••" required></div>
-        <button type="submit" class="auth-submit">Cadastrar e entrar</button>
-      </form>
-      <div class="auth-switch">Já tem conta? <a data-click="showAuth" data-args="auth-login">Entrar</a></div>
+      <p class="auth-switch" id="semContaAviso">Ainda não tem conta? Peça ao seu professor (equipe) ou à Diretoria (professores).</p>
     </div>
   </div>
 
@@ -572,7 +544,56 @@
       <dt>Setor atual</dt><dd id="perfilSetor">—</dd>
       <dt>Minhas UEPs</dt><dd><div class="dlg-chips" id="perfilUeps">—</div></dd>
     </dl>
-    <div class="dlg-acoes"><button type="button" class="dlg-btn principal" data-click="fecharModalPerfil">Fechar</button></div>
+    <div class="dlg-acoes">
+      <button type="button" class="dlg-btn perigo" data-click="abrirModalApagarConta">Apagar minha conta</button>
+      <button type="button" class="dlg-btn" data-click="abrirModalMinhaSenha">Trocar senha</button>
+      <button type="button" class="dlg-btn principal" data-click="fecharModalPerfil">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalMinhaSenha" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="minhaSenhaTitulo">
+  <div class="dlg">
+    <h2 class="dlg-titulo" id="minhaSenhaTitulo">Trocar senha</h2>
+    <div class="auth-error hidden u-largura-livre u-mb-12" id="minhaSenhaError" role="alert"></div>
+    <form id="formMinhaSenha" data-submit="salvarMinhaSenha">
+      <div class="dlg-campos">
+        <label class="dlg-campo">SENHA ATUAL
+          <input id="msAtual" type="password" autocomplete="current-password" required>
+        </label>
+        <label class="dlg-campo">NOVA SENHA
+          <input id="msNova" type="password" autocomplete="new-password" required minlength="8">
+          <small>De 8 a 72 caracteres, com letras e números, diferente da atual e do seu e-mail.</small>
+        </label>
+        <label class="dlg-campo">CONFIRMAR NOVA SENHA
+          <input id="msNova2" type="password" autocomplete="new-password" required minlength="8">
+        </label>
+      </div>
+      <p class="dlg-texto u-m-14-0-0 u-fs-12-5">As suas outras sessões abertas serão encerradas; esta continua.</p>
+      <div class="dlg-acoes">
+        <button type="button" class="dlg-btn" data-click="fecharModalMinhaSenha">Cancelar</button>
+        <button type="submit" class="dlg-btn principal" id="btnSalvarMinhaSenha">Salvar nova senha</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="modalApagarConta" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="apagarContaTitulo">
+  <div class="dlg">
+    <h2 class="dlg-titulo" id="apagarContaTitulo">Apagar minha conta</h2>
+    <div class="auth-error hidden u-largura-livre u-mb-12" id="apagarContaError" role="alert"></div>
+    <form id="formApagarConta" data-submit="confirmarApagarConta">
+      <p class="dlg-texto">A conta é apagada e não pode ser recuperada. O que você registrou no sistema continua lá, sem o seu nome como autor. Para entrar de novo, alguém precisará criar outra conta para você.</p>
+      <div class="dlg-campos">
+        <label class="dlg-campo">CONFIRME COM A SUA SENHA
+          <input id="acSenha" type="password" autocomplete="current-password" required>
+        </label>
+      </div>
+      <div class="dlg-acoes">
+        <button type="button" class="dlg-btn" data-click="fecharModalApagarConta">Cancelar</button>
+        <button type="submit" class="dlg-btn perigo" id="btnApagarConta">Apagar minha conta</button>
+      </div>
+    </form>
   </div>
 </div>
 
