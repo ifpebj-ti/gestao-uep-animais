@@ -9,12 +9,12 @@ const INSUMO_COLUMNS = `
   i.saldo_atual::float8 AS saldo_atual,
   i.estoque_minimo::float8 AS estoque_minimo,
   i.consumo_medio_diario::float8 AS consumo_medio_diario,
-  i.created_at, i.updated_at
+  i.created_at, i.updated_at, i.excluido_em
 `;
 
 // "responsavel" vem do JOIN com users (created_by), nunca do cliente.
 const MOVIMENTACAO_SELECT = `
-  SELECT m.id, m.insumo_id, i.nome AS insumo_nome, m.tipo,
+  SELECT m.id, m.insumo_id, i.nome AS insumo_nome, (i.excluido_em IS NOT NULL) AS insumo_excluido, m.tipo,
          m.quantidade::float8 AS quantidade, i.unidade,
          to_char(m.data, 'YYYY-MM-DD') AS data,
          u.nome AS responsavel, m.observacao, m.created_at
@@ -29,9 +29,13 @@ async function findMovimentacaoById(client, id) {
 }
 
 export const estoqueRepository = {
-  async findInsumos(uepId) {
+  /* Insumo excluído (exclusão lógica) não aparece na lista, nos alertas nem
+     nas compras; com excluidos=true, só eles (para restaurar). */
+  async findInsumos(uepId, { excluidos = false } = {}) {
     const { rows } = await query(
-      `SELECT ${INSUMO_COLUMNS} FROM insumos i WHERE i.uep_id = $1 ORDER BY i.nome, i.id`,
+      `SELECT ${INSUMO_COLUMNS} FROM insumos i
+       WHERE i.uep_id = $1 AND ${excluidos ? "i.excluido_em IS NOT NULL" : "i.excluido_em IS NULL"}
+       ORDER BY i.nome, i.id`,
       [uepId]
     );
     return rows;
@@ -40,10 +44,10 @@ export const estoqueRepository = {
   /** Insumos de várias UEPs (null = todas), com o nome da UEP — painel de alertas. */
   async findInsumosDasUeps(uepIds) {
     const params = [];
-    let where = "";
+    let where = "WHERE i.excluido_em IS NULL";
     if (Array.isArray(uepIds)) {
       params.push(uepIds);
-      where = "WHERE i.uep_id = ANY($1::int[])";
+      where += " AND i.uep_id = ANY($1::int[])";
     }
     const { rows } = await query(
       `SELECT ${INSUMO_COLUMNS}, u.nome AS uep_nome
@@ -55,25 +59,43 @@ export const estoqueRepository = {
     return rows;
   },
 
-  /* Remove o insumo e, em cascata, o histórico de movimentações dele
-     (FK ON DELETE CASCADE). Devolve quantas movimentações foram junto. */
-  async removeInsumo(uepId, insumoId) {
-    return withTransaction(async (client) => {
-      const { rows } = await client.query(
-        `SELECT COUNT(*)::int AS n FROM estoque_movimentacoes WHERE insumo_id = $1`,
-        [insumoId]
-      );
-      const { rowCount } = await client.query(`DELETE FROM insumos WHERE id = $1 AND uep_id = $2`, [
-        insumoId,
-        uepId,
-      ]);
-      return rowCount > 0 ? { movimentacoes: rows[0].n } : null;
-    });
+  /* Exclusão lógica: o insumo sai das telas, mas ele e o histórico de
+     movimentações continuam no banco e nos relatórios do período. */
+  async excluirInsumo(uepId, insumoId, porUserId) {
+    const { rows } = await query(
+      `UPDATE insumos SET excluido_em = now(), excluido_por = $3, updated_at = now()
+       WHERE id = $1 AND uep_id = $2 AND excluido_em IS NULL
+       RETURNING id`,
+      [insumoId, uepId, porUserId ?? null]
+    );
+    if (!rows[0]) return null;
+    const { rows: movs } = await query(
+      `SELECT COUNT(*)::int AS n FROM estoque_movimentacoes WHERE insumo_id = $1`,
+      [insumoId]
+    );
+    return { movimentacoes: movs[0].n };
   },
 
-  async findInsumo(uepId, insumoId) {
+  async restaurarInsumo(uepId, insumoId) {
+    try {
+      const { rowCount } = await query(
+        `UPDATE insumos SET excluido_em = NULL, excluido_por = NULL, updated_at = now()
+         WHERE id = $1 AND uep_id = $2 AND excluido_em IS NOT NULL`,
+        [insumoId, uepId]
+      );
+      return rowCount > 0 ? this.findInsumo(uepId, insumoId) : null;
+    } catch (err) {
+      if (err.code === "23505") {
+        throw ApiError.conflict("Já existe outro insumo com esse nome nesta UEP. Renomeie um deles antes de restaurar.");
+      }
+      throw err;
+    }
+  },
+
+  async findInsumo(uepId, insumoId, { incluirExcluido = false } = {}) {
     const { rows } = await query(
-      `SELECT ${INSUMO_COLUMNS} FROM insumos i WHERE i.id = $1 AND i.uep_id = $2`,
+      `SELECT ${INSUMO_COLUMNS} FROM insumos i
+       WHERE i.id = $1 AND i.uep_id = $2 ${incluirExcluido ? "" : "AND i.excluido_em IS NULL"}`,
       [insumoId, uepId]
     );
     return rows[0] ?? null;
@@ -91,7 +113,7 @@ export const estoqueRepository = {
     try {
       const { rowCount } = await query(
         `UPDATE insumos SET ${sets.join(", ")}, updated_at = now()
-         WHERE id = $1 AND uep_id = $2`,
+         WHERE id = $1 AND uep_id = $2 AND excluido_em IS NULL`,
         [insumoId, uepId, ...colunas.map((c) => campos[c])]
       );
       if (rowCount === 0) return null;
@@ -181,7 +203,7 @@ export const estoqueRepository = {
         const { rows } = await client.query(
           `SELECT id, unidade, saldo_atual::float8 AS saldo, (saldo_atual >= $3) AS suficiente
            FROM insumos
-           WHERE id = $1 AND uep_id = $2
+           WHERE id = $1 AND uep_id = $2 AND excluido_em IS NULL
            FOR UPDATE`,
           [insumoId, uepId, quantidade]
         );

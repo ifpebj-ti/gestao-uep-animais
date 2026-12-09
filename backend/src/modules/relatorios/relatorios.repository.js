@@ -49,7 +49,8 @@ export const relatoriosRepository = {
     const params = [dataInicio, dataFim];
     const filtro = filtroUep(uepIds, "i.uep_id", params);
     const { rows } = await query(
-      `SELECT to_char(m.data, 'DD/MM/YYYY') AS data, u.nome AS uep, i.nome AS insumo,
+      `SELECT to_char(m.data, 'DD/MM/YYYY') AS data, u.nome AS uep,
+              i.nome || CASE WHEN i.excluido_em IS NOT NULL THEN ' (excluído)' ELSE '' END AS insumo,
               m.tipo, m.quantidade::float8 AS quantidade, i.unidade,
               us.nome AS responsavel, m.observacao
        FROM estoque_movimentacoes m
@@ -67,7 +68,9 @@ export const relatoriosRepository = {
     const params = [dataInicio, dataFim];
     const filtro = filtroUep(uepIds, "i.uep_id", params);
     const { rows } = await query(
-      `SELECT u.nome AS uep, i.nome AS insumo, i.unidade,
+      `SELECT u.nome AS uep,
+              i.nome || CASE WHEN i.excluido_em IS NOT NULL THEN ' (excluído)' ELSE '' END AS insumo,
+              i.unidade,
               COALESCE(SUM(m.quantidade) FILTER (WHERE m.tipo = 'ENTRADA'), 0)::float8 AS entradas,
               COALESCE(SUM(m.quantidade) FILTER (WHERE m.tipo = 'SAIDA'), 0)::float8 AS saidas,
               i.saldo_atual::float8 AS saldo_atual
@@ -75,7 +78,9 @@ export const relatoriosRepository = {
        JOIN ueps u ON u.id = i.uep_id
        LEFT JOIN estoque_movimentacoes m ON m.insumo_id = i.id AND m.data BETWEEN $1 AND $2
        ${filtro ? `WHERE ${filtro}` : ""}
-       GROUP BY u.nome, i.id, i.nome, i.unidade, i.saldo_atual
+       GROUP BY u.nome, i.id, i.nome, i.unidade, i.saldo_atual, i.excluido_em
+       -- insumo excluído só aparece se teve movimentação no período
+       HAVING i.excluido_em IS NULL OR COUNT(m.id) > 0
        ORDER BY u.nome, i.nome`,
       params
     );
