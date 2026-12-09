@@ -143,7 +143,8 @@ jobs:
           npm install
           npm test
 
-      - name: Testes do servico de dados (cobertura minima 90%)
+      # O servico so tem GET /health: a cobertura mede a saude e a subida, nao regra de negocio (ADR 0019).
+      - name: Testes do servico de dados (so saude, cobertura minima 90%)
         working-directory: ./data
         run: |
           pip install -r requirements-dev.txt --break-system-packages
