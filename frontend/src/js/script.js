@@ -877,7 +877,7 @@ function renderMovimentacoes() {
       return '<tr>' +
           '<td>' + formatarDataBR(m.data) + '</td>' +
           '<td><span class="tag ' + tipoClasse + '">' + tipoLabel + '</span></td>' +
-          '<td>' + escaparHtml(m.insumo_nome || '—') + '</td>' +
+          '<td>' + escaparHtml(m.insumo_nome || '—') + (m.insumo_excluido ? '<span class="tag excluido">excluído</span>' : '') + '</td>' +
           '<td>' + m.quantidade + ' ' + escaparHtml(m.unidade || '') + '</td>' +
           '<td>' + escaparHtml(m.responsavel || '—') + '</td>' +
           '<td>' + escaparHtml(m.observacao || '—') + '</td>' +
@@ -1045,26 +1045,66 @@ function confirmarInsumo() {
   });
 }
 
-/* "excluir" na tabela — DELETE /ueps/:uepId/insumos/:id (pede confirmação antes) */
+/* "excluir" na tabela — DELETE /ueps/:uepId/insumos/:id (pede confirmação antes).
+   A exclusão é lógica: o insumo sai da lista, mas as movimentações dele
+   continuam no histórico e nos relatórios, e ele pode ser restaurado. */
 function excluirInsumo(id) {
   var insumo = INSUMOS_CACHE.filter(function(i) { return Number(i.id) === Number(id); })[0];
   if (!insumo) return;
   confirmarAcao({
     titulo: 'Excluir insumo',
-    mensagem: 'Tem certeza que deseja excluir "' + insumo.nome + '"? Essa ação não pode ser desfeita.',
+    mensagem: 'Excluir "' + insumo.nome + '"? Ele sai da lista, mas as movimentações continuam no histórico. Dá para restaurar em "Excluídos".',
     confirmar: 'Excluir'
   }).then(function(ok) {
     if (!ok) return;
     apiFetch('/ueps/' + currentSetor + '/insumos/' + Number(id), { method: 'DELETE' }).then(function() {
       renderEstoque();
-      mostrarToast('Insumo excluído.');
+      mostrarToast('Insumo excluído. O histórico dele foi mantido.');
     }).catch(function(err) {
-      if (err.status === 404 && err.message === 'Rota não encontrada') {
-        alert('O servidor ainda não permite excluir insumos. Peça ao time do backend para liberar DELETE /ueps/:uepId/insumos/:id.');
-      } else {
-        alert('Erro ao excluir: ' + err.message);
-      }
+      alert('Erro ao excluir: ' + err.message);
     });
+  });
+}
+
+/* ---------- Insumos excluídos (GET /ueps/:uepId/insumos/excluidos) ----------
+   Quem só lê (Aluno/Estagiário) vê a lista; restaurar é de quem escreve. */
+function abrirInsumosExcluidos() {
+  hideFormError('insumosExcluidosError');
+  abrirDlg('modalInsumosExcluidos');
+  renderInsumosExcluidos();
+}
+function fecharInsumosExcluidos() { fecharDlg('modalInsumosExcluidos'); }
+
+function renderInsumosExcluidos() {
+  var uepId = currentSetor;
+  var tbody = document.getElementById('tabelaInsumosExcluidos');
+  tbody.innerHTML = '<tr><td colspan="4">Carregando…</td></tr>';
+  apiFetch('/ueps/' + uepId + '/insumos/excluidos').then(function(insumos) {
+    var linhas = (insumos || []).map(function(insumo) {
+      return '<tr>' +
+          '<td class="brinco">' + escaparHtml(insumo.nome) + '</td>' +
+          '<td>' + insumo.saldo_atual + ' ' + escaparHtml(insumo.unidade) + '</td>' +
+          '<td>' + formatarDataBR(insumo.excluido_em) + '</td>' +
+          '<td>' + (podeEscrever()
+            ? acoesDaLinha([{ rotulo: 'restaurar', acao: 'restaurarInsumo', args: [insumo.id] }])
+            : '—') + '</td>' +
+        '</tr>';
+    }).join('');
+    tbody.innerHTML = linhas || '<tr><td colspan="4">Nenhum insumo excluído nesta UEP.</td></tr>';
+  }).catch(function(err) {
+    tbody.innerHTML = '<tr><td colspan="4" class="u-texto-erro">Erro ao carregar: ' + escaparHtml(err.message) + '</td></tr>';
+  });
+}
+
+/* POST /ueps/:uepId/insumos/:id/restaurar — 409 se já existe um ativo com o mesmo nome */
+function restaurarInsumo(id) {
+  hideFormError('insumosExcluidosError');
+  apiFetch('/ueps/' + currentSetor + '/insumos/' + Number(id) + '/restaurar', { method: 'POST' }).then(function(insumo) {
+    renderInsumosExcluidos();
+    renderEstoque();
+    mostrarToast('"' + ((insumo && insumo.nome) || 'Insumo') + '" restaurado.');
+  }).catch(function(err) {
+    showFormError('insumosExcluidosError', err.message);
   });
 }
 
@@ -2870,7 +2910,7 @@ document.addEventListener('keydown', function(e) {
 
 
 /* ---------- janelas simples (Meu perfil, Configurações, Editar integrante) ---------- */
-var DLGS = ['modalPerfil', 'modalConfig', 'modalEquipe'];
+var DLGS = ['modalPerfil', 'modalConfig', 'modalEquipe', 'modalInsumosExcluidos'];
 var elementoAntesDoDlg = null;
 
 function abrirDlg(id) {
@@ -3404,6 +3444,8 @@ var ACOES = {
   // estoque
   abrirModalInsumo: abrirModalInsumo, fecharModalInsumo: fecharModalInsumo, confirmarInsumo: confirmarInsumo,
   excluirInsumo: excluirInsumo, abrirModalMovimentacao: abrirModalMovimentacao,
+  abrirInsumosExcluidos: abrirInsumosExcluidos, fecharInsumosExcluidos: fecharInsumosExcluidos,
+  restaurarInsumo: restaurarInsumo,
   fecharModalMovimentacao: fecharModalMovimentacao, confirmarMovimentacao: confirmarMovimentacao,
   atualizarUnidadeMovimentacao: atualizarUnidadeMovimentacao, renderMovimentacoes: renderMovimentacoes,
   // calendário

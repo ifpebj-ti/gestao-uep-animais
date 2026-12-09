@@ -10,6 +10,8 @@ const router = Router({ mergeParams: true });
 // ALUNO/ESTAGIARIO (mesma regra do modulo de animais).
 router.get("/insumos", authenticate, estoqueController.listInsumos);
 router.post("/insumos", authenticate, allowWriteOrReadOnly, estoqueController.createInsumo);
+// Antes de "/insumos/:insumoId" para "excluidos" não ser lido como id.
+router.get("/insumos/excluidos", authenticate, estoqueController.listarExcluidos);
 router.get("/insumos/:insumoId", authenticate, estoqueController.getInsumo);
 router.patch(
   "/insumos/:insumoId",
@@ -18,8 +20,14 @@ router.patch(
   estoqueController.updateInsumo
 );
 
-// Exclusão do insumo (e do histórico dele), com confirmação feita na tela.
+// Exclusão lógica do insumo (o histórico fica) e restauração.
 router.delete("/insumos/:insumoId", authenticate, allowWriteOrReadOnly, estoqueController.removeInsumo);
+router.post(
+  "/insumos/:insumoId/restaurar",
+  authenticate,
+  allowWriteOrReadOnly,
+  estoqueController.restaurarInsumo
+);
 
 router.get("/estoque/movimentacoes", authenticate, estoqueController.listMovimentacoes);
 router.get("/estoque/alertas", authenticate, estoqueController.alertasDaUep);

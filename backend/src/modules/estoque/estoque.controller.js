@@ -31,8 +31,12 @@ export const estoqueController = {
   }),
 
   removeInsumo: asyncHandler(async (req, res) => {
-    const { insumo, movimentacoes } = await estoqueService.removeInsumo(req.params.uepId, req.params.insumoId);
-    // além do registro automático do DELETE, guarda o que foi apagado
+    const { insumo, movimentacoes } = await estoqueService.removeInsumo(
+      req.params.uepId,
+      req.params.insumoId,
+      req.user?.id
+    );
+    // além do registro automático do DELETE, guarda o que foi excluído
     await registrarEvento(
       eventoDaRequisicao(req, "estoque.insumo_excluido", {
         alvoTipo: "insumos",
@@ -43,6 +47,14 @@ export const estoqueController = {
       })
     );
     res.status(204).send();
+  }),
+
+  listarExcluidos: asyncHandler(async (req, res) => {
+    res.json(await estoqueService.listarExcluidos(req.params.uepId));
+  }),
+
+  restaurarInsumo: asyncHandler(async (req, res) => {
+    res.json(await estoqueService.restaurarInsumo(req.params.uepId, req.params.insumoId));
   }),
 
   listMovimentacoes: asyncHandler(async (req, res) => {

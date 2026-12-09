@@ -111,6 +111,27 @@ async function reativarNaTransacao(alvo) {
   return rows[0];
 }
 
+/* Para quem perdeu o celular e os códigos de recuperação (#304): apaga o
+   segundo fator e derruba as sessões. No próximo login com senha a conta
+   cadastra o MFA de novo (se MFA_DIRETORIA=obrigatorio). */
+export async function zerarMfaDiretoria(email) {
+  const alvo = normalizarEmail(email);
+  return withTransaction(async () => {
+    const { rows } = await query(
+      `UPDATE users
+       SET mfa_ativo = false, mfa_segredo = NULL, mfa_ultimo_passo = NULL, mfa_ativado_em = NULL,
+           sessao_versao = sessao_versao + 1, updated_at = now()
+       WHERE email = $1 AND role = 'ADMIN'
+       RETURNING id, nome, email, role, ativo`,
+      [alvo]
+    );
+    if (!rows.length) throw new Error(`Nenhuma conta da Diretoria com o e-mail ${alvo}.`);
+    await query(`DELETE FROM mfa_recuperacao WHERE user_id = $1`, [rows[0].id]);
+    await auditar("mfa da diretoria zerado no servidor", rows[0]);
+    return rows[0];
+  });
+}
+
 async function buscarDiretoria(email) {
   const { rows } = await query(`SELECT id, email, ativo FROM users WHERE email = $1 AND role = 'ADMIN'`, [email]);
   return rows[0] ?? null;
@@ -118,7 +139,7 @@ async function buscarDiretoria(email) {
 
 export async function listarDiretoria() {
   const { rows } = await query(
-    `SELECT id, nome, email, ativo, created_at FROM users WHERE role = 'ADMIN' ORDER BY id`
+    `SELECT id, nome, email, ativo, mfa_ativo, created_at FROM users WHERE role = 'ADMIN' ORDER BY id`
   );
   return rows;
 }

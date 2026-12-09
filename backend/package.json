@@ -31,7 +31,8 @@
     "nodemailer": "^10.6.3",
     "pdf-lib": "^1.17.1",
     "pdfkit": "^0.21.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
