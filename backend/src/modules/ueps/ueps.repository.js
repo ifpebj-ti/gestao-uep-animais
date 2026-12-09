@@ -41,7 +41,7 @@ export const uepsRepository = {
     const { rows } = await query(
       `SELECT
          (SELECT COUNT(*) FROM animais WHERE uep_id = $1)::int AS animais,
-         (SELECT COUNT(*) FROM insumos WHERE uep_id = $1)::int AS insumos,
+         (SELECT COUNT(*) FROM insumos WHERE uep_id = $1 AND excluido_em IS NULL)::int AS insumos,
          (SELECT COUNT(*) FROM estoque_movimentacoes m JOIN insumos i ON i.id = m.insumo_id WHERE i.uep_id = $1)::int AS movimentacoes,
          (SELECT COUNT(*) FROM atividades WHERE uep_id = $1)::int AS atividades,
          (SELECT COUNT(*) FROM documentos WHERE uep_id = $1)::int AS documentos,
