@@ -23,7 +23,17 @@ function novoEstado() {
     recuperacao: false,        // nem as rotas de recuperação de senha
     tokenVencido: false,       // simula sessão vencida em /users/me
     unicaDiretoria: false,     // DELETE /users/me responde 409 (última conta ativa da Diretoria)
-    logado: false              // a API "gravou o cookie" no login
+    logado: false,             // a API "gravou o cookie" no login
+    googleResposta: null,      // { status, corpo } de POST /auth/google (sem ele: 403)
+    alertas: [],               // GET /ueps/:id/estoque/alertas
+    totalPaginas: 1,           // paginação do rebanho
+    documentosFalha: null,     // { status, error }: o próximo GET /documentos responde com erro
+    arquivoFalha: false,       // GET /documentos/:id/arquivo responde 404
+    unirFalha: null,           // { status, error }: POST /documentos/unir responde com erro
+    meFalha: false,            // GET /users/me responde 500 (servidor fora do ar no F5)
+    alertasFalha: false,       // GET /ueps/:id/estoque/alertas responde 500
+    semUeps: false,            // GET /users/me devolve a conta sem nenhuma UEP
+    movimentacoes: []          // GET /ueps/:id/estoque/movimentacoes
   };
 }
 
@@ -47,6 +57,11 @@ async function mockarApiCompleta(page, estado, usuario) {
 
     if (p === '/auth/esqueci-senha') return estado.recuperacao ? json(200, { ok: true }) : json(404, { error: 'Rota não encontrada' });
     if (p === '/auth/redefinir-senha') return corpo.token === 'tok123' ? json(204) : json(400, { error: 'Link expirado ou inválido.' });
+    if (p === '/auth/google') {
+      const g = estado.googleResposta || { status: 403, corpo: { error: 'O login com Google é exclusivo para e-mails institucionais do IFPE (@ifpe.edu.br).' } };
+      if (g.status === 200) estado.logado = true;
+      return json(g.status, g.corpo);
+    }
     if (p === '/auth/login') {
       if (corpo.email !== usuario.email) return json(401, { error: 'E-mail ou senha incorretos.' });
       estado.logado = true;
@@ -66,7 +81,8 @@ async function mockarApiCompleta(page, estado, usuario) {
       estado.logado = false;
       return json(204);
     }
-    if (p === '/users/me') return estado.tokenVencido ? json(401, { error: 'Token expirado' }) : json(200, Object.assign({}, usuario, { ueps: UEPS }));
+    if (p === '/users/me' && estado.meFalha) return json(500, { error: 'Erro interno' });
+    if (p === '/users/me') return estado.tokenVencido ? json(401, { error: 'Token expirado' }) : json(200, Object.assign({}, usuario, { ueps: estado.semUeps ? [] : UEPS }));
     if (p === '/ueps') return json(200, UEPS);
 
     let r;
@@ -80,7 +96,10 @@ async function mockarApiCompleta(page, estado, usuario) {
       estado.animais.unshift(novo);
       return json(201, novo);
     }
-    if (/^\/ueps\/\d+\/animais$/.test(p)) return json(200, { data: estado.animais, page: 1, totalPages: 1, total: estado.animais.length, offset: 0 });
+    if (/^\/ueps\/\d+\/animais$/.test(p)) {
+      const pagina = Number(u.searchParams.get('page')) || 1;
+      return json(200, { data: estado.animais, page: pagina, totalPages: estado.totalPaginas, total: estado.animais.length, offset: 0 });
+    }
     if (/^\/ueps\/\d+\/insumos\/\d+$/.test(p)) {
       if (m === 'PATCH') {
         Object.assign(estado.insumos[0], { nome: corpo.nome, unidade: corpo.unidade, estoque_minimo: corpo.estoqueMinimo, consumo_medio_diario: corpo.consumoMedioDiario });
@@ -89,7 +108,8 @@ async function mockarApiCompleta(page, estado, usuario) {
       if (m === 'DELETE') { if (!estado.deleteInsumoExiste) return json(404, { error: 'Rota não encontrada' }); estado.insumos = []; return json(204); }
     }
     if (/^\/ueps\/\d+\/insumos$/.test(p)) return json(200, estado.insumos);
-    if (/estoque\/(movimentacoes|alertas)$/.test(p)) return json(200, []);
+    if (/estoque\/alertas$/.test(p)) return estado.alertasFalha ? json(500, { error: 'Falha ao calcular os alertas.' }) : json(200, { alertas: estado.alertas });
+    if (/estoque\/movimentacoes$/.test(p)) return json(200, estado.movimentacoes);
     if (/^\/ueps\/\d+\/atividades$/.test(p)) return json(200, []);
     if (p === '/users' && m === 'GET') return json(200, u.searchParams.get('role') === 'PROFESSOR' ? estado.professores : estado.equipe);
     if (p === '/users' && m === 'POST') {
@@ -108,9 +128,20 @@ async function mockarApiCompleta(page, estado, usuario) {
       });
     }
     if (/^\/users\/\d+\/senha$/.test(p)) return json(204);
-    if (/^\/users\/\d+$/.test(p)) {
-      if (m === 'PATCH') { Object.assign(estado.equipe[0], { nome: corpo.nome, role: corpo.role, ativo: corpo.ativo }); return json(200, estado.equipe[0]); }
-      if (m === 'DELETE') { estado.equipe = []; return json(204); }
+    if ((r = p.match(/^\/users\/(\d+)$/))) {
+      const id = Number(r[1]);
+      const conta = estado.equipe.concat(estado.professores).filter(function (c) { return c.id === id; })[0];
+      if (m === 'PATCH') {
+        ['nome', 'role', 'ativo'].forEach(function (k) { if (corpo[k] !== undefined) conta[k] = corpo[k]; });
+        if (corpo.uepIds) conta.ueps = UEPS.filter(function (x) { return corpo.uepIds.indexOf(x.id) !== -1; });
+        return json(200, conta);
+      }
+      if (m === 'DELETE') {
+        const fora = function (c) { return c.id !== id; };
+        estado.equipe = estado.equipe.filter(fora);
+        estado.professores = estado.professores.filter(fora);
+        return json(204);
+      }
     }
     if (p === '/documentos' && m === 'POST') {
       const doc = { id: 500 + estado.documentos.length, tipo: 'NOTA_FISCAL', descricao: 'NF enviada', nome_original: 'nota.pdf', tamanho_bytes: 2048,
@@ -118,7 +149,25 @@ async function mockarApiCompleta(page, estado, usuario) {
       estado.documentos.push(doc);
       return json(201, doc);
     }
-    if (p === '/documentos') return json(200, estado.documentos);
+    if (p === '/documentos/unir' && m === 'POST') {
+      if (estado.unirFalha) { const f = estado.unirFalha; estado.unirFalha = null; return json(f.status, { error: f.error }); }
+      return rota.fulfill({
+        status: 200, contentType: 'application/pdf', body: '%PDF-1.4 unido',
+        headers: { 'Content-Disposition': 'attachment; filename="uniao.pdf"', 'Access-Control-Expose-Headers': 'Content-Disposition' }
+      });
+    }
+    if (/^\/documentos\/\d+\/arquivo$/.test(p)) {
+      if (estado.arquivoFalha) return json(404, { error: 'Documento não encontrado.' });
+      return rota.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4 documento' });
+    }
+    if ((r = p.match(/^\/documentos\/(\d+)$/)) && m === 'DELETE') {
+      estado.documentos = estado.documentos.filter(function (d) { return String(d.id) !== r[1]; });
+      return json(204);
+    }
+    if (p === '/documentos') {
+      if (estado.documentosFalha) { const f = estado.documentosFalha; estado.documentosFalha = null; return json(f.status, { error: f.error }); }
+      return json(200, estado.documentos);
+    }
     return json(404, { error: 'Rota não encontrada' });
   });
 }
