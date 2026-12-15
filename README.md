@@ -387,7 +387,7 @@ docker buildx imagetools inspect ghcr.io/ifpebj-ti/gestao-uep-animais/backend:ma
 - Sessão revogável: trocar a senha ou sair pela API derruba os tokens anteriores da conta
 - Limite de tentativas de login por conta e por IP (429 com `Retry-After`), login com tempo e mensagem constantes, e senha padrão de demonstração bloqueada em produção
 - Recuperação de senha por e-mail com link de uso único, e política de senha (8 a 72 bytes, letras e números, sem senhas conhecidas)
-- Trilha de auditoria somente inserção para logins e toda escrita da API, consultável pela Diretoria em `GET /api/auditoria`; nas ações críticas (excluir e restaurar UEP, mudar conta de terceiro, comandos da VM) o registro entra na mesma transação da ação (ADR 0020)
+- Trilha de auditoria somente inserção para logins e toda escrita da API, consultável pela Diretoria em `GET /api/auditoria`; nas ações críticas (excluir e restaurar UEP, mudar conta de terceiro, desativar a própria conta, comandos da VM) o registro entra na mesma transação da ação (ADR 0020); contas são desativadas, nunca apagadas (ADR 0021)
 - Exclusão lógica de UEP com confirmação no backend; autocadastro público desligado
 - Documentos enviados só como PDF de verdade, sem conteúdo executável (JavaScript, ações automáticas, anexos), e com cota por conta
 - Cabeçalhos de segurança na própria API, CORS conferido na subida e limite de relatórios por minuto

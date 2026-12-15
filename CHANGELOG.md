@@ -10,6 +10,9 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Segurança
+- Backend: contas não são mais apagadas, só desativadas (ADR 0021). Saem as rotas `DELETE /api/users/:id` e `DELETE /api/users/me`; gestores desativam e reativam por `PATCH /api/users/:id { ativo }`, e a própria pessoa desativa a conta em `PATCH /api/users/me/desativar`, com a senha atual. A desativação derruba as sessões abertas e é auditada na mesma transação, e a autoria do que a pessoa registrou se mantém
+- Frontend: "Apagar minha conta" vira **Desativar minha conta**, e "remover" vira **desativar** no Controle de Acesso e na Minha Equipe. A conta inativa continua na lista, com o status **Inativo** e o link **ativar**
+- Backend: o login com Google de uma conta que já existia e está inativa explica que a conta está inativa, em vez de dizer que ela acabou de ser criada
 - Frontend: a tela de login não oferece mais o cadastro público, que o backend já recusava com 403 desde o ADR 0009; o endereço antigo `#/cadastro` abre o login
 - DevOps: o `ci.yml` declara `contents: read` como permissão padrão; os jobs `lint`, `sast`, `build`, `test`, `test-frontend` e `migrate` deixam de herdar as permissões padrão do repositório (alertas do CodeQL `actions/missing-workflow-permissions`)
 - Backend: depois de trocar a própria senha, a sessão nova é emitida à parte, a partir de uma consulta sem o hash da senha; antes, a linha da conta com o hash era usada para montar o token (alerta do CodeQL `js/clear-text-storage-of-sensitive-data`)
