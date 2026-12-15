@@ -20,8 +20,12 @@ npx playwright install chromium     # só na primeira vez
 npm run test:e2e                    # testes, sem cobertura
 npm run test:coverage               # testes + cobertura de js/script.js (relatório em coverage/index.html)
 ```
-A cobertura mínima de linhas é 70% e sobe pela variável `COBERTURA_MINIMA`
-(ex.: `COBERTURA_MINIMA=60 npm run test:coverage`). Valor atual: ~78%.
+A cobertura mínima é 90% de statements, a mesma do backend, e muda pela variável
+`COBERTURA_MINIMA` (ex.: `COBERTURA_MINIMA=60 npm run test:coverage`). Valor atual:
+~92% de statements e ~97% de linhas. O mínimo confere statements porque o "lines"
+do monocart conta também linhas como `}` e `} else {`.
+A coleta é fechada e somada antes de cada `page.reload()` e `page.goto()`
+(ver `apoio/fixtures.js`): sem isso, o que rodou antes do F5 não entrava na conta.
 
 ## Como escrever um teste novo
 1. `const { test, expect } = require('./apoio/fixtures');` (coleta a cobertura sozinho)

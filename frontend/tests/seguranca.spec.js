@@ -184,6 +184,24 @@ test.describe('botão do Google isolado no iframe', function () {
     }).toEqual(['cred-teste']);
   });
 
+  test('conta nova pelo Google fica pendente; conta liberada entra na escolha de setor', async function ({ page }) {
+    const estado = await abrirLoginComGoogle(page);
+    const quadro = page.frame({ url: /google-login.html/ });
+    estado.googleResposta = { status: 202, corpo: { pendente: true, message: 'Conta criada, aguardando aprovação da Diretoria.' } };
+    await quadro.evaluate(function () { window.__gsiCallback({ credential: 'cred-nova' }); });
+    await expect(page.locator('#loginError')).toContainText('aguardando aprovação da Diretoria');
+
+    estado.googleResposta = { status: 200, corpo: { user: PROF } };
+    await quadro.evaluate(function () { window.__gsiCallback({ credential: 'cred-liberada' }); });
+    await expect(page.locator('#setorGrid .setor-tile', { hasText: 'Bovinocultura' })).toBeVisible();
+  });
+
+  test('e-mail de fora do IFPE: o aviso da API aparece no login', async function ({ page }) {
+    await abrirLoginComGoogle(page);
+    await page.frame({ url: /google-login.html/ }).evaluate(function () { window.__gsiCallback({ credential: 'cred-gmail' }); });
+    await expect(page.locator('#loginError')).toContainText('exclusivo para e-mails institucionais');
+  });
+
   test('mensagem que não vem do iframe é ignorada', async function ({ page }) {
     const estado = await abrirLoginComGoogle(page);
     await page.evaluate(function () {

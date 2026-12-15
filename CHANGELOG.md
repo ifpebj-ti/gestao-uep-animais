@@ -35,6 +35,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - DevOps: painel do Grafana versionado em `grafana/painel-sisgep.json`, com CPU, memória, disco e rede da VM, CPU, memória e disco dos contêineres, requisições, duração e erros da API e erros nos logs (#51)
 
 ### Alterado
+- Testes: cobertura mínima do frontend sobe de 70% para 90%, a mesma do backend e do serviço de dados, e passa a conferir statements (92,6% medidos; 97,2% de linhas), com testes novos de documentos e união de PDFs, Controle de Acesso, perfil da equipe, filtros e paginação do rebanho, alertas do painel, reconexão no F5, conta sem UEP, períodos prontos de relatório e respostas do login com Google
 - Backend: excluir um insumo passa a ser exclusão lógica, como nas UEPs (ADR 0008): ele some da lista, dos alertas e das compras, mas o histórico de movimentações continua nos relatórios (marcado "(excluído)"); `GET /api/ueps/:uepId/insumos/excluidos` e `POST /api/ueps/:uepId/insumos/:id/restaurar` (migration 022)
 - Testes do backend: os comandos de operação da VM (`redefinir-senha.js` e `conta-diretoria.js`, com a senha pelo terminal ou por `NOVA_SENHA`), os padrões da conexão com o Postgres e o log de SQL em desenvolvimento passam a ter testes; `src/db` sai de 66% para 98,5% de linhas e `src/config` de 78% para 97% de ramos
 - Documentação: escopo do serviço de dados registrado no ADR 0019 (só `GET /health`); o gate de 90% passa a dizer que mede a saúde e a subida, não regra de negócio, e rota nova só entra com testes de sucesso, erro de entrada e banco indisponível (#168)
@@ -45,6 +46,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Documentação: README e Wiki conferidos com o código atual: versões (Node 25 nas imagens, 22 no CI), serviço de dados só com `/health`, Cloudflare, Alloy e Portainer na arquitetura, job `test-frontend` e CodeQL na esteira, MER com as tabelas das migrações 009 a 021, metas de cobertura atuais e sessão de 2 h renovada até 12 h
 
 ### Corrigido
+- Testes: a cobertura do frontend perdia o que rodava antes de um F5 (`page.reload`) ou de um novo `page.goto` no mesmo teste, porque o Chromium só devolve a cobertura do script carregado no momento; agora a coleta é somada antes de cada recarga (82,5% medidos com os mesmos testes, contra 80,8% antes)
 - Frontend: apontamentos de qualidade do CodeQL: condição sempre igual ao montar os filtros das movimentações (os endereços gerados não mudam) e função sem uso nos testes (#315)
 
 ## [0.5.0] - 2026-12-05
