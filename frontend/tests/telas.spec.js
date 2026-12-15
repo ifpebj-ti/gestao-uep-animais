@@ -246,36 +246,38 @@ test.describe('minha conta', function () {
     await expect(page.locator('#app')).toBeVisible(); // a sessão atual continua
   });
 
-  test('apagar a conta: recusa senha errada e, com a senha certa, volta para o login', async function ({ page }) {
+  test('desativar a conta: recusa senha errada e, com a senha certa, volta para o login', async function ({ page }) {
     const estado = await comoProfessor(page);
     await abrirPerfil(page);
-    await page.getByRole('button', { name: 'Apagar minha conta' }).click();
-    await expect(page.locator('#modalApagarConta')).toBeVisible();
+    await page.getByRole('button', { name: 'Desativar minha conta' }).click();
+    await expect(page.locator('#modalDesativarConta')).toContainText('desativada, e não apagada');
+    await expect(page.locator('#modalDesativarConta')).toBeVisible();
 
-    await page.fill('#acSenha', 'errada123');
-    await page.click('#btnApagarConta');
-    await expect(page.locator('#apagarContaError')).toHaveText('Senha atual incorreta.');
+    await page.fill('#dcSenha', 'errada123');
+    await page.click('#btnDesativarConta');
+    await expect(page.locator('#desativarContaError')).toHaveText('Senha atual incorreta.');
     await expect(page.locator('#app')).toBeVisible();
 
-    await page.fill('#acSenha', 'senha123');
-    await page.click('#btnApagarConta');
+    await page.fill('#dcSenha', 'senha123');
+    await page.click('#btnDesativarConta');
     await expect(page.locator('#auth-login')).toBeVisible();
     await expect(page.locator('#app')).toBeHidden();
-    await expect(page.locator('.toast-sucesso')).toContainText('Sua conta foi apagada');
-    expect(chamada(estado, 'DELETE', '/users/me').corpo).toEqual({ senhaAtual: 'senha123' });
+    await expect(page.locator('.toast-sucesso')).toContainText('Sua conta foi desativada');
+    expect(chamada(estado, 'PATCH', '/users/me/desativar').corpo).toEqual({ senhaAtual: 'senha123' });
+    expect(estado.chamadas.filter(function (c) { return c.m === 'DELETE'; })).toEqual([]);
   });
 
-  test('a última conta da Diretoria não se apaga: o aviso da API aparece e a sessão continua', async function ({ page }) {
+  test('a última conta da Diretoria não se desativa: o aviso da API aparece e a sessão continua', async function ({ page }) {
     const estado = await comoDiretoria(page);
     estado.unicaDiretoria = true;
     await abrirPerfil(page);
-    await page.getByRole('button', { name: 'Apagar minha conta' }).click();
-    await page.fill('#acSenha', 'senha123');
-    await page.click('#btnApagarConta');
-    await expect(page.locator('#apagarContaError')).toContainText('única conta ativa da Diretoria');
-    await expect(page.locator('#modalApagarConta')).toBeVisible();
+    await page.getByRole('button', { name: 'Desativar minha conta' }).click();
+    await page.fill('#dcSenha', 'senha123');
+    await page.click('#btnDesativarConta');
+    await expect(page.locator('#desativarContaError')).toContainText('única conta ativa da Diretoria');
+    await expect(page.locator('#modalDesativarConta')).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar' }).filter({ visible: true }).click();
-    await expect(page.locator('#modalApagarConta')).toBeHidden();
+    await expect(page.locator('#modalDesativarConta')).toBeHidden();
     await expect(page.locator('#app')).toBeVisible();
   });
 });
