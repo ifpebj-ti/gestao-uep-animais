@@ -21,6 +21,11 @@ const MSG_PENDENTE =
   "Sua conta foi criada e está aguardando aprovação da Diretoria. " +
   "Você recebe acesso assim que ela liberar seu perfil.";
 
+// Conta que já existia e está inativa: ainda não aprovada ou desativada (ADR 0021).
+const MSG_INATIVA =
+  "Sua conta está inativa: ainda aguarda a aprovação ou foi desativada. " +
+  "Fale com o seu professor ou com a Diretoria.";
+
 // Confere a assinatura e a audience do ID token do Google e devolve o
 // payload. Só existe se GOOGLE_CLIENT_ID estiver configurado: sem essa env
 // (ex.: alguém rodando só com login por e-mail/senha), loginWithGoogle()
@@ -166,6 +171,7 @@ export const authService = {
     }
 
     let user = await usersRepository.findByEmail(email);
+    const criadaAgora = !user;
 
     if (!user) {
       user = await usersRepository.createGoogleUser({
@@ -192,7 +198,7 @@ export const authService = {
     }
 
     if (!user.ativo) {
-      return { pendente: true, message: MSG_PENDENTE };
+      return { pendente: true, message: criadaAgora ? MSG_PENDENTE : MSG_INATIVA };
     }
 
     const token = tokenDeSessao(user);

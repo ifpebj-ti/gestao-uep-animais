@@ -204,5 +204,7 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     const r = await google();
     assert.equal(r.status, 202);
     assert.equal(r.sessao, null);
+    // conta que já existia: a mensagem fala em conta inativa, não em conta recém-criada
+    assert.match(r.dados.message, /está inativa/);
   });
 });
