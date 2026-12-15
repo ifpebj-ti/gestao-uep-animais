@@ -1,6 +1,6 @@
 import { describe, it, before, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { MOTIVO_SKIP, iniciarApi, encerrarApi, api, login, criarCenario, sufixo } from "./apoio.js";
+import { MOTIVO_SKIP, iniciarApi, encerrarApi, api, login, criarCenario, desativarConta, sufixo } from "./apoio.js";
 
 /*
  * Login com Google ponta a ponta. Não há como gerar um ID token real do
@@ -124,7 +124,7 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     return { id: criado.dados.id, email };
   }
 
-  const removerDaEquipe = (id) => api(`/users/${id}`, { metodo: "DELETE", token: c.tokenProf });
+  const removerDaEquipe = (id) => desativarConta(c.tokenProf, id);
 
   it("conta já cadastrada e ativa entra com token e fica vinculada ao Google", async () => {
     const conta = await contaDaEquipe("gvinc");
@@ -204,7 +204,5 @@ describe("Integração: login com Google", { skip: MOTIVO_SKIP }, () => {
     const r = await google();
     assert.equal(r.status, 202);
     assert.equal(r.sessao, null);
-
-    await api(`/users/${criado.dados.id}`, { metodo: "DELETE", token: c.tokenProf });
   });
 });

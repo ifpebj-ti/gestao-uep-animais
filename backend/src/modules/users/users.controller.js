@@ -1,7 +1,7 @@
 import { usersService } from "./users.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { executarComAuditoria } from "../auditoria/auditoria.service.js";
-import { gravarCookieDeSessao } from "../../utils/sessaoCookie.js";
+import { apagarCookieDeSessao, gravarCookieDeSessao } from "../../utils/sessaoCookie.js";
 import { parseBooleanoOpcional } from "../../utils/validacao.js";
 
 /* req.user ({ id, role }) vem do token JWT (authenticate) e é passado como
@@ -57,13 +57,11 @@ export const usersController = {
     res.status(204).send();
   }),
 
-  removeSelf: asyncHandler(async (req, res) => {
-    await usersService.removeSelf(req.user.id, req.body);
-    res.status(204).send();
-  }),
-
-  remove: asyncHandler(async (req, res) => {
-    await executarComAuditoria(req, { status: 204 }, () => usersService.remove(req.user, req.params.id));
+  deactivateSelf: asyncHandler(async (req, res) => {
+    await executarComAuditoria(req, { status: 204, alvoTipo: "users", alvoId: req.user.id }, () =>
+      usersService.deactivateSelf(req.user.id, req.body)
+    );
+    apagarCookieDeSessao(res);
     res.status(204).send();
   }),
 };

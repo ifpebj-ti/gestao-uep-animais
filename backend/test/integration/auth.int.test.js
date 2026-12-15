@@ -58,7 +58,6 @@ describe("Integração: autenticação, sessão e usuários", { skip: MOTIVO_SKI
     assert.equal((await api("/users/me", { token: tokenTemp })).status, 200);
     assert.equal((await api(`/users/${criado.dados.id}`, { metodo: "PATCH", token: c.tokenProf, body: { ativo: false } })).status, 200);
     assert.equal((await api("/users/me", { token: tokenTemp })).status, 401);
-    assert.equal((await api(`/users/${criado.dados.id}`, { metodo: "DELETE", token: c.tokenProf })).status, 204);
   });
 
   it("/users/me traz as UEPs que cada perfil enxerga", async () => {

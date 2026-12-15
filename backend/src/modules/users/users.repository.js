@@ -263,9 +263,4 @@ export const usersRepository = {
     const { rows } = await query(`SELECT COUNT(*)::int AS n FROM users WHERE role = 'ADMIN' AND ativo`);
     return rows[0].n;
   },
-
-  async remove(id) {
-    const { rowCount } = await query(`DELETE FROM users WHERE id = $1`, [id]);
-    return rowCount > 0;
-  },
 };
