@@ -338,7 +338,7 @@ npm run lint:html
 npm run lint:css
 npx playwright install chromium
 npm run test:e2e        # testes de interface (Playwright), sem medir cobertura
-npm run test:coverage   # os mesmos testes, falhando abaixo de 70% de linhas
+npm run test:coverage   # os mesmos testes, falhando abaixo de 90% de statements
 ```
 
 ## Esteira de CI/CD
@@ -351,7 +351,7 @@ A esteira tem dois workflows, cada um com o seu badge no topo deste README.
 2. **SAST** — Semgrep bloqueia achados de severidade ERROR
 3. **Build** — validação de sintaxe e compilação de cada serviço
 4. **Testes** — testes unitários do backend e do serviço de dados (cobertura mínima de 90% no serviço de dados)
-5. **Testes do frontend** — Playwright com Chromium e axe-core, com a API simulada; falha abaixo de 70% de linhas (relatório publicado como artefato `cobertura-frontend`)
+5. **Testes do frontend** — Playwright com Chromium e axe-core, com a API simulada; falha abaixo de 90% de statements (relatório publicado como artefato `cobertura-frontend`)
 6. **Migrações** — executa as migrations contra um PostgreSQL real, checa idempotência, roda o smoke test da API e os testes de integração com cobertura mínima de 90% (branches 85%) (relatório publicado como artefato `cobertura-backend`)
 7. **Imagens (só em pull request)** — build de cada serviço, análise Trivy e build multiplataforma (amd64 e arm64), sem publicar
 8. **Badges de cobertura (só na `main`)** — gera `coverage-lines` e `coverage-branches` a partir do relatório do c8 e publica na branch `badges`, lida pelos badges do topo

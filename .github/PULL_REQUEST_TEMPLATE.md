@@ -27,7 +27,7 @@ Cole aqui, quando houver mudança visível ou de comportamento.
 **Qualidade**
 - [ ] Rodei localmente e testei a funcionalidade
 - [ ] Testes novos ou ajustados para a mudança; todos passaram (lint + testes no CI)
-- [ ] Cobertura mínima mantida (90% backend, 70% dados)
+- [ ] Cobertura mínima mantida (90% no backend, no serviço de dados e no frontend)
 - [ ] Código limpo: nomes claros e comentários só para explicar o "porquê"
 
 **Segurança**
