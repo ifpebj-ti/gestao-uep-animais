@@ -2,6 +2,8 @@
 
 ![CI](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/ci.yml/badge.svg?branch=main)
 ![CD](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/cd.yml/badge.svg?branch=main)
+[![CodeQL](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/ifpebj-ti/gestao-uep-animais/security/code-scanning)
+[![Security](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/ifpebj-ti/gestao-uep-animais/actions/workflows/security.yml)
 ![Cobertura de linhas](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ifpebj-ti/gestao-uep-animais/badges/coverage-lines.json)
 ![Cobertura de branches](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ifpebj-ti/gestao-uep-animais/badges/coverage-branches.json)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
@@ -343,7 +345,7 @@ npm run test:coverage   # os mesmos testes, falhando abaixo de 70% de linhas
 
 ## Esteira de CI/CD
 
-A esteira tem dois workflows, cada um com o seu badge no topo deste README.
+A esteira tem dois workflows principais, CI e CD, além do Security e do CodeQL. Os quatro têm um badge no topo deste README: o do CodeQL leva aos alertas de Code scanning, e o do Security às execuções da análise de dependências, segredos e DAST.
 
 **CI** — [`ci.yml`](./.github/workflows/ci.yml): valida o código em todo push e pull request para a `main`:
 
