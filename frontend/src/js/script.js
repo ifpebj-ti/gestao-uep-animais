@@ -2092,7 +2092,7 @@ function removerAtividade(id) {
 /* =====================================================================
    9. CONTROLE DE ACESSO (aba exclusiva da Diretoria)
    Gerencia o array USERS: lista quem tem conta, permite trocar o perfil
-   de cada um, remover acesso, e conceder acesso novo (inclusive o
+   de cada um, desativar e reativar o acesso, e conceder acesso novo (inclusive o
    perfil Diretoria).
    BACKEND: troque USERS por dados de GET /api/usuarios, e cada ação
    abaixo (alterar/remover/conceder) por PATCH/DELETE/POST correspondentes.
@@ -2193,8 +2193,8 @@ function renderControleAcesso() {
           '<td>' + escaparHtml(u.nome) + '</td>' +
           '<td>' + escaparHtml(u.email) + '</td>' +
           '<td><div class="uep-chips">' + chipsHtml + '</div></td>' +
-          '<td>' + statusAcessoBadge(u) + '</td>' +
-          '<td><span class="link-ver link-perigo"' + acaoAttr('click', 'removerAcesso', [u.id]) + '>remover</span></td>' +
+          '<td>' + statusAcessoBadge(u, 'aprovarAcesso') + '</td>' +
+          '<td>' + (u.ativo === false ? '—' : '<span class="link-ver link-perigo"' + acaoAttr('click', 'desativarAcesso', [u.id]) + '>desativar</span>') + '</td>' +
         '</tr>';
     });
     tbody.innerHTML = linhas || '<tr><td colspan="5">Nenhum professor cadastrado.</td></tr>';
@@ -2209,25 +2209,27 @@ function renderControleAcesso() {
    ativo=false ("pendente") — ver auth.service.js -> loginWithGoogle — e
    só passam a existir de fato, pro resto do sistema, quando alguém aqui
    clica em "aprovar" (PATCH /users/:id { ativo: true }). */
-function statusAcessoBadge(u) {
+/* Conta inativa (ativo=false) é a que ainda aguarda aprovação (criada pelo
+   Google) ou a que foi desativada: contas não são apagadas (ADR 0021). O
+   link "ativar" chama a ação passada (uma para cada tela). */
+function statusAcessoBadge(u, acaoAtivar) {
   if (u.ativo === false) {
-    return '<span class="tag tag-pendente">Pendente</span> ' +
-           '<span class="link-ver"' + acaoAttr('click', 'aprovarAcesso', [u.id]) + '>aprovar</span>';
+    return '<span class="tag tag-pendente">Inativo</span> ' +
+           '<span class="link-ver"' + acaoAttr('click', acaoAtivar, [u.id]) + '>ativar</span>';
   }
   return '<span class="tag tag-ativo">Ativo</span>';
 }
 
-/* Chamado ao clicar em "aprovar" na coluna Status — libera o acesso de uma
-   conta criada via Google que ainda está pendente (ativo=false). */
+/* "ativar" no Controle de Acesso: aprova a conta pendente ou reativa a desativada. */
 function aprovarAcesso(userId) {
   apiFetch('/users/' + userId, {
     method: 'PATCH',
     body: JSON.stringify({ ativo: true })
   }).then(function() {
     renderControleAcesso();
-    mostrarToast('Acesso aprovado.');
+    mostrarToast('Acesso ativado.');
   }).catch(function(err) {
-    alert('Erro ao aprovar acesso: ' + err.message);
+    alert('Erro ao ativar acesso: ' + err.message);
   });
 }
 
@@ -2316,23 +2318,24 @@ function alterarPerfilEquipe(userId, novoRoleFrontend) {
   });
 }
 
-/* Chamado ao clicar em "remover" — pede confirmação antes (é irreversível),
-   igual a gente já faz pra remover animal, e só então dá o DELETE /users/:id */
-function removerAcesso(userId) {
+/* "desativar" no Controle de Acesso: contas não são apagadas (ADR 0021).
+   A pessoa perde o acesso na hora (as sessões caem), e a conta, com o que ela
+   registrou, fica no sistema para ser reativada pelo link "ativar". */
+function desativarAcesso(userId) {
   var usuario = USERS.find(function(u) { return u.id === userId; });
   var quem = usuario ? (usuario.nome + ' (' + usuario.email + ')') : 'este usuário';
 
   confirmarAcao({
-    titulo: 'Remover acesso',
-    mensagem: 'Tem certeza que deseja remover o acesso de ' + quem + '? Essa ação não pode ser desfeita.',
-    confirmar: 'Remover'
+    titulo: 'Desativar acesso',
+    mensagem: 'Desativar o acesso de ' + quem + '? A pessoa sai do sistema na hora. A conta e o que ela registrou continuam guardados, e você pode reativá-la depois.',
+    confirmar: 'Desativar'
   }).then(function(ok) {
     if (!ok) return;
-    apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
+    apiFetch('/users/' + userId, { method: 'PATCH', body: JSON.stringify({ ativo: false }) }).then(function() {
       renderControleAcesso();
-      mostrarToast('Acesso removido.');
+      mostrarToast('Acesso desativado.');
     }).catch(function(err) {
-      alert('Erro ao remover acesso: ' + err.message);
+      alert('Erro ao desativar acesso: ' + err.message);
     });
   });
 }
@@ -2378,7 +2381,7 @@ function concederAcesso() {
    SUAS UEPs (professor_ueps) a pessoa entra — o backend valida que essa
    UEP está mesmo no conjunto dele antes de aceitar (users.policy.js +
    users.service.js -> escolherUepDaEquipe). Ver também users.routes.js
-   (GET/POST/PATCH/DELETE /users liberado pra PROFESSOR, escopado à
+   (GET/POST/PATCH /users liberado pra PROFESSOR, escopado à
    própria equipe) e migrations 006/007.
    ===================================================================== */
 
@@ -2430,11 +2433,10 @@ function renderMinhaEquipe() {
           '<td><select class="fake-select select-perfil"' + acaoAttr('change', 'alterarPerfilEquipe', [u.id, VALOR]) + '>' +
                 buildEquipeRoleOptions(roleFrontend) +
               '</select></td>' +
-          '<td>' + statusAcessoBadge(u) + '</td>' +
-          '<td>' + acoesDaLinha([
-              { rotulo: 'editar',  acao: 'abrirModalEquipe', args: [u.id] },
-              { rotulo: 'remover', acao: 'removerMembroEquipe', args: [u.id], perigo: true }
-            ]) + '</td>' +
+          '<td>' + statusAcessoBadge(u, 'reativarMembroEquipe') + '</td>' +
+          '<td>' + acoesDaLinha([{ rotulo: 'editar', acao: 'abrirModalEquipe', args: [u.id] }].concat(u.ativo === false ? [] : [
+              { rotulo: 'desativar', acao: 'desativarMembroEquipe', args: [u.id], perigo: true }
+            ])) + '</td>' +
         '</tr>';
     });
     tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhum integrante na equipe ainda.</td></tr>';
@@ -2443,26 +2445,34 @@ function renderMinhaEquipe() {
   });
 }
 
-/* Chamado ao clicar em "remover" numa linha da equipe — mesma lógica de
-   confirmação do removerAcesso (Controle de Acesso) e do
-   confirmarRemoverAnimal (Gestão do Rebanho): pede confirmação antes,
-   porque é irreversível. */
-function removerMembroEquipe(userId) {
+/* "desativar" numa linha da equipe: contas não são apagadas (ADR 0021).
+   Pede confirmação, como no Controle de Acesso; a conta pode ser reativada. */
+function desativarMembroEquipe(userId) {
   var usuario = EQUIPE.find(function(u) { return u.id === userId; });
   var quem = usuario ? (usuario.nome + ' (' + usuario.email + ')') : 'este integrante';
 
   confirmarAcao({
-    titulo: 'Remover integrante',
-    mensagem: 'Tem certeza que deseja remover ' + quem + ' da sua equipe? Essa ação não pode ser desfeita.',
-    confirmar: 'Remover'
+    titulo: 'Desativar integrante',
+    mensagem: 'Desativar ' + quem + '? A pessoa sai do sistema na hora. A conta e o que ela registrou continuam guardados, e você pode reativá-la depois.',
+    confirmar: 'Desativar'
   }).then(function(ok) {
     if (!ok) return;
-    apiFetch('/users/' + userId, { method: 'DELETE' }).then(function() {
+    apiFetch('/users/' + userId, { method: 'PATCH', body: JSON.stringify({ ativo: false }) }).then(function() {
       renderMinhaEquipe();
-      mostrarToast('Integrante removido da equipe.');
+      mostrarToast('Integrante desativado.');
     }).catch(function(err) {
-      alert('Erro ao remover integrante: ' + err.message);
+      alert('Erro ao desativar integrante: ' + err.message);
     });
+  });
+}
+
+/* "ativar" na Minha Equipe: a conta desativada volta a entrar. */
+function reativarMembroEquipe(userId) {
+  apiFetch('/users/' + userId, { method: 'PATCH', body: JSON.stringify({ ativo: true }) }).then(function() {
+    renderMinhaEquipe();
+    mostrarToast('Integrante reativado.');
+  }).catch(function(err) {
+    alert('Erro ao reativar integrante: ' + err.message);
   });
 }
 
@@ -3129,29 +3139,31 @@ function salvarMinhaSenha() {
   }).then(function() { botao.disabled = false; });
 }
 
-/* ---------- Apagar a própria conta (DELETE /users/me) ----------
-   Exige a senha atual. A última conta ativa da Diretoria não pode se apagar
-   (409, com a orientação da API). Depois do 204 a sessão já não existe. */
-function abrirModalApagarConta() {
-  document.getElementById('formApagarConta').reset();
-  hideFormError('apagarContaError');
+/* ---------- Desativar a própria conta (PATCH /users/me/desativar) ----------
+   Contas não são apagadas, só desativadas (ADR 0021). Exige a senha atual. A
+   última conta ativa da Diretoria não pode se desativar (409, com a orientação
+   da API). Depois do 204 a sessão já não existe. */
+function abrirModalDesativarConta() {
+  document.getElementById('formDesativarConta').reset();
+  hideFormError('desativarContaError');
   fecharDlg('modalPerfil');
-  abrirDlg('modalApagarConta');
+  abrirDlg('modalDesativarConta');
 }
-function fecharModalApagarConta() { fecharDlg('modalApagarConta'); }
-function confirmarApagarConta() {
-  hideFormError('apagarContaError');
-  var botao = document.getElementById('btnApagarConta');
+function fecharModalDesativarConta() { fecharDlg('modalDesativarConta'); }
+function confirmarDesativarConta() {
+  hideFormError('desativarContaError');
+  var botao = document.getElementById('btnDesativarConta');
   botao.disabled = true;
-  apiFetch('/users/me', {
-    method: 'DELETE',
-    body: JSON.stringify({ senhaAtual: document.getElementById('acSenha').value })
+  // contas não são apagadas, só desativadas (ADR 0021)
+  apiFetch('/users/me/desativar', {
+    method: 'PATCH',
+    body: JSON.stringify({ senhaAtual: document.getElementById('dcSenha').value })
   }).then(function() {
-    fecharModalApagarConta();
+    fecharModalDesativarConta();
     limparSessaoNaTela();
-    mostrarToast('Sua conta foi apagada.');
+    mostrarToast('Sua conta foi desativada.');
   }).catch(function(err) {
-    showFormError('apagarContaError', err.message);
+    showFormError('desativarContaError', err.message);
   }).then(function() { botao.disabled = false; });
 }
 
@@ -3391,7 +3403,7 @@ var ACOES = {
   selectSetor: selectSetor, trocarSetor: trocarSetor, toggleUserMenu: toggleUserMenu,
   abrirModalPerfil: abrirModalPerfil, fecharModalPerfil: fecharModalPerfil,
   abrirModalMinhaSenha: abrirModalMinhaSenha, fecharModalMinhaSenha: fecharModalMinhaSenha, salvarMinhaSenha: salvarMinhaSenha,
-  abrirModalApagarConta: abrirModalApagarConta, fecharModalApagarConta: fecharModalApagarConta, confirmarApagarConta: confirmarApagarConta,
+  abrirModalDesativarConta: abrirModalDesativarConta, fecharModalDesativarConta: fecharModalDesativarConta, confirmarDesativarConta: confirmarDesativarConta,
   abrirModalConfig: abrirModalConfig, fecharModalConfig: fecharModalConfig, salvarConfig: salvarConfig,
   logout: logout,
   // navegação
@@ -3419,12 +3431,12 @@ var ACOES = {
   adicionarPdfsLocais: adicionarPdfsLocais, moverNaUniao: moverNaUniao, removerDaUniao: removerDaUniao,
   unirPdfsSelecionados: unirPdfsSelecionados,
   // controle de acesso (Diretoria) e equipe (Professor)
-  concederAcesso: concederAcesso, removerAcesso: removerAcesso, aprovarAcesso: aprovarAcesso,
+  concederAcesso: concederAcesso, desativarAcesso: desativarAcesso, aprovarAcesso: aprovarAcesso,
   removerUepDoUsuario: removerUepDoUsuario, adicionarUepAoUsuario: adicionarUepAoUsuario,
   removerUepNovoAcesso: removerUepNovoAcesso, adicionarUepNovoAcesso: adicionarUepNovoAcesso,
   concederAcessoEquipe: concederAcessoEquipe, abrirModalEquipe: abrirModalEquipe,
   fecharModalEquipe: fecharModalEquipe, salvarMembroEquipe: salvarMembroEquipe,
-  removerMembroEquipe: removerMembroEquipe, alterarPerfilEquipe: alterarPerfilEquipe
+  desativarMembroEquipe: desativarMembroEquipe, reativarMembroEquipe: reativarMembroEquipe, alterarPerfilEquipe: alterarPerfilEquipe
 };
 
 /* O listener fica no documento, então e.currentTarget seria o document:
