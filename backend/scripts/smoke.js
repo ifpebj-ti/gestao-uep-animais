@@ -297,7 +297,7 @@ async function postCru(caminho, corpoTexto) {
     await api("/ueps", { metodo: "POST", token: login.sessao, body: { nome: "Nao pode", tipo: "OUTRO" }, esperado: 403 });
     await api(`/ueps/${uepId}`, { metodo: "PATCH", token: login.sessao, body: { descricao: "x" }, esperado: 403 });
     await api(`/ueps/${uepId}`, { metodo: "DELETE", token: login.sessao, esperado: 403 });
-    await api(`/users/${prof.id}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
+    await api(`/users/${prof.id}`, { metodo: "PATCH", token: tokenAdmin, body: { ativo: false }, esperado: 200 });
   });
 
   await checa(4, "Id de UEP invalido devolve 400 (e nao 500)", async () => {
@@ -788,7 +788,7 @@ async function postCru(caminho, corpoTexto) {
       body: { role: "TECNICO" },
       esperado: 404,
     });
-    await api(`/users/${alunoEquipeId}`, { metodo: "DELETE", token: tokenProfB, esperado: 404 });
+    await api(`/users/${alunoEquipeId}`, { metodo: "PATCH", token: tokenProfB, body: { ativo: false }, esperado: 404 });
   });
 
   await checa(6, "PROFESSOR troca o perfil de alguem da equipe (so papeis de equipe)", async () => {
@@ -1265,22 +1265,22 @@ async function postCru(caminho, corpoTexto) {
       body: { confirmar: uepSmoke.nome, motivo: "limpeza do smoke test" },
       esperado: 204,
     });
-    if (alunoId) await api(`/users/${alunoId}`, { metodo: "DELETE", token: tokenProfBase, esperado: 204 });
-    if (profBase) await api(`/users/${profBase.id}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
+    if (alunoId) await api(`/users/${alunoId}`, { metodo: "PATCH", token: tokenProfBase, body: { ativo: false }, esperado: 200 });
+    if (profBase) await api(`/users/${profBase.id}`, { metodo: "PATCH", token: tokenAdmin, body: { ativo: false }, esperado: 200 });
     if (alunoUepId) {
-      await api(`/users/${alunoUepId}`, { metodo: "DELETE", token: tokenProfUep, esperado: 204 });
+      await api(`/users/${alunoUepId}`, { metodo: "PATCH", token: tokenProfUep, body: { ativo: false }, esperado: 200 });
     }
-    if (profUep) await api(`/users/${profUep.id}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
+    if (profUep) await api(`/users/${profUep.id}`, { metodo: "PATCH", token: tokenAdmin, body: { ativo: false }, esperado: 200 });
     if (alunoEquipeId) {
-      await api(`/users/${alunoEquipeId}`, { metodo: "DELETE", token: tokenProfA, esperado: 204 });
+      await api(`/users/${alunoEquipeId}`, { metodo: "PATCH", token: tokenProfA, body: { ativo: false }, esperado: 200 });
     }
     if (alunoEquipeBId) {
-      await api(`/users/${alunoEquipeBId}`, { metodo: "DELETE", token: tokenProfB, esperado: 204 });
+      await api(`/users/${alunoEquipeBId}`, { metodo: "PATCH", token: tokenProfB, body: { ativo: false }, esperado: 200 });
     }
     for (const p of [profA, profB]) {
-      if (p) await api(`/users/${p.id}`, { metodo: "DELETE", token: tokenAdmin, esperado: 204 });
+      if (p) await api(`/users/${p.id}`, { metodo: "PATCH", token: tokenAdmin, body: { ativo: false }, esperado: 200 });
     }
-    // Token de uma conta removida deixa de valer na hora (nao espera expirar)
+    // Token de uma conta desativada deixa de valer na hora (nao espera expirar); contas nao sao apagadas (ADR 0021)
     if (tokenProfA) await api("/users/me", { token: tokenProfA, esperado: 401 });
   });
 
