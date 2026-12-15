@@ -86,9 +86,11 @@ describe("Integração: auditoria na mesma transação das ações críticas", {
     assert.ok(!JSON.stringify(r.itens[0]).includes("Senha-nova"), "a senha não vai para a trilha");
 
     assert.equal((await api(`/users/${prof.id}`, { metodo: "PATCH", token: c.tokenAdmin, body: { ativo: false } })).status, 200);
-    const desativacao = await trilha(`acao=PATCH%20/api/users/:id&alvoId=${prof.id}`);
-    assert.equal(desativacao.total, 1);
-    assert.deepEqual(desativacao.itens[0].detalhes, { campos: ["ativo"], transacional: true });
+    // o filtro de ação é por trecho: deixa de fora o registro de PATCH /api/users/:id/senha
+    const desativacao = (await trilha(`acao=PATCH%20/api/users/:id&alvoId=${prof.id}`)).itens
+      .filter((ev) => ev.acao === "PATCH /api/users/:id");
+    assert.equal(desativacao.length, 1);
+    assert.deepEqual(desativacao[0].detalhes, { campos: ["ativo"], transacional: true });
   });
 
   it("mudança de conta registra quais campos mudaram, sem os valores", async () => {
