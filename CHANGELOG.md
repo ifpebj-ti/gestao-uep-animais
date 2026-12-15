@@ -126,6 +126,8 @@ Correções do relatório de segurança de 30/11/2026 (CONS-01 a CONS-38) e endu
 
 Entrega da Segunda Unidade (Sprints 3 a 15).
 
+> **Sem imagem `0.4.0` no GHCR:** a execução do CI/CD da tag `v0.4.0` (Actions, run 44230386732) parou no job `lint`, com 252 erros do Stylelint no CSS do frontend, e os jobs de build e publicação nem rodaram. O CSS foi corrigido no PR #127 e a release automática entrou no PR #126, ambos na mesma madrugada; a `v0.4.1` foi a primeira versão do marco com imagem publicada. Desde então, toda versão tem tag, release e imagem com o mesmo número.
+
 ### Segurança
 - Sprint 3: `JWT_SECRET` passa a ser obrigatório em produção (o backend não sobe com o valor de exemplo)
 - Sprint 3: cada requisição confere se a conta do token ainda existe e está ativa, e usa o papel atual do banco
