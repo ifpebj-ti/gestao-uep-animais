@@ -128,6 +128,16 @@ async function mockarApiCompleta(page, estado, usuario) {
       return json(201, novo);
     }
     if (/^\/ueps\/\d+\/insumos$/.test(p)) return json(200, estado.insumos);
+    if ((r = p.match(/^\/ueps\/\d+\/estoque\/movimentacoes\/(\d+)$/)) && m === 'DELETE') {
+      const mov = estado.movimentacoes.filter(function (x) { return String(x.id) === r[1]; })[0];
+      if (!mov) return json(404, { error: 'Movimentação não encontrada nesta UEP.' });
+      const ins = estado.insumos.filter(function (i) { return i.id === mov.insumo_id; })[0];
+      const novo = ins.saldo_atual + (mov.tipo === 'ENTRADA' ? -mov.quantidade : mov.quantidade);
+      if (novo < 0) return json(400, { error: 'Não dá para apagar esta entrada: o saldo atual (' + ins.saldo_atual + ' kg) ficaria negativo. Apague antes as saídas que usaram esse estoque.' });
+      ins.saldo_atual = novo;
+      estado.movimentacoes = estado.movimentacoes.filter(function (x) { return x !== mov; });
+      return json(200, { id: mov.id, insumoId: ins.id, saldoAtual: novo });
+    }
     if (/estoque\/alertas$/.test(p)) return estado.alertasFalha ? json(500, { error: 'Falha ao calcular os alertas.' }) : json(200, { alertas: estado.alertas });
     if (/estoque\/movimentacoes$/.test(p)) return json(200, estado.movimentacoes);
     if (/^\/ueps\/\d+\/atividades$/.test(p)) return json(200, []);
