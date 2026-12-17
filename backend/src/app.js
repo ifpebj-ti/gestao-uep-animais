@@ -1,11 +1,11 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import morgan from "morgan";
 import apiRoutes from "./routes/index.js";
 import { notFoundHandler, errorHandler } from "./middlewares/errorHandler.js";
 import { cabecalhosDeSeguranca, conferirOrigem, rotasCanonicas, resolverOrigensCors, securityTxt } from "./middlewares/seguranca.js";
 import { limiteGlobal } from "./middlewares/limiteGlobal.js";
+import { logDeAcesso } from "./middlewares/logDeAcesso.js";
 
 /*
  * Monta a aplicação Express sem abrir porta. O index.js é quem chama
@@ -50,7 +50,8 @@ app.use(conferirOrigem(corsOrigins));
 app.use(express.json());
 
 if (process.env.NODE_ENV !== "test") {
-  app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
+  // em produção, só erros e escritas (LOG_ACESSO, ver logDeAcesso.js)
+  app.use(logDeAcesso());
 }
 
 // Só o estado: o nome e a versão do serviço não precisam ser públicos (CONS-34).
