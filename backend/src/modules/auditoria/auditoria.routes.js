@@ -2,7 +2,7 @@ import { Router } from "express";
 import { authenticate } from "../../middlewares/authMiddleware.js";
 import { authorize } from "../../middlewares/rbacMiddleware.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
-import { ROLES } from "../../config/roles.js";
+import { DIRETORIA_ROLES } from "../../config/roles.js";
 import { auditoriaService } from "./auditoria.service.js";
 
 const router = Router();
@@ -12,7 +12,7 @@ const router = Router();
 router.get(
   "/",
   authenticate,
-  authorize(ROLES.ADMIN),
+  authorize(...DIRETORIA_ROLES),
   asyncHandler(async (req, res) => {
     res.json(await auditoriaService.listar(req.query));
   })

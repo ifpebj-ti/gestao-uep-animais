@@ -9,7 +9,7 @@ import { limites } from "../../utils/limiteTentativas.js";
 import { enviarEmailEmSegundoPlano } from "../../utils/email.js";
 import { avisarDiretoria } from "../../utils/avisos.js";
 import { caminhosDeAcesso, enviarConvite } from "./convite.js";
-import { ALL_ROLES, ROLES } from "../../config/roles.js";
+import { ALL_ROLES, ROLES, TEAM_ROLES, ehDiretoria } from "../../config/roles.js";
 import {
   assertCanManage,
   assertCanAssignRole,
@@ -63,6 +63,35 @@ function escolherUepDaEquipe(idsPermitidos, uepIdEnviado) {
     throw ApiError.forbidden("Você só pode cadastrar equipe em uma UEP que você mesmo tem acesso.");
   }
   return escolhida;
+}
+
+/* Equipe e UEP de um integrante, escolhidas pelo administrador geral: o
+   Professor precisa existir e estar ativo, e a UEP precisa ser uma das UEPs
+   dele. Sem UEP no pedido, fica a atual (se o Professor tem acesso a ela)
+   ou a única do Professor. */
+async function vinculoDeEquipe(professorIdBruto, uepIdBruto, uepAtual = null) {
+  const professorId = Number(professorIdBruto);
+  if (professorIdBruto === undefined || professorIdBruto === null || !Number.isInteger(professorId) || professorId <= 0) {
+    throw ApiError.badRequest("Escolha o Professor responsável por essa pessoa.");
+  }
+  const professor = await usersRepository.findById(professorId);
+  if (!professor || professor.role !== ROLES.PROFESSOR || !professor.ativo) {
+    throw ApiError.badRequest("Professor não encontrado ou desativado.");
+  }
+  const ids = (professor.ueps || []).map((u) => Number(u.id));
+  if (ids.length === 0) {
+    throw ApiError.badRequest(`${professor.nome} ainda não tem nenhuma UEP liberada pela Diretoria.`);
+  }
+  if (uepIdBruto === undefined || uepIdBruto === null || uepIdBruto === "") {
+    if (uepAtual != null && ids.includes(Number(uepAtual))) return { professorId, uepId: Number(uepAtual) };
+    if (ids.length === 1) return { professorId, uepId: ids[0] };
+    throw ApiError.badRequest("Escolha em qual UEP do Professor a pessoa vai ficar.");
+  }
+  const uepId = Number(uepIdBruto);
+  if (!Number.isInteger(uepId) || !ids.includes(uepId)) {
+    throw ApiError.badRequest("A UEP escolhida não é uma das UEPs desse Professor.");
+  }
+  return { professorId, uepId };
 }
 
 async function carregarNoEscopo(actor, id) {
@@ -166,7 +195,7 @@ export const usersService = {
      - PROFESSOR: as que a Diretoria concedeu (professor_ueps).
      - Equipe (Aluno/Técnico/Estagiário): só a própria (uep_id), 0 ou 1. */
   async accessibleUeps(user) {
-    if (user.role === ROLES.ADMIN) {
+    if (ehDiretoria(user.role)) {
       return uepsRepository.findAll({});
     }
     if (user.role === ROLES.PROFESSOR) {
@@ -193,7 +222,7 @@ export const usersService = {
        backend valida que essa UEP está mesmo entre as dele (nunca aceita
        um id fora desse conjunto, senão um Professor mal-intencionado
        poderia colocar alguém numa UEP que não é dele). */
-  async create(actor, { nome, email, senha, role, uepId, uepIds }) {
+  async create(actor, { nome, email, senha, role, uepId, uepIds, professorId }) {
     assertValidRole(role);
     assertCanAssignRole(actor, role);
 
@@ -209,7 +238,11 @@ export const usersService = {
     }
 
     let criado;
-    if (actor.role === ROLES.PROFESSOR) {
+    if (actor.role === ROLES.SUPERADMIN && TEAM_ROLES.includes(role)) {
+      // o administrador geral cadastra direto na equipe de um Professor
+      const vinculo = await vinculoDeEquipe(professorId, uepId);
+      criado = await this.createAccount({ nome, email, senha, role, semSenha, ...vinculo });
+    } else if (actor.role === ROLES.PROFESSOR) {
       const professor = await usersRepository.findById(actor.id);
       if (!professor) throw ApiError.unauthorized("Usuário do token não existe mais");
 
@@ -273,17 +306,28 @@ export const usersService = {
      - PROFESSOR: edita a própria equipe (nome, role entre os papéis de
        equipe, ativo). Não pode mexer em uepId/uepIds — a UEP de um
        integrante é escolhida só na criação. */
-  async update(actor, id, { nome, role, ativo, uepId, uepIds }) {
+  async update(actor, id, { nome, role, ativo, uepId, uepIds, professorId }) {
     const target = await carregarNoEscopo(actor, id);
+    const alvoDeEquipe = TEAM_ROLES.includes(target.role);
 
     if (role !== undefined) {
       assertValidRole(role);
       assertCanAssignRole(actor, role);
+      // Professor continua Professor; integrante de equipe muda só entre os papéis de equipe
+      if (alvoDeEquipe !== TEAM_ROLES.includes(role)) {
+        throw ApiError.badRequest("Esse perfil não pode ser trocado por esse papel.");
+      }
     }
 
-    const mudaUeps = uepIds !== undefined || uepId !== undefined;
+    // Administrador geral: muda a equipe (Professor) e a UEP de um integrante
+    const mudaVinculo = actor.role === ROLES.SUPERADMIN && alvoDeEquipe && (professorId !== undefined || uepId !== undefined);
+    if (professorId !== undefined && !mudaVinculo) {
+      throw ApiError.forbidden("Só o administrador geral muda a equipe de uma pessoa.");
+    }
+
+    const mudaUeps = !mudaVinculo && (uepIds !== undefined || uepId !== undefined);
     if (mudaUeps) {
-      if (actor.role !== ROLES.ADMIN) {
+      if (!ehDiretoria(actor.role)) {
         throw ApiError.forbidden(
           "A UEP de um integrante da equipe é definida na criação, pelo próprio Professor."
         );
@@ -293,8 +337,13 @@ export const usersService = {
       }
     }
 
+    const vinculo = mudaVinculo
+      ? await vinculoDeEquipe(professorId !== undefined ? professorId : target.professor_id, uepId, target.uep_id)
+      : null;
+
     if (nome !== undefined) nome = parseTexto(nome, "nome", { max: 150, obrigatorio: true });
-    const updated = await usersRepository.update(target.id, { nome, role, ativo });
+    let updated = await usersRepository.update(target.id, { nome, role, ativo });
+    if (vinculo) updated = await usersRepository.updateVinculo(target.id, vinculo);
     // desativada, a conta perde na hora as sessões abertas (ADR 0021)
     if (ativo === false) await usersRepository.encerrarSessoes(target.id);
 
@@ -316,7 +365,7 @@ export const usersService = {
      caem na hora (updatePassword incrementa a versão de sessão). */
   async changePassword(actor, id, { novaSenha, senhaAtual } = {}) {
     const target = await carregarNoEscopo(actor, id);
-    if (actor.role === ROLES.ADMIN || senhaAtual !== undefined) {
+    if (ehDiretoria(actor.role) || senhaAtual !== undefined) {
       await conferirSenhaAtual(await usersRepository.findCredenciaisById(actor.id), senhaAtual);
     }
     validarNovaSenha(novaSenha, target.email);
@@ -330,8 +379,9 @@ export const usersService = {
         `Olá, ${target.nome}.\n\nA senha da sua conta no SISGEP foi redefinida por ${actor.email}. ` +
         "As sessões abertas foram encerradas.\nSe você não esperava isso, procure a Diretoria.",
     });
-    if (actor.role === ROLES.ADMIN) {
-      await avisarDiretoria(actor, "senha de Professor redefinida", `A senha de ${target.nome} (${target.email}) foi redefinida pela Diretoria.`);
+    if (ehDiretoria(actor.role)) {
+      const quem = target.role === ROLES.PROFESSOR ? "Professor" : "integrante de equipe";
+      await avisarDiretoria(actor, `senha de ${quem} redefinida`, `A senha de ${target.nome} (${target.email}) foi redefinida pela Diretoria.`);
     }
   },
 

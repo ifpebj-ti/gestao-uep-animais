@@ -2,7 +2,7 @@ import { uepsRepository } from "./ueps.repository.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { UEP_TIPOS } from "../../config/enums.js";
 import { parseId, parseEnumOpcional, parseTexto, parseBooleanoOpcional } from "../../utils/validacao.js";
-import { ROLES } from "../../config/roles.js";
+import { ROLES, ehDiretoria } from "../../config/roles.js";
 import { usersRepository } from "../users/users.repository.js";
 import { uepsAcessiveis } from "./ueps.acesso.js";
 import { avisarDiretoria } from "../../utils/avisos.js";
@@ -63,7 +63,7 @@ export const uepsService = {
       ...filters,
       tipo: parseEnumOpcional(filters.tipo, UEP_TIPOS, "tipo"),
     });
-    if (!user || user.role === ROLES.ADMIN) return ueps;
+    if (!user || ehDiretoria(user.role)) return ueps;
     const acessiveis = await uepsAcessiveis(user);
     return ueps.filter((u) => acessiveis.includes(u.id));
   },
@@ -73,7 +73,7 @@ export const uepsService = {
     const id = parseId(idRaw, "id");
     const uep = await uepsRepository.findById(id);
     if (!uep) throw ApiError.notFound("UEP não encontrada");
-    if (user && user.role !== ROLES.ADMIN && !(await uepsAcessiveis(user)).includes(uep.id)) {
+    if (user && !ehDiretoria(user.role) && !(await uepsAcessiveis(user)).includes(uep.id)) {
       throw ApiError.notFound("UEP não encontrada");
     }
     return uep;

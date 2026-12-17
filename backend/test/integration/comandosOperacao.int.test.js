@@ -69,6 +69,19 @@ describe("Integração: comandos de operação na linha de comando", { skip: MOT
     assert.match(reativar.saida, new RegExp(`Conta ${email} reativada\\.`));
   });
 
+  it("conta-diretoria: --geral cria um administrador geral, que aparece como tal na lista", async () => {
+    const emailGeral = `geral.cli.${sufixo()}@ifpe.edu.br`;
+    try {
+      const criar = await rodar("conta-diretoria.js", ["criar", emailGeral, "Geral CLI", "--geral"], { novaSenha: SENHA });
+      assert.equal(criar.codigo, 0, criar.erro);
+      assert.match(criar.saida, new RegExp(`Conta de administrador geral criada: ${emailGeral}\\.`));
+      assert.ok(await login(emailGeral, SENHA));
+      assert.match((await rodar("conta-diretoria.js", ["listar"])).saida, new RegExp(`\\t${emailGeral}\\tGeral CLI\\tadmin geral`));
+    } finally {
+      await query("DELETE FROM users WHERE email = $1", [emailGeral]);
+    }
+  });
+
   it("redefinir-senha: pede a senha duas vezes no terminal e troca a senha", async () => {
     const r = await rodar("redefinir-senha.js", [email], { entrada: `${NOVA}\n${NOVA}\n` });
     assert.equal(r.codigo, 0, r.erro);

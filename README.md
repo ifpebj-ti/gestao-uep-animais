@@ -300,12 +300,16 @@ ativas**, para uma recuperar a outra.
 ```bash
 docker compose exec -it backend node src/db/conta-diretoria.js listar
 docker compose exec -it backend node src/db/conta-diretoria.js criar nome@ifpe.edu.br "Nome Completo"
+docker compose exec -it backend node src/db/conta-diretoria.js criar nome@ifpe.edu.br "Nome Completo" --geral
 docker compose exec -it backend node src/db/conta-diretoria.js desativar nome@ifpe.edu.br
 docker compose exec -it backend node src/db/conta-diretoria.js reativar nome@ifpe.edu.br
 docker compose exec -it backend node src/db/redefinir-senha.js nome@ifpe.edu.br
 ```
 
 - `criar` e `redefinir-senha` pedem a senha no terminal, duas vezes.
+- `criar ... --geral` cria um **administrador geral** (ADR 0022): tudo o que a Diretoria faz e,
+  além disso, a aba **Todas as Contas**, com as equipes de todos os Professores (ativar,
+  desativar, trocar o perfil e mover para outra equipe e UEP). Também só nasce aqui.
 - `desativar` encerra as sessões abertas da conta e recusa a última conta ativa.
 - Senha da Diretoria perdida: quem tem acesso à VM roda o `redefinir-senha.js`
   para a conta. Enquanto isso, a outra conta ativa segue gerenciando o sistema.

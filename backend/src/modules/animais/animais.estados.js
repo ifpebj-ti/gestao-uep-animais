@@ -1,5 +1,5 @@
 import { ApiError } from "../../utils/ApiError.js";
-import { ROLES } from "../../config/roles.js";
+import { ROLES, ehDiretoria } from "../../config/roles.js";
 
 /*
  * Máquina de estados do status reprodutivo (CONS-18). Antes o status era
@@ -53,11 +53,11 @@ function lerJustificativa(valor) {
  */
 export function validarTransicao(atual, dados, { role, justificativa: bruta, hoje }) {
   const justificativa = lerJustificativa(bruta);
-  const podeCorrigir = role === ROLES.ADMIN || role === ROLES.PROFESSOR;
+  const podeCorrigir = ehDiretoria(role) || role === ROLES.PROFESSOR;
   let usouJustificativa = false;
 
   const exigirCorrecao = (mensagem, { soDiretoria = false } = {}) => {
-    const autorizado = soDiretoria ? role === ROLES.ADMIN : podeCorrigir;
+    const autorizado = soDiretoria ? ehDiretoria(role) : podeCorrigir;
     if (!justificativa || !autorizado) {
       throw ApiError.badRequest(
         `${mensagem} Para corrigir, ${soDiretoria ? "a Diretoria" : "um Professor ou a Diretoria"} precisa enviar uma justificativa.`

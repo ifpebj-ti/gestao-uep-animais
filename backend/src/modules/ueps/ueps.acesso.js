@@ -1,4 +1,4 @@
-import { ROLES } from "../../config/roles.js";
+import { ROLES, ehDiretoria } from "../../config/roles.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { parseId } from "../../utils/validacao.js";
 import { usersRepository } from "../users/users.repository.js";
@@ -12,7 +12,7 @@ import { podeAcessarUep } from "./ueps.policy.js";
  */
 export async function uepsAcessiveis(user) {
   if (!user) return [];
-  if (user.role === ROLES.ADMIN) return (await uepsRepository.findAll({})).map((u) => u.id);
+  if (ehDiretoria(user.role)) return (await uepsRepository.findAll({})).map((u) => u.id);
   if (user.role === ROLES.PROFESSOR) {
     return (await usersRepository.findProfessorUeps(user.id)).map((u) => u.id);
   }
@@ -21,7 +21,7 @@ export async function uepsAcessiveis(user) {
 
 /** true se o usuário pode acessar a UEP (regra de ueps.policy.js com os dados do banco). */
 export async function temAcessoAUep(user, uepId) {
-  if (user?.role === ROLES.ADMIN) return true;
+  if (ehDiretoria(user?.role)) return true;
   const professorUepIds =
     user?.role === ROLES.PROFESSOR
       ? (await usersRepository.findProfessorUeps(user.id)).map((u) => u.id)

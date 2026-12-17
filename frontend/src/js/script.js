@@ -12,14 +12,16 @@ var ROLE_MAP = {
   tecnico:    'TECNICO',
   estagiario: 'ESTAGIARIO',
   professor:  'PROFESSOR',
-  diretoria:  'ADMIN'
+  diretoria:  'ADMIN',
+  admingeral: 'SUPERADMIN'
 };
 var ROLE_MAP_REVERSE = {
   ALUNO:      'aluno',
   TECNICO:    'tecnico',
   ESTAGIARIO: 'estagiario',
   PROFESSOR:  'professor',
-  ADMIN:      'diretoria'
+  ADMIN:      'diretoria',
+  SUPERADMIN: 'admingeral'
 };
 
 /* Cores por tipo de UEP (fallback para UEPs sem cor cadastrada) */
@@ -138,8 +140,18 @@ var ROLES = {
   diretoria: {
     label: 'Diretoria',
     desc: 'Gestão de notas fiscais, relatórios e controle de acesso'
+  },
+  admingeral: {
+    label: 'Administrador geral',
+    desc: 'Tudo da Diretoria e as equipes de todos os Professores'
   }
 };
+
+/* Diretoria e administrador geral veem as mesmas telas da Diretoria; o
+   administrador geral tem, além delas, a aba Todas as Contas (.geral-only). */
+function ehPerfilDiretoria() {
+  return currentRole === 'diretoria' || currentRole === 'admingeral';
+}
 
 /* Regras de visibilidade das abas por perfil (ver SEÇÃO 10 — toggleTabsByRole):
    - .op-only         → abas "operacionais" (Painel, Gestão do Rebanho, Estoque de Ração).
@@ -322,7 +334,7 @@ function pintarGradeDeSetores(ueps) {
      seleção nenhuma. Se for mais de uma, mostra a tela só com essas.
      Se for zero, mostra a tela vazia (com aviso) — ainda não tem UEP. */
 function entrarNaSelecaoDeSetor() {
-  if (currentRole === 'diretoria') {
+  if (ehPerfilDiretoria()) {
     showAuth('auth-setor');
     buildSetorGrid();
     return;
@@ -500,7 +512,7 @@ function trocarSetor() {
   document.getElementById('app').classList.add('hidden');
   reveal(document.getElementById('authFlow'));
   showAuth('auth-setor');
-  if (currentRole === 'diretoria') {
+  if (ehPerfilDiretoria()) {
     buildSetorGrid();
   } else {
     apiFetch('/users/me').then(function(me) {
@@ -1457,7 +1469,7 @@ function esconderErroUniao() { document.getElementById('uniaoErro').classList.ad
 /* Busca os documentos e repinta tudo que depende deles. Chamada ao entrar no app,
    ao abrir as abas Notas Fiscais / Relatórios e depois de enviar ou remover. */
 function renderDocumentos() {
-  var ehDiretoria = currentRole === 'diretoria';
+  var ehDiretoria = ehPerfilDiretoria();
   var ehProfessor = currentRole === 'professor';
   var lista = document.getElementById('listaDocumentos');
 
@@ -1493,7 +1505,7 @@ function renderDocumentos() {
 }
 
 function renderListaDocumentos() {
-  var ehDiretoria = currentRole === 'diretoria';
+  var ehDiretoria = ehPerfilDiretoria();
   var lista = document.getElementById('listaDocumentos');
   if (!DOCUMENTOS_CACHE.length) {
     lista.innerHTML = '<div class="nf-row"><span class="u-texto-cinza">' +
@@ -1550,7 +1562,7 @@ function enviarDocumento(e) {
       if (!res.ok) return rejeitarComErroDaResposta(res);
       document.getElementById('docArquivo').value = '';
       document.getElementById('docDescricao').value = '';
-      mostrarToast(currentRole === 'diretoria' ? 'Documento adicionado' : 'Documento enviado à Diretoria');
+      mostrarToast(ehPerfilDiretoria() ? 'Documento adicionado' : 'Documento enviado à Diretoria');
       renderDocumentos();
     })
     .catch(function(err) { mostrarErroDocumentos('Não foi possível enviar', mensagemDeErro(err)); })
@@ -1590,7 +1602,7 @@ function abrirDocumento(id) {
     .catch(function(err) {
       if (aba) aba.close();
       var msg = mensagemDeErro(err);
-      if (currentRole === 'diretoria' && document.getElementById('relatorios').classList.contains('active')) mostrarErroUniao(msg);
+      if (ehPerfilDiretoria() && document.getElementById('relatorios').classList.contains('active')) mostrarErroUniao(msg);
       else mostrarErroDocumentos('Não foi possível abrir o documento', msg);
     });
 }
@@ -2501,6 +2513,193 @@ function buildEquipeRoleOptions(selecionado) {
   return html;
 }
 
+/* =====================================================================
+   13B. TODAS AS CONTAS (aba exclusiva do administrador geral)
+   GET /users devolve, para o administrador geral, os Professores e as
+   equipes de todos eles, com professor_nome e uep_nome. Daqui ele ativa
+   (aprova) e desativa contas, troca o perfil de quem é de equipe e move a
+   pessoa para a equipe e a UEP de outro Professor (PATCH /users/:id).
+   ===================================================================== */
+var CONTAS = [];
+var contaMovendoId = null;
+
+function renderContas() {
+  var tbody = document.getElementById('tabelaContas');
+  tbody.innerHTML = '<tr><td colspan="7">Carregando…</td></tr>';
+  apiFetch('/users').then(function(lista) {
+    CONTAS = lista || [];
+    preencherFiltroProfessores();
+    filtrarContas();
+  }).catch(function(err) {
+    tbody.innerHTML = '<tr><td colspan="7" class="u-texto-erro">Erro ao carregar as contas: ' + escaparHtml(err.message) + '</td></tr>';
+  });
+}
+
+function professoresDasContas() {
+  return CONTAS.filter(function(u) { return u.role === 'PROFESSOR'; });
+}
+
+function preencherFiltroProfessores() {
+  var sel = document.getElementById('contasFiltroProfessor');
+  var atual = sel.value;
+  sel.innerHTML = '<option value="">Todos os Professores</option><option value="sem">Sem Professor</option>' +
+    professoresDasContas().map(function(p) {
+      return '<option value="' + p.id + '"' + (String(p.id) === atual ? ' selected' : '') + '>' + escaparHtml(p.nome) + '</option>';
+    }).join('');
+  if (atual === 'sem') sel.value = 'sem';
+}
+
+function contaPassaNoFiltro(u, filtros) {
+  if (filtros.perfil && u.role !== filtros.perfil) return false;
+  if (filtros.status === 'pendentes' && u.ativo !== false) return false;
+  if (filtros.status === 'ativos' && u.ativo === false) return false;
+  if (filtros.status === 'primeiro' && !(u.ativo !== false && u.sem_senha)) return false;
+  if (filtros.professor === 'sem' && (u.role === 'PROFESSOR' || u.professor_id != null)) return false;
+  if (filtros.professor && filtros.professor !== 'sem' && String(u.professor_id) !== filtros.professor) return false;
+  if (filtros.busca && (u.nome + ' ' + u.email).toLowerCase().indexOf(filtros.busca) < 0) return false;
+  return true;
+}
+
+function filtrarContas() {
+  var filtros = {
+    busca: document.getElementById('contasBusca').value.trim().toLowerCase(),
+    perfil: document.getElementById('contasFiltroPerfil').value,
+    status: document.getElementById('contasFiltroStatus').value,
+    professor: document.getElementById('contasFiltroProfessor').value
+  };
+  var inativas = CONTAS.filter(function(u) { return u.ativo === false; }).length;
+  document.getElementById('contasResumo').innerHTML =
+    '<b>' + CONTAS.length + '</b> conta(s) · <b>' + professoresDasContas().length + '</b> Professor(es) · ' +
+    '<b>' + inativas + '</b> inativa(s) (aguardando aprovação ou desativadas)';
+
+  var linhas = CONTAS.filter(function(u) { return contaPassaNoFiltro(u, filtros); }).map(linhaDaConta).join('');
+  document.getElementById('tabelaContas').innerHTML = linhas || '<tr><td colspan="7">Nenhuma conta com esses filtros.</td></tr>';
+}
+
+function linhaDaConta(u) {
+  var deEquipe = u.role !== 'PROFESSOR';
+  var perfilFront = ROLE_MAP_REVERSE[u.role] || 'aluno';
+  var perfil = deEquipe
+    ? '<select class="fake-select select-perfil" aria-label="Perfil de ' + escaparHtml(u.nome) + '"' +
+        acaoAttr('change', 'alterarPerfilConta', [u.id, VALOR]) + '>' + buildEquipeRoleOptions(perfilFront) + '</select>'
+    : roleBadge(perfilFront);
+  var uep = deEquipe
+    ? escaparHtml(u.uep_nome || '—')
+    : '<span class="contas-uep-lista">' + escaparHtml((u.ueps || []).map(function(x) { return x.nome; }).join(', ') || 'Nenhuma UEP') + '</span>';
+  var status = u.ativo === false
+    ? '<span class="tag tag-pendente">Inativo</span>'
+    : (u.sem_senha ? '<span class="tag tag-sem-senha">Aguardando 1º acesso</span>' : '<span class="tag tag-ativo">Ativo</span>');
+  var acoes = [];
+  if (u.ativo === false) acoes.push({ rotulo: 'ativar', acao: 'ativarConta', args: [u.id] });
+  if (deEquipe) acoes.push({ rotulo: 'mover', acao: 'abrirMoverConta', args: [u.id] });
+  if (u.ativo !== false && u.sem_senha) acoes.push({ rotulo: 'reenviar convite', acao: 'reenviarConvite', args: [u.id] });
+  if (u.ativo !== false) acoes.push({ rotulo: 'desativar', acao: 'desativarConta', args: [u.id], perigo: true });
+  return '<tr>' +
+      '<td>' + escaparHtml(u.nome) + '</td>' +
+      '<td>' + escaparHtml(u.email) + '</td>' +
+      '<td>' + perfil + '</td>' +
+      '<td>' + (deEquipe ? escaparHtml(u.professor_nome || 'Sem Professor') : '—') + '</td>' +
+      '<td>' + uep + '</td>' +
+      '<td>' + status + '</td>' +
+      '<td>' + acoesDaLinha(acoes) + '</td>' +
+    '</tr>';
+}
+
+function contaPorId(id) {
+  return CONTAS.filter(function(u) { return Number(u.id) === Number(id); })[0];
+}
+
+function alterarPerfilConta(id, novoPerfilFront) {
+  apiFetch('/users/' + Number(id), { method: 'PATCH', body: JSON.stringify({ role: ROLE_MAP[novoPerfilFront] }) }).then(function() {
+    mostrarToast('Perfil alterado para ' + ROLES[novoPerfilFront].label + '.');
+    renderContas();
+  }).catch(function(err) {
+    alert('Erro ao alterar o perfil: ' + err.message);
+    renderContas(); // desfaz a troca no <select>
+  });
+}
+
+/* "ativar": aprova a conta que aguarda aprovação ou reativa a desativada */
+function ativarConta(id) {
+  var u = contaPorId(id);
+  apiFetch('/users/' + Number(id), { method: 'PATCH', body: JSON.stringify({ ativo: true }) }).then(function() {
+    mostrarToast((u ? u.nome : 'Conta') + ' ativada.');
+    renderContas();
+  }).catch(function(err) {
+    alert('Erro ao ativar: ' + err.message);
+  });
+}
+
+function desativarConta(id) {
+  var u = contaPorId(id);
+  if (!u) return;
+  confirmarAcao({
+    titulo: 'Desativar conta',
+    mensagem: 'Desativar ' + u.nome + ' (' + u.email + ')? A pessoa sai do sistema na hora. A conta e o que ela registrou continuam guardados, e dá para ativá-la depois.',
+    confirmar: 'Desativar'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/users/' + Number(id), { method: 'PATCH', body: JSON.stringify({ ativo: false }) }).then(function() {
+      mostrarToast(u.nome + ' desativado(a).');
+      renderContas();
+    }).catch(function(err) {
+      alert('Erro ao desativar: ' + err.message);
+    });
+  });
+}
+
+function abrirMoverConta(id) {
+  var u = contaPorId(id);
+  if (!u) return;
+  contaMovendoId = u.id;
+  hideFormError('moverContaError');
+  document.getElementById('moverContaQuem').textContent = u.nome + ' (' + u.email + ') está ' +
+    (u.professor_nome ? 'na equipe de ' + u.professor_nome + (u.uep_nome ? ', UEP ' + u.uep_nome : '') : 'sem Professor') + '.';
+  var ativos = professoresDasContas().filter(function(p) { return p.ativo !== false; });
+  document.getElementById('moverProfessor').innerHTML = ativos.map(function(p) {
+    return '<option value="' + p.id + '"' + (Number(p.id) === Number(u.professor_id) ? ' selected' : '') + '>' + escaparHtml(p.nome) + '</option>';
+  }).join('') || '<option value="">Nenhum Professor ativo</option>';
+  atualizarUepsMover();
+  abrirDlg('modalMoverConta');
+}
+
+function fecharMoverConta() { fecharDlg('modalMoverConta'); }
+
+/* UEPs do Professor escolhido: a pessoa só pode ficar numa delas */
+function atualizarUepsMover() {
+  var u = contaPorId(contaMovendoId);
+  var prof = contaPorId(document.getElementById('moverProfessor').value);
+  var ueps = prof ? (prof.ueps || []) : [];
+  document.getElementById('moverUep').innerHTML = ueps.map(function(x) {
+    return '<option value="' + x.id + '"' + (u && Number(x.id) === Number(u.uep_id) ? ' selected' : '') + '>' + escaparHtml(x.nome) + '</option>';
+  }).join('') || '<option value="">Esse Professor não tem UEP</option>';
+}
+
+function salvarMoverConta() {
+  hideFormError('moverContaError');
+  var professorId = document.getElementById('moverProfessor').value;
+  var uepId = document.getElementById('moverUep').value;
+  if (!professorId || !uepId) {
+    showFormError('moverContaError', 'Escolha um Professor com pelo menos uma UEP.');
+    return;
+  }
+  var botao = document.getElementById('btnSalvarMover');
+  botao.disabled = true;
+  apiFetch('/users/' + Number(contaMovendoId), {
+    method: 'PATCH',
+    body: JSON.stringify({ professorId: Number(professorId), uepId: Number(uepId) })
+  }).then(function(atualizada) {
+    var prof = contaPorId(professorId);
+    fecharMoverConta();
+    mostrarToast((atualizada && atualizada.nome ? atualizada.nome : 'A pessoa') + ' agora está na equipe de ' + (prof ? prof.nome : 'outro Professor') + '.');
+    renderContas();
+  }).catch(function(err) {
+    showFormError('moverContaError', err.message);
+  }).finally(function() {
+    botao.disabled = false;
+  });
+}
+
 /* Repinta a tabela "Minha Equipe" — GET /users?professorId=<eu mesmo> —
    e, junto, recarrega as UEPs do próprio Professor (GET /users/me) pra
    popular o <select> de UEP do formulário "Adicionar integrante": um
@@ -2624,7 +2823,7 @@ function concederAcessoEquipe() {
    - Demais perfis: mostra .op-only, esconde .admin-only
    - Notas Fiscais nunca é escondida (não tem nenhuma dessas duas classes) */
 function toggleTabsByRole() {
-  var isDiretoria = currentRole === 'diretoria';
+  var isDiretoria = ehPerfilDiretoria();
   var isProfessor = currentRole === 'professor';
   document.querySelectorAll('.op-only').forEach(function (el) {
     el.classList.toggle('hidden', isDiretoria);
@@ -2634,6 +2833,9 @@ function toggleTabsByRole() {
   });
   document.querySelectorAll('.professor-only').forEach(function (el) {
     el.classList.toggle('hidden', !isProfessor);
+  });
+  document.querySelectorAll('.geral-only').forEach(function (el) {
+    el.classList.toggle('hidden', currentRole !== 'admingeral');
   });
 }
 
@@ -2652,17 +2854,18 @@ function enterApp() {
 
   toggleTabsByRole();
   renderSetor();
-  if (currentRole !== 'diretoria') renderEstoque();
-  if (currentRole === 'diretoria') { renderControleAcesso(); renderRelatorios(); }
-  if (currentRole === 'diretoria' || currentRole === 'professor') renderDocumentos();
+  if (!ehPerfilDiretoria()) renderEstoque();
+  if (ehPerfilDiretoria()) { renderControleAcesso(); renderRelatorios(); }
+  if (ehPerfilDiretoria() || currentRole === 'professor') renderDocumentos();
   if (currentRole === 'professor') renderMinhaEquipe();
+  if (currentRole === 'admingeral') renderContas();
 
   document.getElementById('authFlow').classList.add('hidden');
   reveal(document.getElementById('app'));
 
   // Diretoria não tem aba "Painel" — abre direto em Notas Fiscais.
   // Os demais perfis abrem normalmente no Painel.
-  var telaInicial = (currentRole === 'diretoria') ? 'notas' : 'painel';
+  var telaInicial = (ehPerfilDiretoria()) ? 'notas' : 'painel';
   go(telaInicial, { currentTarget: document.getElementById('tab-' + telaInicial) });
 }
 
@@ -2984,7 +3187,7 @@ document.addEventListener('keydown', function(e) {
 
 
 /* ---------- janelas simples (Meu perfil, Configurações, Editar integrante) ---------- */
-var DLGS = ['modalPerfil', 'modalConfig', 'modalEquipe', 'modalInsumosExcluidos'];
+var DLGS = ['modalPerfil', 'modalConfig', 'modalEquipe', 'modalInsumosExcluidos', 'modalMoverConta'];
 var elementoAntesDoDlg = null;
 
 function abrirDlg(id) {
@@ -3069,6 +3272,7 @@ function renderizarAba(rota) {
     case 'calendario': renderCalendario(true); break;
     case 'notas':
     case 'relatorios': renderDocumentos(); break;
+    case 'contas': renderContas(); break;
     default: break; // as outras abas não precisam redesenhar ao abrir
   }
 }
@@ -3156,7 +3360,7 @@ function restaurarSessao() {
     var guardado = lerSetorGuardado();
     var minhasUeps = me.ueps || [];
     var setorValido = !!(guardado && guardado.id && Number(guardado.uid) === Number(currentUser.id) &&
-      (currentRole === 'diretoria' || minhasUeps.some(function(u) { return Number(u.id) === Number(guardado.id); })));
+      (ehPerfilDiretoria() || minhasUeps.some(function(u) { return Number(u.id) === Number(guardado.id); })));
 
     if (setorValido) {
       navegandoPeloHistorico = true; // entrada silenciosa: não empilha nada no histórico
@@ -3193,10 +3397,10 @@ function abrirModalPerfil() {
   document.getElementById('perfilNome').textContent = u.nome || '—';
   document.getElementById('perfilEmail').textContent = u.email || '—';
   document.getElementById('perfilPerfil').textContent = ROLES[currentRole] ? ROLES[currentRole].label : (currentRole || '—');
-  document.getElementById('perfilSetor').textContent = currentRole === 'diretoria' ? 'Todas as UEPs' : (currentSetorNome || '—');
+  document.getElementById('perfilSetor').textContent = ehPerfilDiretoria() ? 'Todas as UEPs' : (currentSetorNome || '—');
 
   var chips = document.getElementById('perfilUeps');
-  if (currentRole === 'diretoria') {
+  if (ehPerfilDiretoria()) {
     chips.innerHTML = '<span>Todas as UEPs</span>';
   } else {
     chips.textContent = 'Carregando…';
@@ -3494,6 +3698,7 @@ function acaoAttr(evento, nome, args) {
 
 /* Navegação pelas abas que também recarregam o conteúdo da tela */
 function irParaCalendario(e) { go('calendario', e); renderCalendario(true); }
+function irParaContas(e) { go('contas', e); renderContas(); }
 function irParaAbaComDocumentos(id, e) { go(id, e); renderDocumentos(); }
 /* Atalhos do painel: ativam a aba como se ela tivesse sido clicada */
 function irParaAba(id) { go(id, { currentTarget: document.getElementById('tab-' + id) }); }
@@ -3511,7 +3716,7 @@ var ACOES = {
   abrirModalConfig: abrirModalConfig, fecharModalConfig: fecharModalConfig, salvarConfig: salvarConfig,
   logout: logout,
   // navegação
-  go: go, irParaCalendario: irParaCalendario, irParaAbaComDocumentos: irParaAbaComDocumentos,
+  go: go, irParaCalendario: irParaCalendario, irParaContas: irParaContas, irParaAbaComDocumentos: irParaAbaComDocumentos,
   irParaAba: irParaAba, irParaPagina: irParaPagina,
   // rebanho
   abrirModalAnimal: abrirModalAnimal, fecharModalAnimal: fecharModalAnimal, salvarAnimal: salvarAnimal,
@@ -3543,7 +3748,11 @@ var ACOES = {
   concederAcessoEquipe: concederAcessoEquipe, abrirModalEquipe: abrirModalEquipe,
   fecharModalEquipe: fecharModalEquipe, salvarMembroEquipe: salvarMembroEquipe,
   desativarMembroEquipe: desativarMembroEquipe, reativarMembroEquipe: reativarMembroEquipe, alterarPerfilEquipe: alterarPerfilEquipe,
-  reenviarConvite: reenviarConvite
+  reenviarConvite: reenviarConvite,
+  // todas as contas (administrador geral)
+  filtrarContas: filtrarContas, alterarPerfilConta: alterarPerfilConta, ativarConta: ativarConta,
+  desativarConta: desativarConta, abrirMoverConta: abrirMoverConta, fecharMoverConta: fecharMoverConta,
+  atualizarUepsMover: atualizarUepsMover, salvarMoverConta: salvarMoverConta
 };
 
 /* O listener fica no documento, então e.currentTarget seria o document:

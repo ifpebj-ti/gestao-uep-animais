@@ -163,6 +163,7 @@
       <div class="tab" id="tab-notas" data-click="irParaAbaComDocumentos" data-args="notas,@event"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg> Notas Fiscais</div>
       <div class="tab admin-only" id="tab-relatorios" data-click="irParaAbaComDocumentos" data-args="relatorios,@event"><svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M9 13h6M9 17h6"/></svg> Relatórios</div>
       <div class="tab admin-only" id="tab-acessos" data-click="go" data-args="acessos,@event"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 10-6.32"/><path d="M17 14v3M17 21v.01"/><circle cx="17" cy="17.5" r="4"/></svg> Controle de Acesso</div>
+      <div class="tab geral-only" id="tab-contas" data-click="irParaContas" data-args="@event"><svg class="icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Todas as Contas</div>
       <div class="tab professor-only" id="tab-equipe" data-click="go" data-args="equipe,@event"><svg class="icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Minha Equipe</div>
     </div>
   </div>
@@ -436,6 +437,34 @@
     <div class="auth-error hidden u-largura-livre u-mt-12" id="acessoError"></div>
   </div>
 
+  <!-- TODAS AS CONTAS -->
+  <div class="screen" id="contas">
+    <div class="page-head"><div><h1>Todas as Contas</h1><p>Professores, alunos, técnicos e estagiários de todas as equipes: quem é o Professor responsável, de qual UEP a pessoa é e se o acesso está ativo</p></div></div>
+
+    <div class="contas-resumo" id="contasResumo">—</div>
+    <form class="toolbar" data-submit="">
+      <div class="fake-input"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input type="text" id="contasBusca" placeholder="Buscar por nome ou e-mail" aria-label="Buscar por nome ou e-mail" data-change="filtrarContas"></div>
+      <select class="fake-select" id="contasFiltroPerfil" aria-label="Perfil" data-change="filtrarContas">
+        <option value="">Todos os perfis</option>
+        <option value="PROFESSOR">Professor</option>
+        <option value="ALUNO">Aluno</option>
+        <option value="TECNICO">Técnico</option>
+        <option value="ESTAGIARIO">Estagiário</option>
+      </select>
+      <select class="fake-select" id="contasFiltroStatus" aria-label="Status" data-change="filtrarContas">
+        <option value="">Todos os status</option>
+        <option value="pendentes">Inativos (aguardando aprovação ou desativados)</option>
+        <option value="ativos">Ativos</option>
+        <option value="primeiro">Aguardando 1º acesso</option>
+      </select>
+      <select class="fake-select" id="contasFiltroProfessor" aria-label="Professor responsável" data-change="filtrarContas"><option value="">Todos os Professores</option></select>
+    </form>
+    <table>
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Professor responsável</th><th>UEP</th><th>Status</th><th>Ações</th></tr></thead>
+      <tbody id="tabelaContas"><tr><td colspan="7">Carregando…</td></tr></tbody>
+    </table>
+  </div>
+
   <!-- MINHA EQUIPE -->
   <div class="screen" id="equipe">
     <div class="page-head"><div><h1>Minha Equipe</h1><p>Gerencie os alunos, técnicos e estagiários vinculados a você</p></div></div>
@@ -674,6 +703,30 @@
     <div class="dlg-acoes">
       <button type="button" class="dlg-btn" data-click="fecharInsumosExcluidos">Fechar</button>
     </div>
+  </div>
+</div>
+
+<!-- Janela: mover para outra equipe -->
+<div id="modalMoverConta" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="moverContaTitulo">
+  <div class="dlg">
+    <h2 class="dlg-titulo" id="moverContaTitulo">Mover para outra equipe</h2>
+    <p class="dlg-texto u-mb-12" id="moverContaQuem">—</p>
+    <div class="auth-error hidden u-largura-livre u-mb-12" id="moverContaError" role="alert"></div>
+    <form id="formMoverConta" data-submit="salvarMoverConta">
+      <div class="dlg-campos">
+        <label class="dlg-campo">PROFESSOR RESPONSÁVEL
+          <select id="moverProfessor" data-change="atualizarUepsMover"></select>
+        </label>
+        <label class="dlg-campo">UEP
+          <select id="moverUep"></select>
+          <small>Só as UEPs que esse Professor tem acesso.</small>
+        </label>
+      </div>
+      <div class="dlg-acoes">
+        <button type="button" class="dlg-btn" data-click="fecharMoverConta">Cancelar</button>
+        <button type="submit" class="dlg-btn principal" id="btnSalvarMover">Mover</button>
+      </div>
+    </form>
   </div>
 </div>
 

@@ -25,6 +25,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0019](0019-escopo-do-servico-de-dados.md) | Escopo do serviço de dados: só saúde, com cobertura que diz o que mede | Aceito |
 | [0020](0020-auditoria-transacional-nas-acoes-criticas.md) | Auditoria na mesma transação das ações críticas e migração que recusa senha padrão | Aceito |
 | [0021](0021-contas-desativadas-em-vez-de-apagadas.md) | Contas são desativadas, nunca apagadas | Aceito |
+| [0022](0022-administrador-geral.md) | Administrador geral (SUPERADMIN) | Aceito |
 
 ## Como escrever um ADR novo
 
