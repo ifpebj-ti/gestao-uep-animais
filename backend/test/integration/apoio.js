@@ -86,11 +86,17 @@ export function excluirUep(token, uep) {
   return api(`/ueps/${uep.id}`, { metodo: "DELETE", token, body: { confirmar: uep.nome, motivo: "limpeza do teste de integração" } });
 }
 
+// Contas não são apagadas, só desativadas (ADR 0021): é assim que os testes
+// tiram as contas que criaram. O e-mail com sufixo() não se repete entre execuções.
+export function desativarConta(token, id) {
+  return api(`/users/${id}`, { metodo: "PATCH", token, body: { ativo: false } });
+}
+
 export const sufixo = () => `${Date.now()}${Math.floor(Math.random() * 1e4)}`;
 
 /**
  * Cenário padrão: uma UEP nova, um Professor com acesso a ela e um Aluno
- * da equipe dele nessa UEP. limpar() remove as contas e exclui as UEPs
+ * da equipe dele nessa UEP. limpar() desativa as contas e exclui as UEPs
  * (exclusão lógica: os dados ficam no banco de teste, fora das consultas).
  */
 export async function criarCenario(nome = "Int") {
@@ -115,10 +121,10 @@ export async function criarCenario(nome = "Int") {
   const tokenAluno = await login(emailAluno, "senha123");
 
   async function limpar() {
-    await api(`/users/${aluno.id}`, { metodo: "DELETE", token: tokenProf });
+    await desativarConta(tokenProf, aluno.id);
     await excluirUep(tokenAdmin, uep);
     await excluirUep(tokenAdmin, outra);
-    await api(`/users/${prof.id}`, { metodo: "DELETE", token: tokenAdmin });
+    await desativarConta(tokenAdmin, prof.id);
   }
 
   return { sfx, tokenAdmin, uep, outra, prof, tokenProf, aluno, tokenAluno, limpar };

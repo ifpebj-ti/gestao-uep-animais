@@ -15,12 +15,14 @@ router.get("/me", usersController.me);
 // cookie de sessão novo; as outras sessões da conta são encerradas.
 router.patch("/me/senha", usersController.changeOwnPassword);
 
-// Autoexclusão (LGPD): apaga a própria conta, confirmando a senha. A última
-// conta ativa da Diretoria não pode se apagar.
-router.delete("/me", usersController.removeSelf);
+// A pessoa desativa a própria conta, confirmando a senha. Contas não são
+// apagadas, só desativadas (ADR 0021). A última conta ativa da Diretoria não
+// pode se desativar.
+router.patch("/me/desativar", usersController.deactivateSelf);
 
 // Gestão de usuários: ADMIN (só Professores) e PROFESSOR (só a própria
 // equipe). O escopo de cada um é aplicado no service (users.policy.js).
+// Não existe DELETE: desativar e reativar é PATCH /users/:id { ativo } (ADR 0021).
 router.get("/", authorize(...USER_MANAGEMENT_ROLES), usersController.list);
 router.get("/:id", authorize(...USER_MANAGEMENT_ROLES), usersController.getById);
 router.post("/", authorize(...USER_MANAGEMENT_ROLES), usersController.create);
@@ -30,6 +32,5 @@ router.patch(
   authorize(...USER_MANAGEMENT_ROLES),
   usersController.changePassword
 );
-router.delete("/:id", authorize(...USER_MANAGEMENT_ROLES), usersController.remove);
 
 export default router;

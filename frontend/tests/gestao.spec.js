@@ -20,14 +20,14 @@ function patches(estado, caminho) {
 }
 
 test.describe('Controle de Acesso', function () {
-  test('aprova conta pendente, troca as UEPs pelos chips e remove o acesso', async function ({ page }) {
+  test('ativa conta pendente, troca as UEPs pelos chips e desativa o acesso sem apagar a conta', async function ({ page }) {
     const estado = await entrarNoSetor(page, DIRETORIA, function (e) {
       e.professores.push({ id: 8, nome: 'Prof Pendente', email: 'pendente@ifpe.edu.br', role: 'PROFESSOR', ativo: false, ueps: [] });
     });
     await page.locator('#tab-acessos').click();
     const pendente = page.locator('#tabelaAcessos tr', { hasText: 'Prof Pendente' });
-    await expect(pendente).toContainText('Pendente');
-    await pendente.getByText('aprovar').click();
+    await expect(pendente).toContainText('Inativo');
+    await pendente.getByText('ativar', { exact: true }).click();
     await expect(pendente).toContainText('Ativo');
     expect(patches(estado, '/users/8')).toEqual([{ ativo: true }]);
 
@@ -38,13 +38,16 @@ test.describe('Controle de Acesso', function () {
     await expect(ana.locator('.uep-chip')).toHaveText(['Cunicultura×']);
     expect(patches(estado, '/users/7')).toEqual([{ uepIds: [1, 2] }, { uepIds: [2] }]);
 
-    await pendente.getByText('remover').click();
+    await pendente.getByText('desativar').click();
     await page.click('#confirmarCancelar');
-    await expect(pendente).toBeVisible();
-    await pendente.getByText('remover').click();
+    await expect(pendente).toContainText('Ativo');
+    await pendente.getByText('desativar').click();
     await expect(page.locator('#confirmarTexto')).toContainText('pendente@ifpe.edu.br');
     await page.click('#confirmarOk');
-    await expect(pendente).toHaveCount(0);
+    // a conta continua na lista, inativa, e pode ser ativada de novo
+    await expect(pendente).toContainText('Inativo');
+    expect(patches(estado, '/users/8')).toEqual([{ ativo: true }, { ativo: false }]);
+    expect(estado.chamadas.filter(function (c) { return c.m === 'DELETE'; })).toEqual([]);
   });
 
   test('no formulário de novo acesso, o chip escolhido sai pelo x', async function ({ page }) {

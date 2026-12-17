@@ -552,7 +552,7 @@
       <dt>Minhas UEPs</dt><dd><div class="dlg-chips" id="perfilUeps">—</div></dd>
     </dl>
     <div class="dlg-acoes">
-      <button type="button" class="dlg-btn perigo" data-click="abrirModalApagarConta">Apagar minha conta</button>
+      <button type="button" class="dlg-btn perigo" data-click="abrirModalDesativarConta">Desativar minha conta</button>
       <button type="button" class="dlg-btn" data-click="abrirModalMinhaSenha">Trocar senha</button>
       <button type="button" class="dlg-btn principal" data-click="fecharModalPerfil">Fechar</button>
     </div>
@@ -585,20 +585,20 @@
   </div>
 </div>
 
-<div id="modalApagarConta" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="apagarContaTitulo">
+<div id="modalDesativarConta" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="desativarContaTitulo">
   <div class="dlg">
-    <h2 class="dlg-titulo" id="apagarContaTitulo">Apagar minha conta</h2>
-    <div class="auth-error hidden u-largura-livre u-mb-12" id="apagarContaError" role="alert"></div>
-    <form id="formApagarConta" data-submit="confirmarApagarConta">
-      <p class="dlg-texto">A conta é apagada e não pode ser recuperada. O que você registrou no sistema continua lá, sem o seu nome como autor. Para entrar de novo, alguém precisará criar outra conta para você.</p>
+    <h2 class="dlg-titulo" id="desativarContaTitulo">Desativar minha conta</h2>
+    <div class="auth-error hidden u-largura-livre u-mb-12" id="desativarContaError" role="alert"></div>
+    <form id="formDesativarConta" data-submit="confirmarDesativarConta">
+      <p class="dlg-texto">A conta é desativada, e não apagada: você sai agora e não consegue mais entrar, mas a conta e o que você registrou continuam no sistema, com o seu nome. Para voltar a usar, peça ao seu professor ou à Diretoria para reativá-la.</p>
       <div class="dlg-campos">
         <label class="dlg-campo">CONFIRME COM A SUA SENHA
-          <input id="acSenha" type="password" autocomplete="current-password" required>
+          <input id="dcSenha" type="password" autocomplete="current-password" required>
         </label>
       </div>
       <div class="dlg-acoes">
-        <button type="button" class="dlg-btn" data-click="fecharModalApagarConta">Cancelar</button>
-        <button type="submit" class="dlg-btn perigo" id="btnApagarConta">Apagar minha conta</button>
+        <button type="button" class="dlg-btn" data-click="fecharModalDesativarConta">Cancelar</button>
+        <button type="submit" class="dlg-btn perigo" id="btnDesativarConta">Desativar minha conta</button>
       </div>
     </form>
   </div>

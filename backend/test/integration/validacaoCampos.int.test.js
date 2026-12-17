@@ -1,6 +1,6 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { MOTIVO_SKIP, iniciarApi, encerrarApi, api, criarCenario, sufixo } from "./apoio.js";
+import { MOTIVO_SKIP, iniciarApi, encerrarApi, api, criarCenario, desativarConta, sufixo } from "./apoio.js";
 
 describe("Integração: senha forte e campos de texto", { skip: MOTIVO_SKIP }, () => {
   let c;
@@ -23,7 +23,7 @@ describe("Integração: senha forte e campos de texto", { skip: MOTIVO_SKIP }, (
     assert.equal((await criar({ nome: "A", email, senha: "a1".repeat(40) })).status, 400);
     const ok = await criar({ nome: "A", email, senha: "cavalo2026" });
     assert.equal(ok.status, 201);
-    await api(`/users/${ok.dados.id}`, { metodo: "DELETE", token: c.tokenProf });
+    await desativarConta(c.tokenProf, ok.dados.id);
   });
 
   it("CONS-21/32: e-mail inválido, nome gigante ou objeto viram 400, não 500", async () => {

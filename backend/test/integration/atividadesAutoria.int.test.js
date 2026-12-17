@@ -1,6 +1,6 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { MOTIVO_SKIP, iniciarApi, encerrarApi, api, login, criarCenario, sufixo } from "./apoio.js";
+import { MOTIVO_SKIP, iniciarApi, encerrarApi, api, login, criarCenario, desativarConta, sufixo } from "./apoio.js";
 
 describe("Integração: autoria e idempotência de atividades", { skip: MOTIVO_SKIP }, () => {
   let c;
@@ -17,7 +17,7 @@ describe("Integração: autoria e idempotência de atividades", { skip: MOTIVO_S
     tokenOutroProf = await login(email, "senha123");
   });
   after(async () => {
-    if (outroProf) await api(`/users/${outroProf.id}`, { metodo: "DELETE", token: c.tokenAdmin });
+    if (outroProf) await desativarConta(c.tokenAdmin, outroProf.id);
     if (c) await c.limpar();
     await encerrarApi();
   });

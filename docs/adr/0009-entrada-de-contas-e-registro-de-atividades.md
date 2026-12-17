@@ -12,7 +12,7 @@ A auditoria também apontou que Aluno e Estagiário, perfis de leitura, registra
 ## Decisão
 
 - **Autocadastro desligado.** `POST /api/auth/register` responde sempre 403 com a orientação de como entrar. As contas entram por dois caminhos: o Professor cadastra a equipe em Minha Equipe, e Professores entram pelo Google com e-mail institucional, pendentes até a Diretoria aprovar.
-- A Diretoria passa a ver e gerir contas de equipe **sem professor** (`GET /api/users?semVinculo=true`), e qualquer pessoa pode apagar a própria conta confirmando a senha (`DELETE /api/users/me`). A última conta ativa da Diretoria não pode se apagar.
+- A Diretoria passa a ver e gerir contas de equipe **sem professor** (`GET /api/users?semVinculo=true`), e qualquer pessoa pode apagar a própria conta confirmando a senha (`DELETE /api/users/me`). A última conta ativa da Diretoria não pode se apagar. *(Substituído pelo ADR 0021: a conta passa a ser desativada, em `PATCH /api/users/me/desativar`, e nunca apagada.)*
 - **Atividades:** Aluno e Estagiário **continuam** registrando atividades, porque é o trabalho deles no campo (vacina aplicada, manejo). Editar e apagar fica com o autor, o professor dele, o responsável pela UEP e a Diretoria. Registro idêntico repetido em 60 s é recusado.
 
 ## Alternativas consideradas

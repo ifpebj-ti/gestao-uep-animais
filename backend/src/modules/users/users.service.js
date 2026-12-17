@@ -259,6 +259,8 @@ export const usersService = {
 
     if (nome !== undefined) nome = parseTexto(nome, "nome", { max: 150, obrigatorio: true });
     const updated = await usersRepository.update(target.id, { nome, role, ativo });
+    // desativada, a conta perde na hora as sessões abertas (ADR 0021)
+    if (ativo === false) await usersRepository.encerrarSessoes(target.id);
 
     if (mudaUeps) {
       const novasUepIds = normalizarUepIds(uepIds !== undefined ? uepIds : [uepId]);
@@ -322,20 +324,20 @@ export const usersService = {
     return tokenDeSessao(conta);
   },
 
-  async removeSelf(actorId, { senhaAtual } = {}) {
+  /* PATCH /users/me/desativar — contas não são apagadas, só desativadas
+     (ADR 0021): a conta fica com o histórico e a autoria dos registros, e
+     quem a gerencia pode reativá-la. Exige a senha atual; as sessões abertas
+     caem. A última conta ativa da Diretoria não se desativa. */
+  async deactivateSelf(actorId, { senhaAtual } = {}) {
     const conta = await usersRepository.findCredenciaisById(actorId);
     if (!conta) throw ApiError.unauthorized("Sessão encerrada. Entre novamente.");
     await conferirSenhaAtual(conta, senhaAtual);
     if (conta.role === ROLES.ADMIN && (await usersRepository.contarDiretoriaAtiva()) <= 1) {
       throw ApiError.conflict(
-        "Você é a única conta ativa da Diretoria. Crie ou reative outra antes de apagar esta."
+        "Você é a única conta ativa da Diretoria. Crie ou reative outra antes de desativar esta."
       );
     }
-    await usersRepository.remove(conta.id);
-  },
-
-  async remove(actor, id) {
-    const target = await carregarNoEscopo(actor, id);
-    await usersRepository.remove(target.id);
+    await usersRepository.update(conta.id, { ativo: false });
+    await usersRepository.encerrarSessoes(conta.id);
   },
 };

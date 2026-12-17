@@ -187,7 +187,7 @@ test.describe('animais, insumos e equipe', function () {
     await expect(editada).toHaveCount(0);
   });
 
-  test('Minha Equipe: editar integrante (nome, perfil, senha) e remover com confirmação própria', async function ({ page }) {
+  test('Minha Equipe: editar integrante (nome, perfil, senha), desativar com confirmação e reativar', async function ({ page }) {
     const estado = await comoProfessor(page);
     await page.locator('#tab-equipe').click();
     const linha = page.locator('#tabelaEquipe tr', { hasText: 'Aluno Um' });
@@ -206,9 +206,17 @@ test.describe('animais, insumos e equipe', function () {
     const senha = estado.chamadas.filter(function (c) { return c.p === '/users/21/senha'; })[0];
     expect(senha.corpo.novaSenha).toBe('nova1234');
     const editada = page.locator('#tabelaEquipe tr', { hasText: 'Aluno Um Silva' });
-    await editada.getByRole('button', { name: 'remover' }).click();
+    await editada.getByRole('button', { name: 'desativar' }).click();
+    await expect(page.locator('#confirmarTexto')).toContainText('continuam guardados');
     await page.click('#confirmarOk');
-    await expect(editada).toHaveCount(0);
+    // a conta não some: fica inativa, sem o botão desativar, e pode ser reativada
+    await expect(editada).toContainText('Inativo');
+    await expect(editada.getByRole('button', { name: 'desativar' })).toHaveCount(0);
+    await editada.getByText('ativar', { exact: true }).click();
+    await expect(editada).toContainText('Ativo');
+    const ativo = estado.chamadas.filter(function (c) { return c.m === 'PATCH' && c.p === '/users/21'; }).map(function (c) { return c.corpo.ativo; });
+    expect(ativo.slice(-2)).toEqual([false, true]);
+    expect(estado.chamadas.filter(function (c) { return c.m === 'DELETE'; })).toEqual([]);
   });
 
   test('aluno só vê "ver" e "movimentar" e não tem a aba Equipe', async function ({ page }) {

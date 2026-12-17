@@ -58,7 +58,6 @@ describe("Integração: autenticação, sessão e usuários", { skip: MOTIVO_SKI
     assert.equal((await api("/users/me", { token: tokenTemp })).status, 200);
     assert.equal((await api(`/users/${criado.dados.id}`, { metodo: "PATCH", token: c.tokenProf, body: { ativo: false } })).status, 200);
     assert.equal((await api("/users/me", { token: tokenTemp })).status, 401);
-    assert.equal((await api(`/users/${criado.dados.id}`, { metodo: "DELETE", token: c.tokenProf })).status, 204);
   });
 
   it("/users/me traz as UEPs que cada perfil enxerga", async () => {
@@ -77,7 +76,8 @@ describe("Integração: autenticação, sessão e usuários", { skip: MOTIVO_SKI
     assert.equal((await api("/users?role=ALUNO", { token: c.tokenAdmin })).status, 403);
     assert.equal((await api("/users?ativo=true", { token: c.tokenAdmin })).status, 200);
 
-    const equipe = await api("/users", { token: c.tokenProf });
+    // contas desativadas por outros testes continuam na equipe (ADR 0021): conta só as ativas
+    const equipe = await api("/users?ativo=true", { token: c.tokenProf });
     assert.deepEqual(equipe.dados.map((u) => u.id), [c.aluno.id]);
     assert.equal((await api(`/users?professorId=${c.prof.id + 100000}`, { token: c.tokenProf })).status, 403);
     assert.equal((await api(`/users/${c.aluno.id}`, { token: c.tokenProf })).dados.id, c.aluno.id);

@@ -1,6 +1,6 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { MOTIVO_SKIP, iniciarApi, encerrarApi, api, criarCenario, login, sufixo } from "./apoio.js";
+import { MOTIVO_SKIP, iniciarApi, encerrarApi, api, criarCenario, desativarConta, login, sufixo } from "./apoio.js";
 
 describe("Integração: calendário de atividades", { skip: MOTIVO_SKIP }, () => {
   let c;
@@ -22,7 +22,7 @@ describe("Integração: calendário de atividades", { skip: MOTIVO_SKIP }, () =>
   });
   after(async () => {
     if (c) {
-      await api(`/users/${tecnicoId}`, { metodo: "DELETE", token: c.tokenProf });
+      await desativarConta(c.tokenProf, tecnicoId);
       await c.limpar();
     }
     await encerrarApi();

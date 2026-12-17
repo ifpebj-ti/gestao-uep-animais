@@ -22,7 +22,7 @@ function novoEstado() {
     deleteInsumoExiste: false, // o backend ainda não tem DELETE de insumo
     recuperacao: false,        // nem as rotas de recuperação de senha
     tokenVencido: false,       // simula sessão vencida em /users/me
-    unicaDiretoria: false,     // DELETE /users/me responde 409 (última conta ativa da Diretoria)
+    unicaDiretoria: false,     // PATCH /users/me/desativar responde 409 (última conta ativa da Diretoria)
     logado: false,             // a API "gravou o cookie" no login
     googleResposta: null,      // { status, corpo } de POST /auth/google (sem ele: 403)
     alertas: [],               // GET /ueps/:id/estoque/alertas
@@ -75,9 +75,10 @@ async function mockarApiCompleta(page, estado, usuario) {
       if (corpo.novaSenha === corpo.senhaAtual) return json(400, { error: 'A nova senha precisa ser diferente da atual.' });
       return json(204);
     }
-    if (p === '/users/me' && m === 'DELETE') {
+    // contas não são apagadas, só desativadas (ADR 0021): não há DELETE de conta
+    if (p === '/users/me/desativar' && m === 'PATCH') {
       if (corpo.senhaAtual !== 'senha123') return json(403, { error: 'Senha atual incorreta.' });
-      if (estado.unicaDiretoria) return json(409, { error: 'Você é a única conta ativa da Diretoria. Crie ou reative outra antes de apagar esta.' });
+      if (estado.unicaDiretoria) return json(409, { error: 'Você é a única conta ativa da Diretoria. Crie ou reative outra antes de desativar esta.' });
       estado.logado = false;
       return json(204);
     }
@@ -135,12 +136,6 @@ async function mockarApiCompleta(page, estado, usuario) {
         ['nome', 'role', 'ativo'].forEach(function (k) { if (corpo[k] !== undefined) conta[k] = corpo[k]; });
         if (corpo.uepIds) conta.ueps = UEPS.filter(function (x) { return corpo.uepIds.indexOf(x.id) !== -1; });
         return json(200, conta);
-      }
-      if (m === 'DELETE') {
-        const fora = function (c) { return c.id !== id; };
-        estado.equipe = estado.equipe.filter(fora);
-        estado.professores = estado.professores.filter(fora);
-        return json(204);
       }
     }
     if (p === '/documentos' && m === 'POST') {
