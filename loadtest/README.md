@@ -133,7 +133,9 @@ rodar, porque a API ainda estava reiniciando depois da mudança do limite.
    para arm64.
 2. **Registrar menos linhas por requisição em produção** (por exemplo, só
    erros e escritas no log de acesso): cada linha passa pelo `docker-proxy`
-   e pelo agente de observabilidade, que disputam a mesma CPU.
+   e pelo agente de observabilidade, que disputam a mesma CPU. *Feito em
+   17/12/2026:* em produção, o log de acesso registra só erros e escritas
+   (`LOG_ACESSO=essencial`, com `tudo` para voltar a registrar tudo).
 3. **Guardar por alguns segundos as leituras repetidas** (perfil e lista de
    setores), que toda tela pede e quase nunca mudam.
 4. **Contar o limite por IP em janela deslizante** em vez de janela fixa, para
