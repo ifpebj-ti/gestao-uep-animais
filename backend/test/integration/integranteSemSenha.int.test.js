@@ -59,7 +59,7 @@ describe("Integração: integrante sem senha temporária", { skip: MOTIVO_SKIP }
 
     // já tem senha: reenviar convite é 409
     assert.equal((await api(`/users/${r.dados.id}/convite`, { metodo: "POST", token: c.tokenProf })).status, 409);
-    await api(`/users/${r.dados.id}`, { metodo: "DELETE", token: c.tokenProf });
+    await api(`/users/${r.dados.id}`, { metodo: "PATCH", token: c.tokenProf, body: { ativo: false } }); // contas não são apagadas (ADR 0021)
   });
 
   it("e-mail institucional: convite cita o Google; reenviar troca o link e só o novo vale", async () => {
@@ -78,7 +78,7 @@ describe("Integração: integrante sem senha temporária", { skip: MOTIVO_SKIP }
 
     // fora da equipe de quem pede: 404
     assert.equal((await api(`/users/${r.dados.id}/convite`, { metodo: "POST", token: c.tokenAdmin })).status, 404);
-    await api(`/users/${r.dados.id}`, { metodo: "DELETE", token: c.tokenProf });
+    await api(`/users/${r.dados.id}`, { metodo: "PATCH", token: c.tokenProf, body: { ativo: false } }); // contas não são apagadas (ADR 0021)
   });
 
   it("sem envio de e-mail no servidor: institucional entra pelo Google; o resto exige senha temporária", async () => {
@@ -93,13 +93,13 @@ describe("Integração: integrante sem senha temporária", { skip: MOTIVO_SKIP }
       assert.equal(ok.status, 201);
       assert.deepEqual(ok.dados.acesso, { semSenha: true, google: true, conviteEnviado: false });
       assert.equal((await api(`/users/${ok.dados.id}/convite`, { metodo: "POST", token: c.tokenProf })).status, 503);
-      await api(`/users/${ok.dados.id}`, { metodo: "DELETE", token: c.tokenProf });
+      await api(`/users/${ok.dados.id}`, { metodo: "PATCH", token: c.tokenProf, body: { ativo: false } }); // contas não são apagadas (ADR 0021)
 
       // com senha temporária continua funcionando como antes
       const comSenha = await criar({ nome: "Com senha", email: `int.com.${sufixo()}@teste.com`, senha: "cavalo2026" });
       assert.equal(comSenha.status, 201);
       assert.equal(comSenha.dados.acesso, undefined);
-      await api(`/users/${comSenha.dados.id}`, { metodo: "DELETE", token: c.tokenProf });
+      await api(`/users/${comSenha.dados.id}`, { metodo: "PATCH", token: c.tokenProf, body: { ativo: false } }); // contas não são apagadas (ADR 0021)
     } finally {
       process.env.MAIL_TRANSPORT = "json";
     }
@@ -111,6 +111,6 @@ describe("Integração: integrante sem senha temporária", { skip: MOTIVO_SKIP }
     assert.equal(r.status, 201);
     assert.equal(r.dados.acesso.conviteEnviado, true);
     await esperarConvite(email);
-    await api(`/users/${r.dados.id}`, { metodo: "DELETE", token: c.tokenAdmin });
+    await api(`/users/${r.dados.id}`, { metodo: "PATCH", token: c.tokenAdmin, body: { ativo: false } }); // contas não são apagadas (ADR 0021)
   });
 });
