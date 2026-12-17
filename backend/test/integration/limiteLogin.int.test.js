@@ -10,9 +10,17 @@ describe("Integração: limite de tentativas de login", { skip: MOTIVO_SKIP }, (
     ({ limites } = await import("../../src/utils/limiteTentativas.js"));
     c = await criarCenario("Limite");
   });
-  beforeEach(() => limites.reiniciar());
+  // O padrão por IP é folgado (200, a turma inteira sai pelo IP do campus);
+  // aqui ele fica em 20 para os testes de bloqueio do IP serem rápidos.
+  let maximoPorIp;
+  beforeEach(() => {
+    limites.reiniciar();
+    maximoPorIp ??= limites.loginPorIp.maximo;
+    limites.loginPorIp.maximo = 20;
+  });
   after(async () => {
     limites.reiniciar();
+    if (maximoPorIp !== undefined) limites.loginPorIp.maximo = maximoPorIp;
     if (c) await c.limpar();
     await encerrarApi();
   });
