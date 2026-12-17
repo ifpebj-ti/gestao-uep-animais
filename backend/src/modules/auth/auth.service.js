@@ -1,9 +1,11 @@
 import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import { usersRepository } from "../users/users.repository.js";
-import { tokenDeSessao } from "../../utils/jwt.js";
+import { tokenDeSessao, assinarDesafioPedido } from "../../utils/jwt.js";
 import { ApiError } from "../../utils/ApiError.js";
-import { isEmailInstitucional } from "../../utils/emailInstitucional.js";
+import { isEmailInstitucional, isEmailDiscente } from "../../utils/emailInstitucional.js";
+import { uepsRepository } from "../ueps/ueps.repository.js";
+import { pedidoService, mensagemDePedidoPendente } from "./pedido.service.js";
 import { limites } from "../../utils/limiteTentativas.js";
 import { usaSenhaPadraoPublica } from "../../db/contasSemente.js";
 
@@ -22,6 +24,9 @@ const MSG_PENDENTE =
   "Você recebe acesso assim que ela liberar seu perfil.";
 
 // Conta que já existia e está inativa: ainda não aprovada ou desativada (ADR 0021).
+const MSG_PEDIDO =
+  "Primeiro acesso: escolha a sua UEP e o Professor responsável para pedir acesso.";
+
 const MSG_INATIVA =
   "Sua conta está inativa: ainda aguarda a aprovação ou foi desativada. " +
   "Fale com o seu professor ou com a Diretoria.";
@@ -171,6 +176,22 @@ export const authService = {
     }
 
     let user = await usersRepository.findByEmail(email);
+
+    // Estudante sem conta (ou com o pedido anterior recusado): antes de existir
+    // conta, escolhe a UEP e o Professor e pede acesso (pedido.service.js).
+    if (isEmailDiscente(email) && (!user || (user.pedido_status === "RECUSADO" && !user.ativo))) {
+      return {
+        pedido: true,
+        desafio: assinarDesafioPedido({ email, nome: payload.name || email, googleId: payload.sub }),
+        message: user ? pedidoService.MSG_RECUSADO : MSG_PEDIDO,
+      };
+    }
+    if (user && user.pedido_status === "PENDENTE") {
+      const professor = user.professor_id ? await usersRepository.findById(user.professor_id) : null;
+      const uep = user.uep_id ? await uepsRepository.findById(user.uep_id).catch(() => null) : null;
+      return { pendente: true, message: mensagemDePedidoPendente(professor?.nome, uep?.nome) };
+    }
+
     const criadaAgora = !user;
 
     if (!user) {
@@ -205,6 +226,8 @@ export const authService = {
     return {
       token,
       user: { id: user.id, nome: user.nome, email: user.email, role: user.role },
+      // aprovada e ainda sem senha própria: o front leva à tela de criar senha
+      criarSenha: Boolean(user.criar_senha),
     };
   },
 

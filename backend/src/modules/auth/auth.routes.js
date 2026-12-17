@@ -16,6 +16,12 @@ router.post("/register", authController.register);
 // Cria a conta automaticamente no primeiro login (ver auth.service.js).
 router.post("/google", authController.loginGoogle);
 
+// Pedido de acesso de estudante sem conta (o login com Google devolveu um desafio)
+// POST /api/auth/pedido/opcoes  { desafio }                       -> UEPs e Professores
+// POST /api/auth/pedido         { desafio, uepId, professorId }   -> 202, conta pendente
+router.post("/pedido/opcoes", authController.pedidoOpcoes);
+router.post("/pedido", authController.pedidoEnviar);
+
 // Recuperação de senha por e-mail (precisa de SMTP configurado; ver .env.example)
 // POST /api/auth/esqueci-senha    { email }  -> 202, mesma resposta exista ou não a conta
 // POST /api/auth/redefinir-senha  { token, novaSenha } -> 204

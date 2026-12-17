@@ -1,5 +1,6 @@
 import { authService } from "./auth.service.js";
 import { recuperacaoService } from "./recuperacao.service.js";
+import { pedidoService } from "./pedido.service.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { registrarEvento, ipDe } from "../auditoria/auditoria.service.js";
 import { gravarCookieDeSessao, apagarCookieDeSessao } from "../../utils/sessaoCookie.js";
@@ -82,6 +83,21 @@ export const authController = {
     );
     // conta recém-criada e pendente de aprovação -> 202 (aceito, mas ainda
     // não pode ser usado); conta ativa -> 200 normal, com o cookie de sessão.
-    res.status(result.pendente ? 202 : 200).json(semToken(res, result));
+    res.status(result.pendente || result.pedido ? 202 : 200).json(semToken(res, result));
+  }),
+
+  // Pedido de acesso de estudante (primeiro login com Google)
+  pedidoOpcoes: asyncHandler(async (req, res) => {
+    res.json(await pedidoService.opcoes(req.body?.desafio));
+  }),
+
+  pedidoEnviar: asyncHandler(async (req, res) => {
+    const { conta, ...resposta } = await pedidoService.enviar(req.body?.desafio, req.body ?? {});
+    await registrarEvento({
+      usuarioId: conta.id, usuarioEmail: conta.email, usuarioRole: conta.role, acao: "auth.pedido_de_acesso", ip: ipDe(req),
+      alvoTipo: "users", alvoId: conta.id, uepId: conta.uep_id, statusHttp: 202,
+      detalhes: { professorId: conta.professor_id },
+    });
+    res.status(202).json(resposta);
   }),
 };

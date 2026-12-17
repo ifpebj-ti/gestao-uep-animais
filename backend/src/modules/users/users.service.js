@@ -385,6 +385,84 @@ export const usersService = {
     }
   },
 
+  /* POST /users/:id/aprovar — aprova uma conta inativa:
+     - integrante de equipe (pedido de acesso ou conta pendente): o Professor
+       dela ou o administrador geral, escolhendo o perfil (Aluno, Técnico ou
+       Estagiário); a pessoa precisa ter Professor e UEP;
+     - Professor pendente (entrou pelo Google): Diretoria ou administrador
+       geral, escolhendo as UEPs dele.
+     Sem senha própria, a conta fica marcada para criar a senha: vai o link
+     por e-mail (com SMTP) e o próximo login com Google leva à mesma tela. */
+  async aprovar(actor, id, { role, uepIds } = {}) {
+    const target = await carregarNoEscopo(actor, id);
+    if (target.ativo) throw ApiError.conflict("Essa conta já está ativa.");
+
+    let aprovado;
+    if (TEAM_ROLES.includes(target.role)) {
+      const novoRole = role ?? target.role;
+      assertValidRole(novoRole);
+      if (!TEAM_ROLES.includes(novoRole)) {
+        throw ApiError.badRequest("Escolha Aluno, Técnico ou Estagiário.");
+      }
+      if (!target.professor_id || !target.uep_id) {
+        throw ApiError.badRequest("Coloque a pessoa na equipe de um Professor (mover) antes de aprovar.");
+      }
+      aprovado = await usersRepository.aprovar(target.id, { role: novoRole });
+    } else {
+      if (!ehDiretoria(actor.role)) throw ApiError.forbidden("Só a Diretoria aprova Professores.");
+      const ids = normalizarUepIds(uepIds);
+      if (ids.length === 0) throw ApiError.badRequest("Escolha pelo menos uma UEP para o Professor.");
+      aprovado = await usersRepository.aprovar(target.id, {});
+      await usersRepository.setProfessorUeps(target.id, ids);
+      aprovado.ueps = await usersRepository.findProfessorUeps(target.id);
+    }
+
+    const conta = await usersRepository.findCredenciaisById(target.id);
+    let conviteEnviado = false;
+    if (!conta.password_hash) {
+      conviteEnviado = await enviarConvite(aprovado, actor.email ?? "A equipe do SISGEP", { aprovado: true });
+    } else {
+      enviarEmailEmSegundoPlano({
+        para: aprovado.email,
+        assunto: "SISGEP: acesso aprovado",
+        texto: `Olá, ${aprovado.nome}.\n\nSeu acesso ao SISGEP foi aprovado por ${actor.email}. Já dá para entrar.`,
+      });
+    }
+    return { ...aprovado, conviteEnviado };
+  },
+
+  /* POST /users/:id/recusar — recusa um pedido de acesso pendente. A conta
+     fica inativa e sem equipe (não é apagada, ADR 0021); a pessoa pode pedir
+     de novo no próximo login com Google. */
+  async recusar(actor, id) {
+    const target = await carregarNoEscopo(actor, id);
+    if (target.pedido_status !== "PENDENTE") {
+      throw ApiError.conflict("Essa conta não tem pedido de acesso pendente.");
+    }
+    const recusado = await usersRepository.recusarPedido(target.id);
+    if (!recusado) throw ApiError.conflict("Essa conta não tem pedido de acesso pendente.");
+    enviarEmailEmSegundoPlano({
+      para: recusado.email,
+      assunto: "SISGEP: pedido de acesso recusado",
+      texto:
+        `Olá, ${recusado.nome}.\n\nSeu pedido de acesso ao SISGEP foi recusado. ` +
+        "Se foi engano, entre de novo com o Google e peça acesso ao Professor certo.",
+    });
+    return recusado;
+  },
+
+  /* POST /users/me/senha-inicial — quem foi aprovado sem senha cria a
+     própria, sem precisar de senha atual (só vale enquanto não tem senha). */
+  async definirSenhaInicial(actorId, { novaSenha } = {}) {
+    const conta = await usersRepository.findCredenciaisById(actorId);
+    if (!conta) throw ApiError.unauthorized("Sessão encerrada. Entre novamente.");
+    if (conta.password_hash) {
+      throw ApiError.conflict("Você já tem senha. Para trocar, use Meu perfil.");
+    }
+    validarNovaSenha(novaSenha, conta.email);
+    await usersRepository.updatePassword(conta.id, await bcrypt.hash(novaSenha, SALT_ROUNDS));
+  },
+
   /* PATCH /users/me/senha — qualquer perfil troca a própria senha, inclusive
      a Diretoria, que antes só conseguia pelo comando no servidor (CONS-16).
      Exige a senha atual (errar conta para o limite de tentativas da conta).

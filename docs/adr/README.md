@@ -26,6 +26,7 @@ Cada arquivo desta pasta registra uma decisão de arquitetura do SISGEP: o conte
 | [0020](0020-auditoria-transacional-nas-acoes-criticas.md) | Auditoria na mesma transação das ações críticas e migração que recusa senha padrão | Aceito |
 | [0021](0021-contas-desativadas-em-vez-de-apagadas.md) | Contas são desativadas, nunca apagadas | Aceito |
 | [0022](0022-administrador-geral.md) | Administrador geral (SUPERADMIN) | Aceito |
+| [0023](0023-pedido-de-acesso-de-estudante.md) | Pedido de acesso de estudante no primeiro login com Google | Aceito |
 
 ## Como escrever um ADR novo
 

@@ -15,6 +15,10 @@ router.get("/me", usersController.me);
 // cookie de sessão novo; as outras sessões da conta são encerradas.
 router.patch("/me/senha", usersController.changeOwnPassword);
 
+// Quem foi aprovado sem senha (pedido de acesso) cria a própria; só vale
+// enquanto a conta não tem senha.
+router.post("/me/senha-inicial", usersController.definirSenhaInicial);
+
 // A pessoa desativa a própria conta, confirmando a senha. Contas não são
 // apagadas, só desativadas (ADR 0021). A última conta ativa da Diretoria não
 // pode se desativar.
@@ -29,6 +33,9 @@ router.post("/", authorize(...USER_MANAGEMENT_ROLES), usersController.create);
 router.patch("/:id", authorize(...USER_MANAGEMENT_ROLES), usersController.update);
 // Conta criada sem senha: manda de novo o link para a pessoa criar a dela.
 router.post("/:id/convite", authorize(...USER_MANAGEMENT_ROLES), usersController.reenviarConvite);
+// Aprova uma conta inativa (pedido de acesso ou Professor pendente) e recusa um pedido.
+router.post("/:id/aprovar", authorize(...USER_MANAGEMENT_ROLES), usersController.aprovar);
+router.post("/:id/recusar", authorize(...USER_MANAGEMENT_ROLES), usersController.recusar);
 router.patch(
   "/:id/senha",
   authorize(...USER_MANAGEMENT_ROLES),

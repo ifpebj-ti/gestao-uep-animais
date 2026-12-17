@@ -51,6 +51,19 @@ export function verifyToken(token) {
   return jwt.verify(token, SECRET, { algorithms: [ALGORITMO] });
 }
 
+/* Prova de que o Google confirmou o e-mail de um estudante sem conta, para
+   ele escolher a UEP e o Professor (pedido de acesso). Vale 15 minutos e
+   tem "tipo": o authenticate recusa qualquer token com "tipo". */
+export function assinarDesafioPedido({ email, nome, googleId }) {
+  return jwt.sign({ tipo: "pedido", email, nome, gid: googleId }, SECRET, { expiresIn: "15m", algorithm: ALGORITMO });
+}
+
+export function verificarDesafioPedido(desafio) {
+  const payload = jwt.verify(desafio, SECRET, { algorithms: [ALGORITMO] });
+  if (payload.tipo !== "pedido") throw new Error("não é um desafio de pedido de acesso");
+  return payload;
+}
+
 const agoraEmSegundos = () => Math.floor(Date.now() / 1000);
 
 /* Token de sessão de um usuário do banco. "ver" é a versão de sessão da
