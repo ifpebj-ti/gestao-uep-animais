@@ -11,6 +11,7 @@ Testes de interface com [Playwright](https://playwright.dev/) rodando no Chromiu
 | `acessibilidade.spec.js` | auditoria automática axe-core (WCAG 2.1 A/AA): calendário, janela de atividade, login, esqueci minha senha e confirmação de exclusão |
 | `fluxos.spec.js` | sessão (F5, Voltar do navegador, token vencido, sair), menu do usuário, Meu perfil e Configurações, confirmação de exclusão, editar/excluir animal e insumo, insumos excluídos e restaurar, apagar entrada/saída do histórico, editar integrante da equipe, integrante sem senha (convite e reenvio), esqueci minha senha e layout no celular (375 px) |
 | `adminGeral.spec.js` | administrador geral: abas da Diretoria e Todas as Contas, Professor responsável e UEP, filtros, ativar, desativar, trocar perfil, mover de equipe e UEP, erros da API e acessibilidade |
+| `pedidoAcesso.spec.js` | primeiro acesso de estudante pelo Google: escolher UEP e Professor e pedir acesso, desafio vencido, criar a senha depois de aprovado, aprovar e recusar pedidos na Minha Equipe e em Todas as Contas, aprovar Professor escolhendo as UEPs, erros e acessibilidade |
 | `seguranca.spec.js` | saída escapada (XSS armazenado) e CSP: cabeçalho sem `unsafe-inline` nos scripts e nos estilos, handler inline, `<script>`, `style=` e `<style>` injetados não têm efeito, `data-click` só chama ações da lista; botão do Google isolado no iframe (CSP própria, credential por `postMessage` só do iframe) |
 
 ## Como rodar

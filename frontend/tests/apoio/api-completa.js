@@ -35,7 +35,12 @@ function novoEstado() {
     meFalha: false,            // GET /users/me responde 500 (servidor fora do ar no F5)
     alertasFalha: false,       // GET /ueps/:id/estoque/alertas responde 500
     semUeps: false,            // GET /users/me devolve a conta sem nenhuma UEP
-    movimentacoes: []          // GET /ueps/:id/estoque/movimentacoes
+    movimentacoes: [],         // GET /ueps/:id/estoque/movimentacoes
+    pedidos: [],               // corpo de cada POST /auth/pedido
+    opcoesPedido: [            // POST /auth/pedido/opcoes
+      { id: 1, nome: 'Bovinocultura', professores: [{ id: 7, nome: 'Profa Ana' }] },
+      { id: 2, nome: 'Cunicultura', professores: [{ id: 8, nome: 'Prof Beto' }, { id: 99, nome: 'Prof Sem Acesso' }] }
+    ]
   };
 }
 
@@ -59,6 +64,16 @@ async function mockarApiCompleta(page, estado, usuario) {
 
     if (p === '/auth/esqueci-senha') return estado.recuperacao ? json(200, { ok: true }) : json(404, { error: 'Rota não encontrada' });
     if (p === '/auth/redefinir-senha') return corpo.token === 'tok123' ? json(204) : json(400, { error: 'Link expirado ou inválido.' });
+    // pedido de acesso de estudante (o login com Google devolveu o desafio 'desafio-pedido')
+    if (p === '/auth/pedido/opcoes') {
+      if (corpo.desafio !== 'desafio-pedido') return json(401, { error: 'O tempo para pedir acesso acabou. Entre de novo com o Google.' });
+      return json(200, { ueps: estado.opcoesPedido });
+    }
+    if (p === '/auth/pedido') {
+      estado.pedidos.push(corpo);
+      if (corpo.professorId === 99) return json(400, { error: 'Escolha um Professor que tenha acesso à UEP escolhida.' });
+      return json(202, { pendente: true, message: 'Seu pedido de acesso está com o Professor escolhido. Você recebe um e-mail quando ele for aprovado.' });
+    }
     if (p === '/auth/google') {
       const g = estado.googleResposta || { status: 403, corpo: { error: 'O login com Google é exclusivo para e-mails institucionais do IFPE (@ifpe.edu.br).' } };
       if (g.status === 200) estado.logado = true;
@@ -172,6 +187,19 @@ async function mockarApiCompleta(page, estado, usuario) {
       });
     }
     if (/^\/users\/\d+\/senha$/.test(p)) return json(204);
+    if (p === '/users/me/senha-inicial') {
+      return corpo.novaSenha.length < 8 ? json(400, { error: 'A senha deve ter ao menos 8 caracteres.' }) : json(204);
+    }
+    if ((r = p.match(/^\/users\/(\d+)\/(aprovar|recusar)$/))) {
+      const alvo = estado.equipe.concat(estado.professores).filter(function (x) { return x.id === Number(r[1]); })[0];
+      if (r[2] === 'recusar') {
+        Object.assign(alvo, { pedido_status: 'RECUSADO', ativo: false, professor_id: null, professor_nome: null });
+        return json(200, alvo);
+      }
+      if (corpo && corpo.uepIds) alvo.ueps = [{ id: 1, nome: 'Bovinocultura' }, { id: 2, nome: 'Cunicultura' }].filter(function (x) { return corpo.uepIds.indexOf(x.id) !== -1; });
+      Object.assign(alvo, { ativo: true, pedido_status: null }, corpo && corpo.role ? { role: corpo.role } : {});
+      return json(200, Object.assign({ conviteEnviado: true }, alvo));
+    }
     if ((r = p.match(/^\/users\/(\d+)$/))) {
       const id = Number(r[1]);
       const conta = estado.equipe.concat(estado.professores).filter(function (c) { return c.id === id; })[0];

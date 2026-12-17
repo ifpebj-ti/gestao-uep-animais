@@ -54,6 +54,25 @@ export const usersController = {
     res.status(204).send();
   }),
 
+  aprovar: asyncHandler(async (req, res) => {
+    const campos = ["ativo", ...["role", "uepIds"].filter((c) => req.body?.[c] !== undefined)];
+    const conta = await executarComAuditoria(req, { detalhes: { campos } }, () =>
+      usersService.aprovar(req.user, req.params.id, req.body ?? {})
+    );
+    res.json(conta);
+  }),
+
+  recusar: asyncHandler(async (req, res) => {
+    const conta = await executarComAuditoria(req, {}, () => usersService.recusar(req.user, req.params.id));
+    res.json(conta);
+  }),
+
+  definirSenhaInicial: asyncHandler(async (req, res) => {
+    await usersService.definirSenhaInicial(req.user.id, req.body ?? {});
+    gravarCookieDeSessao(res, await usersService.novaSessao(req.user.id));
+    res.status(204).send();
+  }),
+
   changeOwnPassword: asyncHandler(async (req, res) => {
     // as outras sessões caem; esta continua com um cookie novo
     await usersService.changeOwnPassword(req.user.id, req.body);

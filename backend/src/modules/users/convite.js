@@ -21,11 +21,13 @@ export function caminhosDeAcesso(email) {
   return caminhos.google || caminhos.conviteEmail ? caminhos : null;
 }
 
-function textoDoConvite(nome, quemConvidou, link, google) {
+function textoDoConvite(nome, quemConvidou, link, google, aprovado) {
   return [
     `Olá, ${nome}.`,
     "",
-    `${quemConvidou} cadastrou você no SISGEP, o sistema de gestão das UEPs do IFPE.`,
+    aprovado
+      ? `${quemConvidou} aprovou o seu acesso ao SISGEP, o sistema de gestão das UEPs do IFPE.`
+      : `${quemConvidou} cadastrou você no SISGEP, o sistema de gestão das UEPs do IFPE.`,
     "Para escolher a sua senha, abra o link abaixo em até 3 dias:",
     "",
     link,
@@ -37,16 +39,17 @@ function textoDoConvite(nome, quemConvidou, link, google) {
     .join("\n");
 }
 
-/** Gera o link de uso único e manda o e-mail em segundo plano. Devolve se mandou. */
-export async function enviarConvite(user, quemConvidou) {
+/** Gera o link de uso único e manda o e-mail em segundo plano. Devolve se mandou.
+    aprovado = true: o texto fala do pedido de acesso aprovado. */
+export async function enviarConvite(user, quemConvidou, { aprovado = false } = {}) {
   if (!emailConfigurado()) return false;
   const token = crypto.randomBytes(32).toString("base64url");
   await usersRepository.criarRecuperacao(user.id, hashDoToken(token), VALIDADE_CONVITE_MINUTOS, null);
   const link = `${urlDoApp()}/#/redefinir-senha?token=${encodeURIComponent(token)}`;
   enviarEmailEmSegundoPlano({
     para: user.email,
-    assunto: "SISGEP: você foi cadastrado, crie sua senha",
-    texto: textoDoConvite(user.nome, quemConvidou, link, isEmailInstitucional(user.email)),
+    assunto: aprovado ? "SISGEP: acesso aprovado, crie sua senha" : "SISGEP: você foi cadastrado, crie sua senha",
+    texto: textoDoConvite(user.nome, quemConvidou, link, isEmailInstitucional(user.email), aprovado),
   });
   return true;
 }

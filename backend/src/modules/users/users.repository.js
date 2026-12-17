@@ -5,7 +5,7 @@ import { ROLES } from "../../config/roles.js";
 /* sem_senha: conta que ainda não fez o primeiro acesso (sem senha e sem
    Google vinculado); a tela de equipe usa para oferecer "reenviar convite". */
 const PUBLIC_COLUMNS = `id, nome, email, role, ativo, uep_id, professor_id, created_at, updated_at,
-  (password_hash IS NULL AND google_id IS NULL) AS sem_senha`;
+  (password_hash IS NULL AND google_id IS NULL) AS sem_senha, pedido_status, pedido_em`;
 
 const BASE_SELECT = `
   SELECT ${PUBLIC_COLUMNS}
@@ -16,7 +16,7 @@ const BASE_SELECT = `
    UEP, para quem gerencia ver de onde é cada pessoa sem outra consulta. */
 const LIST_SELECT = `
   SELECT u.id, u.nome, u.email, u.role, u.ativo, u.uep_id, u.professor_id, u.created_at, u.updated_at,
-         (u.password_hash IS NULL AND u.google_id IS NULL) AS sem_senha,
+         (u.password_hash IS NULL AND u.google_id IS NULL) AS sem_senha, u.pedido_status, u.pedido_em,
          p.nome AS professor_nome, ue.nome AS uep_nome
   FROM users u
   LEFT JOIN users p ON p.id = u.professor_id
@@ -108,7 +108,8 @@ export const usersRepository = {
 
   async findByEmail(email) {
     const { rows } = await query(
-      `SELECT id, nome, email, password_hash, google_id, role, ativo, uep_id, professor_id, sessao_versao
+      `SELECT id, nome, email, password_hash, google_id, role, ativo, uep_id, professor_id, sessao_versao,
+              pedido_status, criar_senha
        FROM users WHERE email = $1`,
       [email]
     );
@@ -174,6 +175,61 @@ export const usersRepository = {
        WHERE id = $1
        RETURNING ${PUBLIC_COLUMNS}`,
       [id, nome ?? null, role ?? null, ativo ?? null]
+    );
+    return rows[0] ?? null;
+  },
+
+  /* Pedido de acesso de estudante: cria a conta inativa ou, depois de um
+     pedido recusado, reaproveita a mesma (contas não são apagadas). */
+  async salvarPedido({ email, nome, googleId, professorId, uepId }) {
+    const { rows } = await query(
+      `INSERT INTO users (nome, email, password_hash, google_id, role, ativo, professor_id, uep_id, pedido_status, pedido_em)
+       VALUES ($1, $2, NULL, $3, 'ALUNO', false, $4, $5, 'PENDENTE', now())
+       ON CONFLICT (email) DO UPDATE
+         SET professor_id = EXCLUDED.professor_id, uep_id = EXCLUDED.uep_id,
+             pedido_status = 'PENDENTE', pedido_em = now(), updated_at = now(),
+             google_id = COALESCE(users.google_id, EXCLUDED.google_id)
+         WHERE users.pedido_status = 'RECUSADO' AND NOT users.ativo
+       RETURNING ${PUBLIC_COLUMNS}`,
+      [nome, email, googleId, professorId, uepId]
+    );
+    return rows[0] ?? null;
+  },
+
+  /* UEPs (não excluídas) e os Professores ativos de cada uma, para a tela do pedido. */
+  async opcoesDePedido() {
+    const { rows } = await query(
+      `SELECT ue.id AS uep_id, ue.nome AS uep_nome, p.id AS professor_id, p.nome AS professor_nome
+       FROM ueps ue
+       JOIN professor_ueps pu ON pu.uep_id = ue.id
+       JOIN users p ON p.id = pu.professor_id AND p.role = 'PROFESSOR' AND p.ativo
+       WHERE ue.excluida_em IS NULL
+       ORDER BY ue.nome, p.nome`
+    );
+    return rows;
+  },
+
+  /* Aprova: ativa, tira o pedido e marca criar_senha quando a conta não tem senha. */
+  async aprovar(id, { role }) {
+    const { rows } = await query(
+      `UPDATE users
+       SET ativo = true, role = COALESCE($2, role), pedido_status = NULL,
+           criar_senha = (password_hash IS NULL), updated_at = now()
+       WHERE id = $1
+       RETURNING ${PUBLIC_COLUMNS}`,
+      [id, role ?? null]
+    );
+    return rows[0] ?? null;
+  },
+
+  /* Recusa o pedido: a conta fica inativa, sem equipe, e a pessoa pode pedir de novo. */
+  async recusarPedido(id) {
+    const { rows } = await query(
+      `UPDATE users
+       SET pedido_status = 'RECUSADO', professor_id = NULL, uep_id = NULL, ativo = false, updated_at = now()
+       WHERE id = $1 AND pedido_status = 'PENDENTE'
+       RETURNING ${PUBLIC_COLUMNS}`,
+      [id]
     );
     return rows[0] ?? null;
   },
@@ -248,7 +304,8 @@ export const usersRepository = {
     await query(
       `UPDATE users
        SET password_hash = $2, sessao_versao = sessao_versao + 1,
-           senha_de_terceiro = $3, senha_alterada_em = now(), updated_at = now()
+           senha_de_terceiro = $3, senha_alterada_em = now(), updated_at = now(),
+           criar_senha = CASE WHEN $3 THEN criar_senha ELSE false END
        WHERE id = $1`,
       [id, passwordHash, porTerceiro]
     );

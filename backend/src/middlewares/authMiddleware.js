@@ -40,6 +40,11 @@ export const authenticate = asyncHandler(async (req, res, next) => {
     throw ApiError.unauthorized("Token inválido ou expirado");
   }
 
+  // desafios (pedido de acesso) têm "tipo" e nunca valem como sessão
+  if (payload.tipo !== undefined) {
+    throw ApiError.unauthorized("Token inválido ou expirado");
+  }
+
   const id = Number(payload.sub);
   const conta = Number.isInteger(id) && id > 0 ? await usersRepository.findAuthById(id) : null;
   if (!conta || !conta.ativo) {

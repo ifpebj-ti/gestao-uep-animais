@@ -613,3 +613,11 @@ select.fake-select.select-perfil{min-width:150px;}
 .contas-resumo{margin:0 2px 14px;font-size:13.5px;color:var(--gray-text);}
 .contas-resumo b{color:#1c1c1c;}
 .contas-uep-lista{font-size:13px;color:#4b5563;}
+/* Pedido de acesso e aprovação */
+.auth-select{width:100%;border:1px solid #cfcfcf;border-radius:5px;padding:11px 12px;font-size:14px;font-family:'Rawline',sans-serif;color:#333;background:#fff;}
+.auth-select:focus{outline:2px solid var(--primary);outline-offset:1px;}
+.tag.tag-pedido{background:#fff3cd;color:#6b5400;}
+.aprovar-ueps{border:0;padding:0;margin:0;}
+.aprovar-ueps legend{padding:0;margin-bottom:8px;}
+.aprovar-ueps label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:400;letter-spacing:0;color:#1c1c1c;margin-bottom:6px;}
+.aprovar-ueps input{width:18px;height:18px;}

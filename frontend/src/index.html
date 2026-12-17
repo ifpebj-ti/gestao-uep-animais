@@ -100,6 +100,42 @@
     </div>
   </div>
 
+  <!-- Primeiro acesso: pedido de acesso -->
+  <div class="auth-screen" id="auth-pedido">
+    <div class="back-row"><button type="button" class="auth-back" data-click="showAuth" data-args="auth-login"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Voltar</button></div>
+    <div class="auth-card">
+      <h2>Pedir acesso</h2>
+      <p class="sub" id="pedidoSub">Primeiro acesso: escolha a sua UEP e quem vai aprovar a sua entrada.</p>
+      <div class="auth-error hidden" id="pedidoError" role="alert"></div>
+      <div class="auth-ok hidden" id="pedidoOk" role="status"></div>
+      <form id="pedidoForm" method="post" data-submit="enviarPedidoAcesso">
+        <div class="auth-field">
+          <label for="pedidoUep">UEP</label>
+          <select id="pedidoUep" class="auth-select" data-change="atualizarProfessoresPedido"></select>
+        </div>
+        <div class="auth-field">
+          <label for="pedidoProfessor">Professor responsável</label>
+          <select id="pedidoProfessor" class="auth-select"></select>
+        </div>
+        <button type="submit" class="auth-submit" id="btnPedido">Pedir acesso</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Primeiro acesso aprovado: criar a senha -->
+  <div class="auth-screen" id="auth-criar-senha">
+    <div class="auth-card">
+      <h2>Crie a sua senha</h2>
+      <p class="sub">Seu acesso foi aprovado. Crie uma senha para entrar também com e-mail e senha (pelo menos 8 caracteres, com letras e números).</p>
+      <div class="auth-error hidden" id="criarSenhaError" role="alert"></div>
+      <form id="criarSenhaForm" method="post" data-submit="salvarSenhaInicial">
+        <div class="auth-field"><label for="csSenha">Nova senha</label><input id="csSenha" type="password" autocomplete="new-password" placeholder="••••••••" required></div>
+        <div class="auth-field"><label for="csSenha2">Confirmar nova senha</label><input id="csSenha2" type="password" autocomplete="new-password" placeholder="••••••••" required></div>
+        <button type="submit" class="auth-submit" id="btnCriarSenha">Salvar senha e entrar</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Seleção de UEP / Setor -->
   <div class="auth-screen" id="auth-setor">
     <h2 class="u-mb-4">Selecione o setor</h2>
@@ -453,6 +489,7 @@
       </select>
       <select class="fake-select" id="contasFiltroStatus" aria-label="Status" data-change="filtrarContas">
         <option value="">Todos os status</option>
+        <option value="pedidos">Pedidos de acesso</option>
         <option value="pendentes">Inativos (aguardando aprovação ou desativados)</option>
         <option value="ativos">Ativos</option>
         <option value="primeiro">Aguardando 1º acesso</option>
@@ -468,6 +505,14 @@
   <!-- MINHA EQUIPE -->
   <div class="screen" id="equipe">
     <div class="page-head"><div><h1>Minha Equipe</h1><p>Gerencie os alunos, técnicos e estagiários vinculados a você</p></div></div>
+
+    <div id="pedidosEquipe" class="hidden">
+      <div class="section-label">Pedidos de acesso</div>
+      <table class="u-mb-22">
+        <thead><tr><th>Nome</th><th>E-mail</th><th>UEP</th><th>Pedido em</th><th>Perfil</th><th>Ações</th></tr></thead>
+        <tbody id="tabelaPedidos"></tbody>
+      </table>
+    </div>
 
     <div class="section-label">Integrantes da equipe</div>
     <table class="u-mb-22">
@@ -703,6 +748,25 @@
     <div class="dlg-acoes">
       <button type="button" class="dlg-btn" data-click="fecharInsumosExcluidos">Fechar</button>
     </div>
+  </div>
+</div>
+
+<!-- Janela: aprovar com UEPs -->
+<div id="modalAprovarProfessor" class="dlg-fundo" role="dialog" aria-modal="true" aria-labelledby="aprovarProfTitulo">
+  <div class="dlg">
+    <h2 class="dlg-titulo" id="aprovarProfTitulo">Aprovar acesso</h2>
+    <p class="dlg-texto u-mb-12" id="aprovarProfQuem">—</p>
+    <div class="auth-error hidden u-largura-livre u-mb-12" id="aprovarProfError" role="alert"></div>
+    <form id="formAprovarProfessor" data-submit="salvarAprovarProfessor">
+      <fieldset class="dlg-campo aprovar-ueps">
+        <legend>UEPS</legend>
+        <div id="aprovarProfUeps"></div>
+      </fieldset>
+      <div class="dlg-acoes">
+        <button type="button" class="dlg-btn" data-click="fecharAprovarProfessor">Cancelar</button>
+        <button type="submit" class="dlg-btn principal" id="btnAprovarProf">Aprovar</button>
+      </div>
+    </form>
   </div>
 </div>
 

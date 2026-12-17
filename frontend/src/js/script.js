@@ -462,6 +462,7 @@ function handleGoogleCredentialResponse(response) {
     method: 'POST',
     body: JSON.stringify({ credential: response.credential })
   }).then(function(data) {
+    if (data && data.pedido) { abrirPedidoAcesso(data); return; }
     if (data && data.pendente) {
       showFormError('loginError', data.message || 'Conta criada, aguardando aprovação da Diretoria.');
       return;
@@ -470,9 +471,101 @@ function handleGoogleCredentialResponse(response) {
     setUser(data.user);
     currentUser = data.user;
     currentRole = ROLE_MAP_REVERSE[data.user.role] || 'aluno';
+    // aprovado e ainda sem senha própria: cria a senha antes de entrar
+    if (data.criarSenha) { abrirCriarSenha(); return; }
     entrarNaSelecaoDeSetor();
   }).catch(function(err) {
     showFormError('loginError', err.message);
+  });
+}
+
+/* ---------- 6.2 Primeiro acesso de estudante: pedido de acesso ----------
+   O login com Google de um @discente sem conta devolve { pedido, desafio }.
+   A pessoa escolhe a UEP e o Professor (POST /auth/pedido/opcoes) e pede
+   acesso (POST /auth/pedido); a conta fica pendente até o Professor (ou o
+   administrador geral) aprovar. */
+var pedidoEstado = null;
+
+function abrirPedidoAcesso(data) {
+  pedidoEstado = { desafio: data.desafio, ueps: [] };
+  hideFormError('pedidoError');
+  document.getElementById('pedidoOk').classList.add('hidden');
+  document.getElementById('pedidoForm').classList.remove('hidden');
+  document.getElementById('pedidoSub').textContent = data.message || 'Primeiro acesso: escolha a sua UEP e quem vai aprovar a sua entrada.';
+  document.getElementById('pedidoUep').innerHTML = '<option value="">Carregando…</option>';
+  document.getElementById('pedidoProfessor').innerHTML = '';
+  showAuth('auth-pedido');
+  apiFetch('/auth/pedido/opcoes', { method: 'POST', body: JSON.stringify({ desafio: data.desafio }) }).then(function(r) {
+    pedidoEstado.ueps = (r && r.ueps) || [];
+    document.getElementById('pedidoUep').innerHTML = pedidoEstado.ueps.length
+      ? '<option value="">Escolha a UEP</option>' + pedidoEstado.ueps.map(function(u) {
+          return '<option value="' + u.id + '">' + escaparHtml(u.nome) + '</option>';
+        }).join('')
+      : '<option value="">Nenhuma UEP com Professor ainda</option>';
+    atualizarProfessoresPedido();
+  }).catch(function(err) {
+    showFormError('pedidoError', err.message);
+  });
+}
+
+function atualizarProfessoresPedido() {
+  var uepId = document.getElementById('pedidoUep').value;
+  var uep = (pedidoEstado ? pedidoEstado.ueps : []).filter(function(u) { return String(u.id) === uepId; })[0];
+  document.getElementById('pedidoProfessor').innerHTML = uep
+    ? uep.professores.map(function(p) { return '<option value="' + p.id + '">' + escaparHtml(p.nome) + '</option>'; }).join('')
+    : '<option value="">Escolha a UEP primeiro</option>';
+}
+
+function enviarPedidoAcesso() {
+  hideFormError('pedidoError');
+  var uepId = document.getElementById('pedidoUep').value;
+  var professorId = document.getElementById('pedidoProfessor').value;
+  if (!pedidoEstado || !uepId || !professorId) {
+    showFormError('pedidoError', 'Escolha a UEP e o Professor.');
+    return;
+  }
+  var botao = document.getElementById('btnPedido');
+  botao.disabled = true;
+  apiFetch('/auth/pedido', {
+    method: 'POST',
+    body: JSON.stringify({ desafio: pedidoEstado.desafio, uepId: Number(uepId), professorId: Number(professorId) })
+  }).then(function(r) {
+    pedidoEstado = null;
+    document.getElementById('pedidoForm').classList.add('hidden');
+    var ok = document.getElementById('pedidoOk');
+    ok.textContent = (r && r.message) || 'Pedido enviado. Você recebe um e-mail quando ele for aprovado.';
+    ok.classList.remove('hidden');
+  }).catch(function(err) {
+    showFormError('pedidoError', err.message);
+  }).finally(function() {
+    botao.disabled = false;
+  });
+}
+
+/* Aprovado e ainda sem senha própria (login com Google devolveu criarSenha):
+   cria a senha (POST /users/me/senha-inicial) e então entra. */
+function abrirCriarSenha() {
+  hideFormError('criarSenhaError');
+  document.getElementById('criarSenhaForm').reset();
+  showAuth('auth-criar-senha');
+}
+
+function salvarSenhaInicial() {
+  hideFormError('criarSenhaError');
+  var senha = document.getElementById('csSenha').value;
+  if (senha !== document.getElementById('csSenha2').value) {
+    showFormError('criarSenhaError', 'As senhas digitadas não conferem.');
+    return;
+  }
+  var botao = document.getElementById('btnCriarSenha');
+  botao.disabled = true;
+  apiFetch('/users/me/senha-inicial', { method: 'POST', body: JSON.stringify({ novaSenha: senha }) }).then(function() {
+    mostrarToast('Senha criada. Da próxima vez, dá para entrar com o Google ou com e-mail e senha.');
+    entrarNaSelecaoDeSetor();
+  }).catch(function(err) {
+    showFormError('criarSenhaError', err.message);
+  }).finally(function() {
+    botao.disabled = false;
   });
 }
 
@@ -2551,6 +2644,7 @@ function preencherFiltroProfessores() {
 
 function contaPassaNoFiltro(u, filtros) {
   if (filtros.perfil && u.role !== filtros.perfil) return false;
+  if (filtros.status === 'pedidos' && u.pedido_status !== 'PENDENTE') return false;
   if (filtros.status === 'pendentes' && u.ativo !== false) return false;
   if (filtros.status === 'ativos' && u.ativo === false) return false;
   if (filtros.status === 'primeiro' && !(u.ativo !== false && u.sem_senha)) return false;
@@ -2568,9 +2662,10 @@ function filtrarContas() {
     professor: document.getElementById('contasFiltroProfessor').value
   };
   var inativas = CONTAS.filter(function(u) { return u.ativo === false; }).length;
+  var pedidos = CONTAS.filter(function(u) { return u.pedido_status === 'PENDENTE'; }).length;
   document.getElementById('contasResumo').innerHTML =
     '<b>' + CONTAS.length + '</b> conta(s) · <b>' + professoresDasContas().length + '</b> Professor(es) · ' +
-    '<b>' + inativas + '</b> inativa(s) (aguardando aprovação ou desativadas)';
+    '<b>' + pedidos + '</b> pedido(s) de acesso · <b>' + inativas + '</b> inativa(s) (aguardando aprovação ou desativadas)';
 
   var linhas = CONTAS.filter(function(u) { return contaPassaNoFiltro(u, filtros); }).map(linhaDaConta).join('');
   document.getElementById('tabelaContas').innerHTML = linhas || '<tr><td colspan="7">Nenhuma conta com esses filtros.</td></tr>';
@@ -2586,11 +2681,21 @@ function linhaDaConta(u) {
   var uep = deEquipe
     ? escaparHtml(u.uep_nome || '—')
     : '<span class="contas-uep-lista">' + escaparHtml((u.ueps || []).map(function(x) { return x.nome; }).join(', ') || 'Nenhuma UEP') + '</span>';
-  var status = u.ativo === false
-    ? '<span class="tag tag-pendente">Inativo</span>'
-    : (u.sem_senha ? '<span class="tag tag-sem-senha">Aguardando 1º acesso</span>' : '<span class="tag tag-ativo">Ativo</span>');
+  var pedido = u.pedido_status === 'PENDENTE';
+  var status = pedido
+    ? '<span class="tag tag-pedido">Pedido de acesso</span>'
+    : u.ativo === false
+      ? '<span class="tag tag-pendente">Inativo</span>'
+      : (u.sem_senha ? '<span class="tag tag-sem-senha">Aguardando 1º acesso</span>' : '<span class="tag tag-ativo">Ativo</span>');
   var acoes = [];
-  if (u.ativo === false) acoes.push({ rotulo: 'ativar', acao: 'ativarConta', args: [u.id] });
+  if (pedido) {
+    acoes.push({ rotulo: 'aprovar', acao: 'aprovarPedido', args: [u.id] });
+    acoes.push({ rotulo: 'recusar', acao: 'recusarPedido', args: [u.id], perigo: true });
+  } else if (u.ativo === false && !deEquipe) {
+    acoes.push({ rotulo: 'aprovar', acao: 'abrirAprovarProfessor', args: [u.id] });
+  } else if (u.ativo === false) {
+    acoes.push({ rotulo: 'ativar', acao: 'ativarConta', args: [u.id] });
+  }
   if (deEquipe) acoes.push({ rotulo: 'mover', acao: 'abrirMoverConta', args: [u.id] });
   if (u.ativo !== false && u.sem_senha) acoes.push({ rotulo: 'reenviar convite', acao: 'reenviarConvite', args: [u.id] });
   if (u.ativo !== false) acoes.push({ rotulo: 'desativar', acao: 'desativarConta', args: [u.id], perigo: true });
@@ -2598,7 +2703,7 @@ function linhaDaConta(u) {
       '<td>' + escaparHtml(u.nome) + '</td>' +
       '<td>' + escaparHtml(u.email) + '</td>' +
       '<td>' + perfil + '</td>' +
-      '<td>' + (deEquipe ? escaparHtml(u.professor_nome || 'Sem Professor') : '—') + '</td>' +
+      '<td>' + (deEquipe ? escaparHtml(u.professor_nome || 'Sem Professor') + (pedido ? ' <small>(pedido)</small>' : '') : '—') + '</td>' +
       '<td>' + uep + '</td>' +
       '<td>' + status + '</td>' +
       '<td>' + acoesDaLinha(acoes) + '</td>' +
@@ -2645,6 +2750,53 @@ function desativarConta(id) {
     }).catch(function(err) {
       alert('Erro ao desativar: ' + err.message);
     });
+  });
+}
+
+/* "aprovar" um Professor inativo (entrou pelo Google ou foi desativado):
+   escolhe as UEPs dele (GET /ueps) e POST /users/:id/aprovar { uepIds }. */
+var contaAprovandoId = null;
+
+function abrirAprovarProfessor(id) {
+  var u = contaPorId(id);
+  if (!u) return;
+  contaAprovandoId = u.id;
+  hideFormError('aprovarProfError');
+  document.getElementById('aprovarProfQuem').textContent = u.nome + ' (' + u.email + ') entra como Professor nas UEPs marcadas.';
+  var caixa = document.getElementById('aprovarProfUeps');
+  caixa.innerHTML = 'Carregando…';
+  abrirDlg('modalAprovarProfessor');
+  var atuais = (u.ueps || []).map(function(x) { return Number(x.id); });
+  apiFetch('/ueps').then(function(ueps) {
+    caixa.innerHTML = (ueps || []).map(function(x) {
+      return '<label><input type="checkbox" value="' + x.id + '"' + (atuais.indexOf(Number(x.id)) >= 0 ? ' checked' : '') + '> ' + escaparHtml(x.nome) + '</label>';
+    }).join('') || 'Nenhuma UEP cadastrada.';
+  }).catch(function(err) {
+    caixa.innerHTML = '';
+    showFormError('aprovarProfError', err.message);
+  });
+}
+
+function fecharAprovarProfessor() { fecharDlg('modalAprovarProfessor'); }
+
+function salvarAprovarProfessor() {
+  hideFormError('aprovarProfError');
+  var marcadas = Array.prototype.map.call(
+    document.querySelectorAll('#aprovarProfUeps input:checked'), function(el) { return Number(el.value); });
+  if (!marcadas.length) {
+    showFormError('aprovarProfError', 'Marque pelo menos uma UEP.');
+    return;
+  }
+  var botao = document.getElementById('btnAprovarProf');
+  botao.disabled = true;
+  apiFetch('/users/' + Number(contaAprovandoId) + '/aprovar', { method: 'POST', body: JSON.stringify({ uepIds: marcadas }) }).then(function(r) {
+    fecharAprovarProfessor();
+    mostrarToast((r && r.nome ? r.nome : 'Professor') + ' aprovado(a).' + (r && r.conviteEnviado ? ' Enviamos por e-mail o link para criar a senha.' : ''));
+    renderContas();
+  }).catch(function(err) {
+    showFormError('aprovarProfError', err.message);
+  }).finally(function() {
+    botao.disabled = false;
   });
 }
 
@@ -2725,8 +2877,10 @@ function renderMinhaEquipe() {
         : '<option value="">Nenhuma UEP liberada ainda</option>';
     }
 
+    renderPedidosEquipe(EQUIPE.filter(function(u) { return u.pedido_status === 'PENDENTE'; }));
+
     var linhas = '';
-    EQUIPE.forEach(function (u) {
+    EQUIPE.filter(function(u) { return u.pedido_status !== 'PENDENTE'; }).forEach(function (u) {
       var roleFrontend = ROLE_MAP_REVERSE[u.role] || 'aluno';
       linhas +=
         '<tr>' +
@@ -2745,6 +2899,75 @@ function renderMinhaEquipe() {
     tbody.innerHTML = linhas || '<tr><td colspan="6">Nenhum integrante na equipe ainda.</td></tr>';
   }).catch(function(err) {
     tbody.innerHTML = '<tr><td colspan="6" class="u-texto-erro">Erro ao carregar equipe: ' + escaparHtml(err.message) + '</td></tr>';
+  });
+}
+
+/* Pedidos de acesso (estudante que entrou pelo Google e escolheu este
+   Professor): aprovar com o perfil escolhido ou recusar. */
+function renderPedidosEquipe(pedidos) {
+  document.getElementById('pedidosEquipe').classList.toggle('hidden', pedidos.length === 0);
+  document.getElementById('tabelaPedidos').innerHTML = pedidos.map(function(u) {
+    return '<tr>' +
+        '<td>' + escaparHtml(u.nome) + '</td>' +
+        '<td>' + escaparHtml(u.email) + '</td>' +
+        '<td>' + escaparHtml(nomeDaUepDoPedido(u)) + '</td>' +
+        '<td>' + formatarDataBR(u.pedido_em) + '</td>' +
+        '<td><select class="fake-select select-perfil" id="pedidoPerfil-' + Number(u.id) + '" aria-label="Perfil de ' + escaparHtml(u.nome) + '">' +
+          buildEquipeRoleOptions('aluno') + '</select></td>' +
+        '<td>' + acoesDaLinha([
+            { rotulo: 'aprovar', acao: 'aprovarPedido', args: [u.id] },
+            { rotulo: 'recusar', acao: 'recusarPedido', args: [u.id], perigo: true }
+          ]) + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+function nomeDaUepDoPedido(u) {
+  if (u.uep_nome) return u.uep_nome;
+  var uep = (MINHA_UEPS || []).filter(function(x) { return Number(x.id) === Number(u.uep_id); })[0];
+  return uep ? uep.nome : '—';
+}
+
+function contaDaTela(id) {
+  var lista = currentRole === 'professor' ? EQUIPE : CONTAS;
+  return lista.filter(function(u) { return Number(u.id) === Number(id); })[0];
+}
+
+function recarregarTelaDeContas() {
+  if (currentRole === 'professor') renderMinhaEquipe();
+  else renderContas();
+}
+
+/* "aprovar": POST /users/:id/aprovar. Na Minha Equipe vai o perfil escolhido
+   na linha; em Todas as Contas, o perfil atual da conta. */
+function aprovarPedido(id) {
+  var u = contaDaTela(id);
+  var sel = document.getElementById('pedidoPerfil-' + Number(id));
+  var corpo = sel ? { role: ROLE_MAP[sel.value] } : {};
+  apiFetch('/users/' + Number(id) + '/aprovar', { method: 'POST', body: JSON.stringify(corpo) }).then(function(r) {
+    var nome = u ? u.nome : 'A pessoa';
+    mostrarToast(nome + ' aprovado(a).' + (r && r.conviteEnviado ? ' Enviamos por e-mail o link para criar a senha.' : ''));
+    recarregarTelaDeContas();
+  }).catch(function(err) {
+    alert('Erro ao aprovar: ' + err.message);
+  });
+}
+
+function recusarPedido(id) {
+  var u = contaDaTela(id);
+  if (!u) return;
+  confirmarAcao({
+    titulo: 'Recusar pedido',
+    mensagem: 'Recusar o pedido de ' + u.nome + ' (' + u.email + ')? A pessoa recebe um aviso e pode pedir de novo ao Professor certo.',
+    confirmar: 'Recusar'
+  }).then(function(ok) {
+    if (!ok) return;
+    apiFetch('/users/' + Number(id) + '/recusar', { method: 'POST' }).then(function() {
+      mostrarToast('Pedido de ' + u.nome + ' recusado.');
+      recarregarTelaDeContas();
+    }).catch(function(err) {
+      alert('Erro ao recusar: ' + err.message);
+    });
   });
 }
 
@@ -3187,7 +3410,7 @@ document.addEventListener('keydown', function(e) {
 
 
 /* ---------- janelas simples (Meu perfil, Configurações, Editar integrante) ---------- */
-var DLGS = ['modalPerfil', 'modalConfig', 'modalEquipe', 'modalInsumosExcluidos', 'modalMoverConta'];
+var DLGS = ['modalPerfil', 'modalConfig', 'modalEquipe', 'modalInsumosExcluidos', 'modalMoverConta', 'modalAprovarProfessor'];
 var elementoAntesDoDlg = null;
 
 function abrirDlg(id) {
@@ -3231,7 +3454,7 @@ document.addEventListener('keydown', function(e) {
    (#/entrar, #/setores, #/painel, #/estoque...). Navegar empilha uma entrada no histórico;
    Voltar/Avançar disparam "popstate", que só mostra a tela certa (sem empilhar de novo).
    Sem sessão, qualquer rota do app cai no login. */
-var AUTH_ROTAS = { 'auth-login': 'entrar', 'auth-esqueci': 'esqueci-senha', 'auth-redefinir': 'redefinir-senha', 'auth-setor': 'setores' };
+var AUTH_ROTAS = { 'auth-login': 'entrar', 'auth-esqueci': 'esqueci-senha', 'auth-redefinir': 'redefinir-senha', 'auth-setor': 'setores', 'auth-pedido': 'entrar', 'auth-criar-senha': 'entrar' };
 var TELA_DA_ROTA = { 'entrar': 'auth-login', 'esqueci-senha': 'auth-esqueci' }; // #/cadastro antigo cai no login
 var navegandoPeloHistorico = false;
 
@@ -3752,7 +3975,12 @@ var ACOES = {
   // todas as contas (administrador geral)
   filtrarContas: filtrarContas, alterarPerfilConta: alterarPerfilConta, ativarConta: ativarConta,
   desativarConta: desativarConta, abrirMoverConta: abrirMoverConta, fecharMoverConta: fecharMoverConta,
-  atualizarUepsMover: atualizarUepsMover, salvarMoverConta: salvarMoverConta
+  atualizarUepsMover: atualizarUepsMover, salvarMoverConta: salvarMoverConta,
+  // pedido de acesso e aprovação
+  enviarPedidoAcesso: enviarPedidoAcesso, atualizarProfessoresPedido: atualizarProfessoresPedido,
+  salvarSenhaInicial: salvarSenhaInicial, aprovarPedido: aprovarPedido, recusarPedido: recusarPedido,
+  abrirAprovarProfessor: abrirAprovarProfessor, fecharAprovarProfessor: fecharAprovarProfessor,
+  salvarAprovarProfessor: salvarAprovarProfessor
 };
 
 /* O listener fica no documento, então e.currentTarget seria o document:
