@@ -34,6 +34,10 @@ export const usersController = {
     res.status(201).json(user);
   }),
 
+  reenviarConvite: asyncHandler(async (req, res) => {
+    res.status(202).json(await usersService.reenviarConvite(req.user, req.params.id));
+  }),
+
   update: asyncHandler(async (req, res) => {
     // perfil, ativo e UEPs: os campos mudados vão para a trilha; os valores, não
     const campos = Object.keys(req.body ?? {}).filter((c) => ["nome", "role", "ativo", "uepId", "uepIds"].includes(c));

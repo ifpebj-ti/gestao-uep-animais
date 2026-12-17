@@ -8,6 +8,7 @@ import { tokenDeSessao } from "../../utils/jwt.js";
 import { limites } from "../../utils/limiteTentativas.js";
 import { enviarEmailEmSegundoPlano } from "../../utils/email.js";
 import { avisarDiretoria } from "../../utils/avisos.js";
+import { caminhosDeAcesso, enviarConvite } from "./convite.js";
 import { ALL_ROLES, ROLES } from "../../config/roles.js";
 import {
   assertCanManage,
@@ -119,12 +120,14 @@ async function conferirSenhaAtual(conta, senhaAtual) {
 export const usersService = {
   /* Criação "crua", sem regra de hierarquia — usada só internamente pelo
      autocadastro (auth.service.js -> register), que tem as próprias regras. */
-  async createAccount({ nome, email, senha, role, ativo = true, uepId = null, professorId = null }) {
-    if (!nome || !email || !senha) {
+  /* semSenha: a conta nasce sem senha e a pessoa entra pelo Google ou pelo
+     link do convite (ver convite.js). */
+  async createAccount({ nome, email, senha, role, ativo = true, uepId = null, professorId = null, semSenha = false }) {
+    if (!nome || !email || (!senha && !semSenha)) {
       throw ApiError.badRequest("nome, email e senha são obrigatórios");
     }
     const identidade = validarIdentidade({ nome, email });
-    validarSenha(senha, { email: identidade.email });
+    if (!semSenha) validarSenha(senha, { email: identidade.email });
     assertValidRole(role);
 
     const emailNormalizado = identidade.email;
@@ -132,7 +135,7 @@ export const usersService = {
     const existing = await usersRepository.findByEmail(emailNormalizado);
     if (existing) throw ApiError.conflict("Já existe um usuário com esse e-mail");
 
-    const passwordHash = await bcrypt.hash(senha, SALT_ROUNDS);
+    const passwordHash = semSenha ? null : await bcrypt.hash(senha, SALT_ROUNDS);
     return usersRepository.create({
       nome,
       email: emailNormalizado,
@@ -194,6 +197,18 @@ export const usersService = {
     assertValidRole(role);
     assertCanAssignRole(actor, role);
 
+    // Sem senha: a pessoa entra pelo Google (e-mail institucional) ou pelo
+    // link de convite por e-mail. Se não há nenhum dos dois, a senha
+    // temporária continua obrigatória, senão a conta nasceria sem entrada.
+    const semSenha = senha === undefined || senha === null || senha === "";
+    if (semSenha && typeof email === "string" && !caminhosDeAcesso(email.trim().toLowerCase())) {
+      throw ApiError.badRequest(
+        "Sem e-mail institucional e sem envio de e-mail configurado no servidor, " +
+          "informe uma senha temporária para essa pessoa."
+      );
+    }
+
+    let criado;
     if (actor.role === ROLES.PROFESSOR) {
       const professor = await usersRepository.findById(actor.id);
       if (!professor) throw ApiError.unauthorized("Usuário do token não existe mais");
@@ -201,32 +216,53 @@ export const usersService = {
       const idsPermitidos = (professor.ueps || []).map((u) => u.id);
       const uepEscolhida = escolherUepDaEquipe(idsPermitidos, uepId);
 
-      return this.createAccount({
+      criado = await this.createAccount({
         nome,
         email,
         senha,
         role,
         uepId: uepEscolhida,
         professorId: professor.id,
+        semSenha,
       });
+    } else {
+      criado = await this.createAccount({
+        nome,
+        email,
+        senha,
+        role,
+        uepId: null,
+        professorId: null,
+        semSenha,
+      });
+
+      if (role === ROLES.PROFESSOR) {
+        const ids = normalizarUepIds(uepIds);
+        if (ids.length) await usersRepository.setProfessorUeps(criado.id, ids);
+        criado.ueps = ids.length ? await usersRepository.findProfessorUeps(criado.id) : [];
+      }
     }
 
-    const criado = await this.createAccount({
-      nome,
-      email,
-      senha,
-      role,
-      uepId: null,
-      professorId: null,
-    });
-
-    if (role === ROLES.PROFESSOR) {
-      const ids = normalizarUepIds(uepIds);
-      if (ids.length) await usersRepository.setProfessorUeps(criado.id, ids);
-      criado.ueps = ids.length ? await usersRepository.findProfessorUeps(criado.id) : [];
+    if (semSenha) {
+      const caminhos = caminhosDeAcesso(criado.email);
+      const conviteEnviado = await enviarConvite(criado, actor.email ?? "A equipe do SISGEP");
+      criado.acesso = { semSenha: true, google: caminhos.google, conviteEnviado };
     }
-
     return criado;
+  },
+
+  /* POST /users/:id/convite — manda de novo o link para quem ainda não
+     tem senha (o anterior deixa de valer). */
+  async reenviarConvite(actor, id) {
+    const target = await carregarNoEscopo(actor, id);
+    const conta = await usersRepository.findCredenciaisById(target.id);
+    if (conta.password_hash) {
+      throw ApiError.conflict("Essa conta já tem senha. Para trocar, use a redefinição de senha.");
+    }
+    if (!(await enviarConvite(target, actor.email ?? "A equipe do SISGEP"))) {
+      throw new ApiError(503, "O envio de e-mail não está configurado neste servidor.");
+    }
+    return { conviteEnviado: true };
   },
 
   /* PATCH /users/:id
