@@ -1,7 +1,7 @@
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { parseId } from "../utils/validacao.js";
-import { ROLES } from "../config/roles.js";
+import { ehDiretoria } from "../config/roles.js";
 import { uepsRepository } from "../modules/ueps/ueps.repository.js";
 import { temAcessoAUep } from "../modules/ueps/ueps.acesso.js";
 
@@ -19,7 +19,7 @@ export const requireUepAccess = asyncHandler(async (req, _res, next) => {
   const uepId = parseId(req.params.uepId, "uepId");
   const user = req.user;
 
-  if (user.role === ROLES.ADMIN) {
+  if (ehDiretoria(user.role)) {
     const uep = await uepsRepository.findById(uepId);
     if (!uep) throw ApiError.notFound(`UEP ${uepId} não encontrada`);
   } else if (!(await temAcessoAUep(user, uepId)) || !(await uepsRepository.findById(uepId))) {

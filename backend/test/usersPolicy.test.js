@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   assertCanManage,
+  manageableRoles,
   assertCanAssignRole,
   scopeListFilters,
 } from "../src/modules/users/users.policy.js";
@@ -81,4 +82,20 @@ test("ADMIN alcanca conta de equipe sem professor; Professor nao", () => {
 
 test("Perfil sem gestao nao recebe ninguem", () => {
   assert.deepEqual(scopeListFilters(aluno, {}).roles, []);
+});
+
+test("administrador geral: gerencia Professores e qualquer equipe, lista tudo e filtra por Professor", () => {
+  const geral = { id: 1, role: "SUPERADMIN" };
+  assert.deepEqual(manageableRoles(geral), ["PROFESSOR", "ALUNO", "TECNICO", "ESTAGIARIO"]);
+  assert.doesNotThrow(() => assertCanManage(geral, { role: "ALUNO", professor_id: 99 }));
+  assert.doesNotThrow(() => assertCanManage(geral, { role: "TECNICO", professor_id: null }));
+  assert.throws(() => assertCanManage(geral, { role: "ADMIN" }), /não encontrado/);
+  assert.deepEqual(scopeListFilters(geral, {}), { roles: ["PROFESSOR", "ALUNO", "TECNICO", "ESTAGIARIO"], ativo: undefined });
+  assert.deepEqual(scopeListFilters(geral, { professorId: "7" }).professorId, 7);
+  assert.deepEqual(scopeListFilters(geral, { role: "SUPERADMIN" }), { roles: ["SUPERADMIN"], ativo: undefined });
+  assert.deepEqual(scopeListFilters(geral, { role: "ADMIN" }), { roles: ["ADMIN"], ativo: undefined });
+  assert.throws(() => scopeListFilters(geral, { professorId: "x" }), /professorId/);
+  assert.throws(() => scopeListFilters({ id: 2, role: "ADMIN" }, { role: "SUPERADMIN" }), /não pode listar/);
+  assert.doesNotThrow(() => assertCanAssignRole(geral, "ESTAGIARIO"));
+  assert.throws(() => assertCanAssignRole(geral, "SUPERADMIN"), /não pode atribuir/);
 });

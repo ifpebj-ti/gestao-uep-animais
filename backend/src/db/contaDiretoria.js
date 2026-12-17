@@ -42,8 +42,11 @@ export function validarNovaDiretoria({ nome, email, senha }) {
   return { nome: nomeLimpo, email: emailLimpo };
 }
 
-export async function criarDiretoria({ nome, email, senha }) {
+/* geral = true cria um administrador geral (SUPERADMIN) em vez de uma
+   conta da Diretoria. Os dois só nascem aqui, no servidor. */
+export async function criarDiretoria({ nome, email, senha, geral = false }) {
   const dados = validarNovaDiretoria({ nome, email, senha });
+  const role = geral ? "SUPERADMIN" : "ADMIN";
   const hash = await bcrypt.hash(senha, SALT_ROUNDS);
   // a conta e o registro na auditoria entram juntos ou não entram
   return withTransaction(async () => {
@@ -51,16 +54,16 @@ export async function criarDiretoria({ nome, email, senha }) {
     try {
       const { rows } = await query(
         `INSERT INTO users (nome, email, password_hash, role, ativo, senha_de_terceiro)
-         VALUES ($1, $2, $3, 'ADMIN', true, true)
+         VALUES ($1, $2, $3, $4, true, true)
          RETURNING id, nome, email, role, ativo`,
-        [dados.nome, dados.email, hash]
+        [dados.nome, dados.email, hash, role]
       );
       conta = rows[0];
     } catch (err) {
       if (err.code === "23505") throw new Error(`Já existe uma conta com o e-mail ${dados.email}.`, { cause: err });
       throw err;
     }
-    await auditar("diretoria criada no servidor", conta);
+    await auditar(geral ? "administrador geral criado no servidor" : "diretoria criada no servidor", conta);
     return conta;
   });
 }
@@ -75,8 +78,8 @@ export async function desativarDiretoria(email) {
 async function desativarNaTransacao(alvo) {
   const { rows } = await query(
     `UPDATE users SET ativo = false, sessao_versao = sessao_versao + 1, updated_at = now()
-     WHERE email = $1 AND role = 'ADMIN' AND ativo
-       AND (SELECT COUNT(*) FROM users WHERE role = 'ADMIN' AND ativo) > 1
+     WHERE email = $1 AND role IN ('ADMIN', 'SUPERADMIN') AND ativo
+       AND (role = 'SUPERADMIN' OR (SELECT COUNT(*) FROM users WHERE role = 'ADMIN' AND ativo) > 1)
      RETURNING id, nome, email, role, ativo`,
     [alvo]
   );
@@ -98,7 +101,7 @@ export async function reativarDiretoria(email) {
 async function reativarNaTransacao(alvo) {
   const { rows } = await query(
     `UPDATE users SET ativo = true, updated_at = now()
-     WHERE email = $1 AND role = 'ADMIN' AND NOT ativo
+     WHERE email = $1 AND role IN ('ADMIN', 'SUPERADMIN') AND NOT ativo
      RETURNING id, nome, email, role, ativo`,
     [alvo]
   );
@@ -112,13 +115,14 @@ async function reativarNaTransacao(alvo) {
 }
 
 async function buscarDiretoria(email) {
-  const { rows } = await query(`SELECT id, email, ativo FROM users WHERE email = $1 AND role = 'ADMIN'`, [email]);
+  const { rows } = await query(`SELECT id, email, ativo FROM users WHERE email = $1 AND role IN ('ADMIN', 'SUPERADMIN')`, [email]);
   return rows[0] ?? null;
 }
 
 export async function listarDiretoria() {
   const { rows } = await query(
-    `SELECT id, nome, email, ativo, created_at FROM users WHERE role = 'ADMIN' ORDER BY id`
+    `SELECT id, nome, email, role, ativo, created_at FROM users
+     WHERE role IN ('ADMIN', 'SUPERADMIN') ORDER BY id`
   );
   return rows;
 }

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { ApiError } from "../../utils/ApiError.js";
 import { parseId, parseTexto, parseEnumOpcional, hojeISO } from "../../utils/validacao.js";
-import { ROLES } from "../../config/roles.js";
+import { ehDiretoria } from "../../config/roles.js";
 import { uepsRepository } from "../ueps/ueps.repository.js";
 import { temAcessoAUep } from "../ueps/ueps.acesso.js";
 import { gerarRelatorio } from "../relatorios/relatorios.service.js";
@@ -48,7 +48,7 @@ export function normalizarNomeArquivo(original) {
 }
 
 function podeVer(user, documento) {
-  return user.role === ROLES.ADMIN || Number(documento.enviado_por) === Number(user.id);
+  return ehDiretoria(user.role) || Number(documento.enviado_por) === Number(user.id);
 }
 
 async function carregarVisivel(user, idRaw) {
@@ -74,7 +74,7 @@ export const documentosService = {
       uepId = parseId(campos.uepId, "uepId");
       const uep = await uepsRepository.findById(uepId);
       // fora da Diretoria, UEP alheia e inexistente dão a mesma resposta
-      if (!(await temAcessoAUep(user, uepId)) || (!uep && user.role !== ROLES.ADMIN)) {
+      if (!(await temAcessoAUep(user, uepId)) || (!uep && !ehDiretoria(user.role))) {
         throw ApiError.forbidden("Você só pode vincular o documento a uma UEP sua.");
       }
       if (!uep) throw ApiError.notFound(`UEP ${uepId} não encontrada`);
@@ -112,7 +112,7 @@ export const documentosService = {
   },
 
   async listar(user) {
-    return documentosRepository.findAll(user.role === ROLES.ADMIN ? {} : { enviadoPor: user.id });
+    return documentosRepository.findAll(ehDiretoria(user.role) ? {} : { enviadoPor: user.id });
   },
 
   async arquivo(user, idRaw) {

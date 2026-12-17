@@ -3,7 +3,7 @@ import { limitarExportacao, limitarUpload } from "../../middlewares/limiteExport
 import multer from "multer";
 import { authenticate } from "../../middlewares/authMiddleware.js";
 import { authorize } from "../../middlewares/rbacMiddleware.js";
-import { ROLES } from "../../config/roles.js";
+import { ROLES, DIRETORIA_ROLES } from "../../config/roles.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { enviarArquivo } from "../../utils/download.js";
 import { documentosService, normalizarNomeArquivo } from "./documentos.service.js";
@@ -20,7 +20,7 @@ const upload = multer({
 });
 
 // Professores enviam para a Diretoria; a Diretoria também adiciona PDFs.
-router.use(authenticate, authorize(ROLES.ADMIN, ROLES.PROFESSOR));
+router.use(authenticate, authorize(...DIRETORIA_ROLES, ROLES.PROFESSOR));
 
 router.get(
   "/",
@@ -57,7 +57,7 @@ router.post(
 // União de PDFs: só a Diretoria. Antes de "/:id" para não colidir.
 router.post(
   "/unir",
-  authorize(ROLES.ADMIN),
+  authorize(...DIRETORIA_ROLES),
   limitarExportacao,
   asyncHandler(async (req, res) => {
     enviarArquivo(res, await documentosService.unir(req.body?.itens));

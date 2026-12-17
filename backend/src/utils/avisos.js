@@ -10,7 +10,7 @@ import { emailConfigurado, enviarEmailEmSegundoPlano } from "./email.js";
 export async function avisarDiretoria(exceto, assunto, texto) {
   if (!emailConfigurado()) return 0;
   const { rows } = await query(
-    `SELECT email FROM users WHERE role = 'ADMIN' AND ativo AND id <> $1`,
+    `SELECT email FROM users WHERE role IN ('ADMIN', 'SUPERADMIN') AND ativo AND id <> $1`,
     [exceto?.id ?? 0]
   );
   const corpo = `${texto}\n\nFeito por: ${exceto?.email ?? "desconhecido"}\nConsulte a trilha em GET /api/auditoria.`;

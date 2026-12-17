@@ -5,6 +5,7 @@ const UEPS = [{ id: 1, nome: 'Bovinocultura', tipo: 'BOVINOCULTURA' }, { id: 2, 
 const PROF = { id: 7, nome: 'Profa Ana', email: 'prof@ifpe.test', role: 'PROFESSOR' };
 const ALUNO = { id: 9, nome: 'Aluno Teste', email: 'aluno@ifpe.test', role: 'ALUNO' };
 const DIRETORIA = { id: 1, nome: 'Diretora Bia', email: 'diretoria@ifpe.test', role: 'ADMIN' };
+const ADMIN_GERAL = { id: 2, nome: 'Geral Gil', email: 'geral@ifpe.test', role: 'SUPERADMIN' };
 
 function novoEstado() {
   return {
@@ -141,6 +142,10 @@ async function mockarApiCompleta(page, estado, usuario) {
     if (/estoque\/alertas$/.test(p)) return estado.alertasFalha ? json(500, { error: 'Falha ao calcular os alertas.' }) : json(200, { alertas: estado.alertas });
     if (/estoque\/movimentacoes$/.test(p)) return json(200, estado.movimentacoes);
     if (/^\/ueps\/\d+\/atividades$/.test(p)) return json(200, []);
+    // administrador geral: sem ?role=, Professores e as equipes de todos eles
+    if (p === '/users' && m === 'GET' && usuario.role === 'SUPERADMIN' && !u.searchParams.get('role')) {
+      return json(200, estado.professores.concat(estado.equipe));
+    }
     if (p === '/users' && m === 'GET') return json(200, u.searchParams.get('role') === 'PROFESSOR' ? estado.professores : estado.equipe);
     if (p === '/users' && m === 'POST') {
       estado.usuariosCriados.push(corpo);
@@ -173,6 +178,12 @@ async function mockarApiCompleta(page, estado, usuario) {
       if (m === 'PATCH') {
         ['nome', 'role', 'ativo'].forEach(function (k) { if (corpo[k] !== undefined) conta[k] = corpo[k]; });
         if (corpo.uepIds) conta.ueps = UEPS.filter(function (x) { return corpo.uepIds.indexOf(x.id) !== -1; });
+        if (corpo.professorId !== undefined) {
+          const prof = estado.professores.filter(function (x) { return x.id === corpo.professorId; })[0];
+          const uep = (prof.ueps || []).filter(function (x) { return x.id === corpo.uepId; })[0];
+          if (!uep) return json(400, { error: 'A UEP escolhida não é uma das UEPs desse Professor.' });
+          Object.assign(conta, { professor_id: prof.id, professor_nome: prof.nome, uep_id: uep.id, uep_nome: uep.nome });
+        }
         return json(200, conta);
       }
     }
@@ -205,4 +216,4 @@ async function mockarApiCompleta(page, estado, usuario) {
   });
 }
 
-module.exports = { mockarApiCompleta, novoEstado, PROF, ALUNO, DIRETORIA };
+module.exports = { mockarApiCompleta, novoEstado, PROF, ALUNO, DIRETORIA, ADMIN_GERAL };

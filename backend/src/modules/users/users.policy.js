@@ -1,4 +1,4 @@
-import { ROLES, MANAGEABLE_ROLES_BY, TEAM_ROLES } from "../../config/roles.js";
+import { ROLES, MANAGEABLE_ROLES_BY, TEAM_ROLES, ehDiretoria } from "../../config/roles.js";
 import { ApiError } from "../../utils/ApiError.js";
 
 /*
@@ -33,7 +33,7 @@ export function assertCanManage(actor, target) {
     Boolean(target) &&
     manageableRoles(actor).includes(target.role) &&
     !(isProfessor(actor) && Number(target.professor_id) !== Number(actor.id));
-  const semVinculoParaDiretoria = actor?.role === ROLES.ADMIN && isContaSemVinculo(target);
+  const semVinculoParaDiretoria = ehDiretoria(actor?.role) && isContaSemVinculo(target);
 
   if (!noEscopoNormal && !semVinculoParaDiretoria) {
     throw ApiError.notFound("Usuário não encontrado");
@@ -51,6 +51,9 @@ export function assertCanAssignRole(actor, role) {
 }
 
 /* Filtros de GET /users. Nunca devolve "todo mundo":
+   - SUPERADMIN: Professores e as equipes de todos eles (sem ?role=, tudo
+     isso junto); aceita ?professorId= de qualquer Professor; com
+     ?role=SUPERADMIN, a lista dos administradores gerais (só leitura)
    - ADMIN: Professores; com ?semVinculo=true, as contas de equipe sem
      professor; com ?role=ADMIN, a lista da Diretoria (só leitura)
    - PROFESSOR: sempre professorId = ele mesmo, vindo do token. Um
@@ -58,9 +61,23 @@ export function assertCanAssignRole(actor, role) {
 export function scopeListFilters(actor, { role, ativo, professorId, semVinculo } = {}) {
   const permitidos = manageableRoles(actor);
 
-  if (actor?.role === ROLES.ADMIN) {
+  if (ehDiretoria(actor?.role)) {
     if (semVinculo) return { roles: TEAM_ROLES, ativo, semVinculo: true };
     if (role === ROLES.ADMIN) return { roles: [ROLES.ADMIN], ativo };
+  }
+
+  if (actor?.role === ROLES.SUPERADMIN) {
+    if (role === ROLES.SUPERADMIN) return { roles: [ROLES.SUPERADMIN], ativo };
+    if (role && !permitidos.includes(role)) {
+      throw ApiError.forbidden("Seu perfil não pode listar esse papel.");
+    }
+    const filtros = { roles: role ? [role] : permitidos, ativo };
+    if (professorId !== undefined && professorId !== "") {
+      const id = Number(professorId);
+      if (!Number.isInteger(id) || id <= 0) throw ApiError.badRequest("professorId inválido.");
+      filtros.professorId = id;
+    }
+    return filtros;
   }
 
   if (role && !permitidos.includes(role)) {

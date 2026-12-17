@@ -40,7 +40,7 @@ export const usersController = {
 
   update: asyncHandler(async (req, res) => {
     // perfil, ativo e UEPs: os campos mudados vão para a trilha; os valores, não
-    const campos = Object.keys(req.body ?? {}).filter((c) => ["nome", "role", "ativo", "uepId", "uepIds"].includes(c));
+    const campos = Object.keys(req.body ?? {}).filter((c) => ["nome", "role", "ativo", "uepId", "uepIds", "professorId"].includes(c));
     const user = await executarComAuditoria(req, { detalhes: { campos } }, () =>
       usersService.update(req.user, req.params.id, req.body)
     );

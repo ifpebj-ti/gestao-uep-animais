@@ -1,6 +1,6 @@
 import { ApiError } from "../../utils/ApiError.js";
 import { parseId } from "../../utils/validacao.js";
-import { ROLES } from "../../config/roles.js";
+import { ROLES, ehDiretoria } from "../../config/roles.js";
 import { animaisRepository } from "../animais/animais.repository.js";
 import { uepsRepository } from "../ueps/ueps.repository.js";
 import { atividadesRepository } from "./atividades.repository.js";
@@ -26,7 +26,7 @@ import { validarAtividade, validarEstadoFinal, ajustarHorario, parseAno } from "
 const JANELA_DUPLICADA_SEGUNDOS = 60;
 
 export function podeAlterar(user, atividade, uep = null) {
-  if (user.role === ROLES.ADMIN) return true;
+  if (ehDiretoria(user.role)) return true;
   const id = Number(user.id);
   if (atividade.criado_por !== null && atividade.criado_por !== undefined && Number(atividade.criado_por) === id) {
     return true;

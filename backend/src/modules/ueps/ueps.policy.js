@@ -1,4 +1,4 @@
-import { ROLES } from "../../config/roles.js";
+import { ROLES, ehDiretoria } from "../../config/roles.js";
 
 /*
  * Quem pode acessar os dados de uma UEP (animais, estoque, compras e o que
@@ -14,7 +14,7 @@ import { ROLES } from "../../config/roles.js";
 export function podeAcessarUep(user, uepId, professorUepIds = []) {
   if (!user) return false;
   const alvo = Number(uepId);
-  if (user.role === ROLES.ADMIN) return true;
+  if (ehDiretoria(user.role)) return true;
   if (user.role === ROLES.PROFESSOR) return professorUepIds.map(Number).includes(alvo);
   return user.uepId != null && Number(user.uepId) === alvo;
 }

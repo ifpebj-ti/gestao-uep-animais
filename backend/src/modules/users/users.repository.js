@@ -12,6 +12,17 @@ const BASE_SELECT = `
   FROM users
 `;
 
+/* Listagem: as mesmas colunas, mais o nome do Professor responsável e o da
+   UEP, para quem gerencia ver de onde é cada pessoa sem outra consulta. */
+const LIST_SELECT = `
+  SELECT u.id, u.nome, u.email, u.role, u.ativo, u.uep_id, u.professor_id, u.created_at, u.updated_at,
+         (u.password_hash IS NULL AND u.google_id IS NULL) AS sem_senha,
+         p.nome AS professor_nome, ue.nome AS uep_nome
+  FROM users u
+  LEFT JOIN users p ON p.id = u.professor_id
+  LEFT JOIN ueps ue ON ue.id = u.uep_id
+`;
+
 /* Anexa, em cada linha de Professor, a lista de UEPs que ele tem acesso
    (tabela professor_ueps — ver migration 007). Não Professor não recebe
    o campo "ueps" (não faz sentido pra Aluno/Técnico/Estagiário, que já
@@ -50,22 +61,22 @@ export const usersRepository = {
 
     if (roles !== undefined) {
       params.push(roles);
-      conditions.push(`role = ANY($${params.length}::user_role[])`);
+      conditions.push(`u.role = ANY($${params.length}::user_role[])`);
     }
     if (ativo !== undefined) {
       params.push(ativo);
-      conditions.push(`ativo = $${params.length}`);
+      conditions.push(`u.ativo = $${params.length}`);
     }
     if (professorId !== undefined) {
       params.push(professorId);
-      conditions.push(`professor_id = $${params.length}`);
+      conditions.push(`u.professor_id = $${params.length}`);
     }
     if (semVinculo) {
-      conditions.push("professor_id IS NULL");
+      conditions.push("u.professor_id IS NULL");
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-    const { rows } = await query(`${BASE_SELECT} ${where} ORDER BY nome LIMIT ${TETO_SEM_PAGINA}`, params);
+    const { rows } = await query(`${LIST_SELECT} ${where} ORDER BY u.nome LIMIT ${TETO_SEM_PAGINA}`, params);
     return anexarUepsDosProfessores(rows);
   },
 
@@ -163,6 +174,17 @@ export const usersRepository = {
        WHERE id = $1
        RETURNING ${PUBLIC_COLUMNS}`,
       [id, nome ?? null, role ?? null, ativo ?? null]
+    );
+    return rows[0] ?? null;
+  },
+
+  /* Muda a equipe (Professor responsável) e a UEP de um integrante. */
+  async updateVinculo(id, { professorId, uepId }) {
+    const { rows } = await query(
+      `UPDATE users SET professor_id = $2, uep_id = $3, updated_at = now()
+       WHERE id = $1
+       RETURNING ${PUBLIC_COLUMNS}`,
+      [id, professorId, uepId]
     );
     return rows[0] ?? null;
   },
