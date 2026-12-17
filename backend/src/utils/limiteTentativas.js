@@ -85,9 +85,11 @@ function inteiroDaEnv(nome, padrao) {
 const QUINZE_MIN = 15 * 60 * 1000;
 const UMA_HORA = 60 * 60 * 1000;
 
-/* Valores padrão: 5 falhas por conta ou 20 por IP em 15 minutos bloqueiam
-   por 15 minutos (30, 60... no próximo). Só falhas contam: uma turma inteira
-   entrando pela mesma rede da escola não é barrada. */
+/* Valores padrão: 5 falhas por conta ou 200 por IP em 15 minutos bloqueiam
+   por 15 minutos (30, 60... no próximo). Só falhas contam. O limite por IP é
+   folgado porque a turma inteira sai pelo mesmo IP do campus: com 20, poucas
+   senhas erradas na sala bloqueavam o login de todos. Quem tenta adivinhar a
+   senha de uma conta continua barrado pelas 5 falhas por conta. */
 export const limites = {
   loginPorConta: new JanelaDeFalhas({
     maximo: inteiroDaEnv("LOGIN_MAX_FALHAS_CONTA", 5),
@@ -95,7 +97,7 @@ export const limites = {
     bloqueioMs: QUINZE_MIN,
   }),
   loginPorIp: new JanelaDeFalhas({
-    maximo: inteiroDaEnv("LOGIN_MAX_FALHAS_IP", 20),
+    maximo: inteiroDaEnv("LOGIN_MAX_FALHAS_IP", 200),
     janelaMs: QUINZE_MIN,
     bloqueioMs: QUINZE_MIN,
   }),

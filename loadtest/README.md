@@ -39,9 +39,8 @@ k6 run -e CENARIO=baixa loadtest/k6-carga.js
 
 ### Roteiro
 
-1. **Com o limite padrão da API** (600 requisições por IP por minuto): rodar
-   `baixa` e `media`. O `media` passa do limite, e as respostas 429 mostram a
-   proteção funcionando.
+1. **Com o limite padrão da API** (3000 requisições por IP por minuto desde
+   17/12/2026; era 600 na execução abaixo): rodar `baixa` e `media`.
 2. **Com o limite aumentado**, para medir a capacidade real. Na VM, na pasta do
    projeto, acrescentar `LIMITE_GLOBAL_MAXIMO=100000` ao `.env` e rodar
    `docker compose up -d backend`. Rodar `media` e `alta` de novo, com o painel
@@ -49,7 +48,7 @@ k6 run -e CENARIO=baixa loadtest/k6-carga.js
    `docker stats` para acompanhar CPU e memória.
 3. **Voltar o limite:** tirar a linha do `.env` e rodar
    `docker compose up -d backend`. Conferir com
-   `docker compose exec backend printenv LIMITE_GLOBAL_MAXIMO` (deve mostrar 600).
+   `docker compose exec backend printenv LIMITE_GLOBAL_MAXIMO` (deve mostrar 3000).
 
 O teste sai pela Cloudflare como um usuário comum. Se ela começar a responder
 com desafio (status 403), pare e anote: é a proteção contra DDoS agindo.
@@ -109,6 +108,8 @@ rodar, porque a API ainda estava reiniciando depois da mudança do limite.
   ~600 requisições por minuto vindas do mesmo IP, a API responde 429. Na
   carga média, quase metade das requisições foi recusada assim. Usuários reais
   vêm de IPs diferentes, mas no campus a turma inteira sai pelo mesmo IP.
+  Por isso, em 17/12/2026 o padrão subiu para 3000 por minuto, acima do que a
+  VM atende: na sala, quem segura a carga passa a ser a VM, e não o limite.
 - **O primeiro componente a falhar é a CPU da VM.** Com 5 vezes mais usuários
   (de 20 para 100), a vazão só passou de 38 para 48 requisições por segundo, e
   o p95 foi de 1,1 s para 7,4 s. Até as respostas 429, que saem antes de
@@ -136,7 +137,7 @@ rodar, porque a API ainda estava reiniciando depois da mudança do limite.
 3. **Guardar por alguns segundos as leituras repetidas** (perfil e lista de
    setores), que toda tela pede e quase nunca mudam.
 4. **Contar o limite por IP em janela deslizante** em vez de janela fixa, para
-   uma rajada que atravessa a virada não passar de 600 por minuto.
+   uma rajada que atravessa a virada não passar do teto por minuto.
 5. **Medir o peso da observabilidade:** repetir o cenário `baixa` com o
    `docker-compose.observabilidade.yml` fora do `COMPOSE_FILE`, para saber
    quanto da piora desde a Sprint 14 vem do agente e dos traces.

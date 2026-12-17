@@ -11,12 +11,14 @@ import rateLimit from "express-rate-limit";
  * o atacante trocar de chave a vontade e escapar do limite.
  *
  * O teto e proposital de folga. No campus do IFPE toda a turma sai pelo
- * mesmo IP publico, entao um limite apertado derrubaria todo mundo junto
- * durante uma aula ou a apresentacao. Um script abusando passa de 10 req/s
- * com facilidade; trinta pessoas navegando, nao.
+ * mesmo IP publico: cada tela faz varias consultas, e trinta pessoas clicando
+ * juntas passam de 600 por minuto, o que travava a sala inteira ate a janela
+ * virar. Com 3000 por minuto (50 por segundo), quem segura a carga e a propria
+ * VM, que no teste de carga atendeu uns 40 a 48 por segundo; o teto ainda
+ * barra um laco ou um script que dispare sem parar.
  */
 const JANELA_MS = Number(process.env.LIMITE_GLOBAL_JANELA_MS || 60_000);
-const MAXIMO = Number(process.env.LIMITE_GLOBAL_MAXIMO || 600);
+const MAXIMO = Number(process.env.LIMITE_GLOBAL_MAXIMO || 3000);
 
 export const limiteGlobal = rateLimit({
   windowMs: JANELA_MS,

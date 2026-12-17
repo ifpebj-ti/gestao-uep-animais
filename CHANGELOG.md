@@ -49,6 +49,7 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Documentação: README e Wiki conferidos com o código atual: versões (Node 25 nas imagens, 22 no CI), serviço de dados só com `/health`, Cloudflare, Alloy e Portainer na arquitetura, job `test-frontend` e CodeQL na esteira, MER com as tabelas das migrações 009 a 021, metas de cobertura atuais e sessão de 2 h renovada até 12 h
 
 ### Corrigido
+- Backend: limites por IP folgados para a turma que sai pelo mesmo IP do campus. O teto geral passa de 600 para 3000 requisições por minuto, e o bloqueio de login por IP passa de 20 para 200 erros em 15 minutos. Antes, numa aula ou apresentação, algumas dezenas de pessoas clicando juntas ou umas poucas senhas erradas travavam a sala inteira. O limite de 5 erros por conta não muda
 - Testes: a cobertura do frontend perdia o que rodava antes de um F5 (`page.reload`) ou de um novo `page.goto` no mesmo teste, porque o Chromium só devolve a cobertura do script carregado no momento; agora a coleta é somada antes de cada recarga (82,5% medidos com os mesmos testes, contra 80,8% antes)
 - Frontend: apontamentos de qualidade do CodeQL: condição sempre igual ao montar os filtros das movimentações (os endereços gerados não mudam) e função sem uso nos testes (#315)
 
