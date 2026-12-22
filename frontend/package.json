@@ -15,7 +15,7 @@
     "@playwright/test": "1.66",
     "cross-env": "^10.1.0",
     "htmlhint": "^1.1.4",
-    "monocart-coverage-reports": "^3.2.1",
+    "monocart-coverage-reports": "^3.3.2",
     "stylelint": "^16.26.1",
     "stylelint-config-recommended": "^14.0.1"
   },
