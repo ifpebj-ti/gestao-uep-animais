@@ -20,7 +20,7 @@
     "stylelint-config-recommended": "^14.0.1"
   },
   "overrides": {
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.31",
     "glob": "^14.0.6"
   }
 }
